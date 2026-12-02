@@ -357,3 +357,102 @@ class IntegratedWienerSDE(SDEKernel):
             * powers[noise_power_index]
         )
         return transition.astype(dtype), model_noise_covariance.astype(dtype)
+
+
+def preconditioned_transition(
+    kernel: IntegratedWienerSDE,
+    dt: Float[Array, ""],
+) -> tuple[Float[Array, " d"], Float[Array, "d d"], Float[Array, "d d"]]:
+    """Step-independent transition and noise of an integrated Wiener prior.
+
+        F_t = T F̄ T⁻¹,    Σ_η,t = T Σ̄ Tᵀ
+        T = √Δt diag(Δt^p / p!, Δt^(p−1) / (p−1)!, …, Δt, 1)
+        [F̄]_ij = C(p−i, p−j),    [Σ̄]_ij = Q_c / (2p + 1 − i − j)
+
+    with i, j = 0, …, p and C(n, k) the binomial coefficient, zero for
+    k > n. The entries of `IntegratedWienerSDE.discretise` span Δt^(2p+1)
+    to 1, so at small steps and p ≥ 3 they cover many orders of magnitude
+    and a filter that works with them loses precision. In the scaled
+    coordinates x̄ = T⁻¹ x the transition F̄ and the noise Σ̄ do not depend
+    on Δt at all, and only the diagonal T carries the step (Krämer and
+    Hennig 2024, the first of their three fixes for high-order ODE
+    filters). A filter predicts with F̄ and Σ̄, and maps back with T.
+
+    For a state of D_x independent components, each with its own copy of
+    the prior, every matrix is Kronecker-multiplied by I_D_x.
+
+    Algorithm:
+        1. Check Δt ≥ 0 with `equinox.error_if`, as `discretise` does.
+        2. Build the static tables C(p−i, p−j) and 1/(2p+1−i−j) on the
+           host, so F̄ is exact in any dtype.
+        3. Form T from the static powers Δt⁰, …, Δt^p and one √Δt.
+
+    Note:
+        At Δt = 0 the scale T is zero and has no inverse, so the scaled
+        coordinates exist only for Δt > 0; its derivative there is
+        infinite through √Δt.
+
+    Args:
+        kernel: The integrated Wiener prior, which sets the order p and the
+            spectral density Q_c.
+        dt: Time step Δt. Must be non-negative.
+
+    Returns:
+        Tuple ``(scale, transition, noise)``: the diagonal of T as a vector,
+        F̄ and Σ̄, so that F_t = T F̄ T⁻¹ and Σ_η,t = T Σ̄ Tᵀ.
+
+    Examples:
+        At p = 1 the scaled pair reproduces the local linear trend:
+
+        >>> import jax.numpy as jnp
+        >>> import gaussx
+        >>> kernel = gaussx.IntegratedWienerSDE(diffusion=jnp.asarray(2.0))
+        >>> dt = jnp.asarray(0.1)
+        >>> scale, transition, noise = gaussx.preconditioned_transition(kernel, dt)
+        >>> transition.tolist()
+        [[1.0, 1.0], [0.0, 1.0]]
+        >>> F_t, Sigma_t = kernel.discretise(dt)
+        >>> T = jnp.diag(scale)
+        >>> bool(jnp.allclose(T @ transition @ jnp.linalg.inv(T), F_t))
+        True
+        >>> bool(jnp.allclose(T @ noise @ T.T, Sigma_t))
+        True
+    """
+    dtype = _inexact_dtype(kernel.diffusion, dt)
+    order = kernel.order
+    state_size = kernel.state_dim
+    # The scale is a polynomial in √Δt with no guard of its own.
+    dt = eqx.error_if(dt, dt < 0, "preconditioned_transition requires dt >= 0.")
+    dt = jnp.asarray(dt, dtype=dtype)
+
+    row, col = np.indices((state_size, state_size))
+    # [F̄]_ij = C(p−i, p−j), zero below the diagonal where p−j > p−i
+    transition = np.array(
+        [
+            [math.comb(order - r, order - c) for c in range(state_size)]
+            for r in range(state_size)
+        ],
+        dtype=float,
+    )
+    # [Σ̄]_ij = 1/(2p + 1 − i − j) at unit spectral density
+    unit_noise = 1.0 / (2 * order + 1 - row - col)
+
+    # Static Python exponents, as in `discretise`, keep the powers exact
+    # under differentiation.
+    def power(exponent: int) -> Float[Array, ""]:
+        if exponent == 0:
+            return jnp.ones_like(dt)
+        # Δt^m
+        return dt**exponent
+
+    # T_i = √Δt Δt^(p−i) / (p−i)!
+    scale = jnp.sqrt(dt) * jnp.stack(
+        [power(order - i) / math.factorial(order - i) for i in range(state_size)]
+    )
+    # Σ̄ = Q_c [1/(2p + 1 − i − j)]
+    noise = kernel.diffusion * jnp.asarray(unit_noise, dtype=dtype)
+    return (
+        scale.astype(dtype),
+        jnp.asarray(transition, dtype=dtype),
+        noise.astype(dtype),
+    )

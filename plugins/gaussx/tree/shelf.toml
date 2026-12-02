@@ -306,7 +306,7 @@ covers = "Matérn, periodic, quasi-periodic, sums and products, and their discre
 names = [
     "ConstantSDE", "CosineSDE", "discretize_mfd", "discretize_mfd_sequence",
     "IntegratedWienerSDE", "linearize_sde", "LinearizedSDE", "MaternSDE", "PeriodicSDE",
-    "process_noise_covariance", "ProductSDE", "QuasiPeriodicSDE", "sde_autocovariance",
+    "preconditioned_transition", "process_noise_covariance", "ProductSDE", "QuasiPeriodicSDE", "sde_autocovariance",
     "sde_kl_divergence", "SDEKernel", "SDEParams", "SumSDE",
 ]
 

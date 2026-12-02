@@ -60,6 +60,16 @@ Matrix-fraction decomposition needs no $\boldsymbol{\Sigma}_{x,\infty}$ at all: 
       show_root_toc_entry: false
       members: [discretize_mfd, discretize_mfd_sequence]
 
+### Preconditioned integrated Wiener prior
+
+The entries of the integrated Wiener transition and noise run from $\Delta t^{2p+1}$ to $1$, so at small steps and high order a filter working with them loses precision. `preconditioned_transition` returns the same pair in scaled coordinates $\bar{\mathbf{x}} = \mathbf{T}^{-1} \mathbf{x}$, where $\mathbf{F}_t = \mathbf{T} \bar{\mathbf{F}} \mathbf{T}^{-1}$ and $\boldsymbol{\Sigma}_{\eta,t} = \mathbf{T} \bar{\boldsymbol{\Sigma}} \mathbf{T}^\top$ with a diagonal $\mathbf{T}$ that carries the step. $\bar{\mathbf{F}}$ and $\bar{\boldsymbol{\Sigma}}$ do not depend on $\Delta t$, which is what keeps a long or high-order integrated Wiener smoother, and the ODE filter built on one, well conditioned (Krämer and Hennig 2024).
+
+::: gaussx
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [preconditioned_transition]
+
 ## Nonlinear filters
 
 `nonlinear_kalman_filter` and `nonlinear_rts_smoother` take *callables*
