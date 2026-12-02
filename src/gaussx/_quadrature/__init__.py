@@ -12,14 +12,6 @@ from gaussx._quadrature._expectations import (
 )
 from gaussx._quadrature._fifth_order import FifthOrderCubatureIntegrator
 from gaussx._quadrature._gauss_hermite import GaussHermiteIntegrator
-from gaussx._quadrature._gp_predict import (
-    kernel_expectations,
-    uncertain_bgplvm_predict,
-    uncertain_gp_predict,
-    uncertain_gp_predict_mc,
-    uncertain_svgp_predict,
-    uncertain_vgp_predict,
-)
 from gaussx._quadrature._integrator import AbstractIntegrator, moment_transform
 from gaussx._quadrature._likelihood import AbstractLikelihood, GaussianLikelihood
 from gaussx._quadrature._likelihoods import (
@@ -34,10 +26,6 @@ from gaussx._quadrature._likelihoods import (
 )
 from gaussx._quadrature._moment_match import MomentMatchResult, moment_match
 from gaussx._quadrature._monte_carlo import MonteCarloIntegrator
-from gaussx._quadrature._psi_statistics import (
-    AnalyticalPsiStatistics,
-    compute_psi_statistics,
-)
 from gaussx._quadrature._quadrature import (
     cubature_points,
     fifth_order_cubature_points,
@@ -55,7 +43,6 @@ from gaussx._quadrature._unscented import UnscentedIntegrator
 __all__ = [
     "AbstractIntegrator",
     "AbstractLikelihood",
-    "AnalyticalPsiStatistics",
     "AssumedDensityFilter",
     "BernoulliLikelihood",
     "BinomialLikelihood",
@@ -76,7 +63,6 @@ __all__ = [
     "StudentTLikelihood",
     "TaylorIntegrator",
     "UnscentedIntegrator",
-    "compute_psi_statistics",
     "cost_expectation",
     "cubature_points",
     "elbo",
@@ -85,7 +71,6 @@ __all__ = [
     "fifth_order_cubature_points",
     "gauss_hermite_points",
     "gradient_expectation",
-    "kernel_expectations",
     "log_likelihood_expectation",
     "mean_expectation",
     "moment_match",
@@ -93,9 +78,4 @@ __all__ = [
     "sigma_points",
     "statistical_linear_regression",
     "theta_design",
-    "uncertain_bgplvm_predict",
-    "uncertain_gp_predict",
-    "uncertain_gp_predict_mc",
-    "uncertain_svgp_predict",
-    "uncertain_vgp_predict",
 ]
