@@ -285,10 +285,11 @@ def sqrt_backward_conditional(
     propagated = einsum(transition, chol, "next prev, prev col -> next col")
     # L_x,t|t−1 = tria([F_t L, L_η])
     predicted_chol = _tria(jnp.block([[propagated, chol_process_noise]]))
-    # Σ_x,t−1 x,t = L (F_t L)ᵀ
-    cross = einsum(chol, propagated, "prev col, next col -> prev next")
-    # Σ_x,t−1 x,t L_x,t|t−1⁻ᵀ, from L_x,t|t−1 Xᵀ = Σᵀ
-    scaled_gain = _t(_solve_lower(predicted_chol, _t(cross)))
+    # L_x,t|t−1⁻¹ F_t L, whitened before the product so that the
+    # cross-covariance L (F_t L)ᵀ, which can overflow, is never formed
+    whitened_propagated = _solve_lower(predicted_chol, propagated)
+    # Σ_x,t−1 x,t L_x,t|t−1⁻ᵀ = L (L_x,t|t−1⁻¹ F_t L)ᵀ
+    scaled_gain = einsum(chol, whitened_propagated, "prev col, next col -> prev next")
     # G = (Σ L⁻ᵀ) L⁻¹, from Lᵀ Gᵀ = (Σ L⁻ᵀ)ᵀ
     gain = _t(
         jax.scipy.linalg.solve_triangular(

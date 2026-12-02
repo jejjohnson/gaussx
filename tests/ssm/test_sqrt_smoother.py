@@ -161,3 +161,16 @@ def test_float32_stays_float32():
     for out in (*backward, *outputs):
         assert out.dtype == f32
         assert bool(jnp.all(jnp.isfinite(out)))
+
+
+def test_large_factors_do_not_overflow_the_gain():
+    # L (F L)ᵀ = 1e38 · 10 overflows float32; G = Σ Fᵀ / (F Σ Fᵀ + Q) does not
+    f32 = jnp.float32
+    gain, _, _ = gaussx.sqrt_backward_conditional(
+        jnp.zeros(1, dtype=f32),
+        jnp.array([[1e19]], dtype=f32),
+        jnp.array([[10.0]], dtype=f32),
+        jnp.array([[1e20]], dtype=f32),
+    )
+    # G = 1e39 / (1e40 + 1e40) = 0.05
+    assert jnp.allclose(gain, 0.05, rtol=1e-5)
