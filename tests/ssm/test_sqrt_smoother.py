@@ -6,17 +6,17 @@ import jax.random as jr
 import pytest
 
 import gaussx
+from gaussx._testing import random_pd_matrix
 
 
 def _model(key, state_size=3, obs_size=2, num_steps=10):
     keys = jr.split(key, 6)
     A = jr.normal(keys[0], (state_size, state_size))
     transition = 0.9 * A / jnp.linalg.norm(A, 2)
-    B = jr.normal(keys[1], (state_size, state_size))
-    process_noise = 0.1 * (B @ B.T) + 0.05 * jnp.eye(state_size)
+    # 0.1 (B Bᵀ + ½ I) and 0.2 (C Cᵀ + ½ I)
+    process_noise = 0.1 * random_pd_matrix(keys[1], state_size, jitter=0.5)
     obs_model = jr.normal(keys[2], (obs_size, state_size))
-    C = jr.normal(keys[3], (obs_size, obs_size))
-    obs_noise = 0.2 * (C @ C.T) + 0.1 * jnp.eye(obs_size)
+    obs_noise = 0.2 * random_pd_matrix(keys[3], obs_size, jitter=0.5)
     observations = jr.normal(keys[4], (num_steps, obs_size))
     init_mean = jr.normal(keys[5], (state_size,))
     return transition, obs_model, process_noise, obs_noise, observations, init_mean
