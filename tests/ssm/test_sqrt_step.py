@@ -249,6 +249,20 @@ def test_large_units_do_not_overflow_the_redundancy_test():
     assert jnp.allclose(chol @ chol.T, 0.5, rtol=1e-5)
 
 
+def test_large_factors_do_not_overflow_the_gain():
+    # Σ_xy = L (H L)ᵀ = 1e39 overflows float32; the gain and posterior do not
+    f32 = jnp.float32
+    mean, _, _, _ = gaussx.sqrt_kalman_update(
+        jnp.zeros(1, dtype=f32),
+        jnp.array([[1e19]], dtype=f32),
+        jnp.array([[10.0]], dtype=f32),
+        jnp.array([[1e20]], dtype=f32),
+        jnp.array([1e20], dtype=f32),
+    )
+    # K = Σ Hᵀ / S = 1e39 / 2e40 = 0.05, so μ = K y = 5e18
+    assert jnp.allclose(mean, 5e18, rtol=1e-5)
+
+
 @pytest.mark.x64_only(reason="gradient compared to 1e-10")
 def test_degenerate_noise_keeps_a_finite_gradient():
     """A zero noise factor passed explicitly gives a singular posterior.
