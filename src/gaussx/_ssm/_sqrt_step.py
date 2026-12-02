@@ -1,0 +1,211 @@
+"""One-step square-root Kalman predict and update.
+
+The covariance-form steps of `kalman_filter` are private, and the factor
+algebra of `parallel_kalman_filter(..., square_root=True)` runs only inside
+a whole-sequence scan. These two functions take one step at a time on a mean
+and a factor L with Σ = L Lᵀ, and never form a covariance, for a caller that
+owns its own loop and whose covariances are too ill-conditioned to survive
+the covariance form (Krämer and Hennig 2024).
+"""
+
+from __future__ import annotations
+
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+from jaxtyping import Array, Float
+
+from gaussx._einx import einsum
+from gaussx._ssm._parallel_kalman_factor import _factor, _solve_lower, _t, _tria
+
+
+def sqrt_kalman_predict(
+    mean: Float[Array, " N"],
+    chol: Float[Array, "N N"],
+    transition: Float[Array, "N N"],
+    chol_process_noise: Float[Array, "N N"],
+) -> tuple[Float[Array, " N"], Float[Array, "N N"]]:
+    """Square-root Kalman predict: push a mean and a factor through the dynamics.
+
+        μ_x,t|t−1 = F_t μ_x,t−1|t−1
+        L_x,t|t−1 L_x,t|t−1ᵀ = F_t L L ᵀ F_tᵀ + L_η L_ηᵀ
+
+    with L = L_x,t−1|t−1 and Σ_η,t = L_η L_ηᵀ. The predicted factor is the
+    lower-triangular factor of the stack [F_t L, L_η], found by a QR of its
+    transpose, so the sum of the two covariances is never formed.
+
+    Algorithm:
+        1. Propagate the mean through F_t.
+        2. Triangularise the D_x × 2D_x stack [F_t L, L_η] with a QR of its
+           transpose, with the diagonal made non-negative.
+
+    Note:
+        The derivative of the returned factor is JAX's QR rule, which needs
+        the stack to have full row rank. That holds whenever Σ_η,t is
+        nonsingular.
+
+    Args:
+        mean: Filtered mean μ_x,t−1|t−1.
+        chol: Square-root factor L of the filtered covariance; any square
+            factor with L Lᵀ = Σ_x,t−1|t−1 will do, triangular or not.
+        transition: Dynamics F_t.
+        chol_process_noise: Square-root factor L_η of the model-error
+            covariance Σ_η,t.
+
+    Returns:
+        Tuple ``(mean, chol)`` holding μ_x,t|t−1 and the lower-triangular
+        L_x,t|t−1 with a non-negative diagonal.
+
+    Examples:
+        The factor reproduces the covariance-form prediction:
+
+        >>> import jax.numpy as jnp
+        >>> import gaussx
+        >>> F = jnp.array([[1.0, 0.1], [0.0, 1.0]])
+        >>> mean, chol = jnp.zeros(2), jnp.eye(2)
+        >>> L_eta = 0.1 * jnp.eye(2)
+        >>> m, L = gaussx.sqrt_kalman_predict(mean, chol, F, L_eta)
+        >>> bool(jnp.allclose(L @ L.T, F @ F.T + L_eta @ L_eta.T))
+        True
+        >>> bool(jnp.allclose(L, jnp.tril(L)))
+        True
+    """
+    # μ_x,t|t−1 = F_t μ_x,t−1|t−1
+    predicted_mean = transition @ mean
+    # F_t L
+    propagated = einsum(transition, chol, "next prev, prev col -> next col")
+    # L_x,t|t−1 = tria([F_t L, L_η])
+    predicted_chol = _tria(jnp.block([[propagated, chol_process_noise]]))
+    return predicted_mean, predicted_chol
+
+
+def sqrt_kalman_update(
+    mean: Float[Array, " N"],
+    chol: Float[Array, "N N"],
+    obs_model: Float[Array, "M N"],
+    chol_obs_noise: Float[Array, "M M"] | None,
+    y: Float[Array, " M"],
+) -> tuple[
+    Float[Array, " N"],
+    Float[Array, "N N"],
+    Float[Array, " M"],
+    Float[Array, "M M"],
+]:
+    """Square-root Kalman update: condition a mean and a factor on y = H x + ε.
+
+        L_y L_yᵀ = Σ_y = H L Lᵀ Hᵀ + L_ε L_εᵀ
+        G = L (H L)ᵀ L_y⁻ᵀ,    μ_x,t|t = μ_x,t|t−1 + G L_y⁻¹ r,    r = y − H μ_x,t|t−1
+        L_x,t|t = tria([(I − G L_y⁻¹ H) L, G L_y⁻¹ L_ε])
+
+    with L = L_x,t|t−1, ε ~ 𝒩(0, L_ε L_εᵀ) and G L_y⁻¹ the Kalman gain. The
+    posterior factor is Joseph's form, a sum of two PSD terms for any gain,
+    triangularised by a QR; no covariance is formed. ``chol_obs_noise=None``
+    conditions exactly (ε = 0), as an ODE filter does on its residual.
+
+    The innovation r and its factor L_y give this step's log-likelihood
+    term, log 𝒩(r; 0, L_y L_yᵀ), and an ODE filter's local error estimate.
+
+    Algorithm:
+        1. Triangularise [H L, L_ε] to L_y with a QR (JAX's rule, exact
+           derivatives); check its diagonal for a redundant observation.
+        2. Form G = L (H L)ᵀ L_y⁻ᵀ and the whitened innovation L_y⁻¹ r by
+           triangular solves, then the mean.
+        3. Triangularise Joseph's stack for the posterior factor.
+
+    Note:
+        With exact conditioning the posterior covariance is singular (rank
+        D_x − D_y) and has no unique Cholesky factor, so JAX's QR rule would
+        divide by its zero pivots. The posterior factor is then built with a
+        derivative that drops the factor's rotation: it is exact for anything
+        computed from L Lᵀ (means, covariances, log-likelihoods, the next
+        `sqrt_kalman_predict`), but not for the factor's entries one by one,
+        such as a log-determinant read off its diagonal.
+
+    Args:
+        mean: Predicted mean μ_x,t|t−1.
+        chol: Square-root factor L of the predicted covariance; any square
+            factor will do.
+        obs_model: Observation operator H.
+        chol_obs_noise: Square-root factor L_ε of the observation-error
+            covariance, or ``None`` for exact conditioning.
+        y: Observation y.
+
+    Raises:
+        EquinoxRuntimeError: If L_y has a diagonal entry at or below
+            D_y ε max(diag L_y), with ε the dtype's machine epsilon: an
+            observation that is redundant given the others (possible only
+            with exact or degenerate noise), where the gain is undefined.
+
+    Returns:
+        Tuple ``(mean, chol, innovation, chol_innovation)`` holding
+        μ_x,t|t, the lower-triangular L_x,t|t, the innovation r and the
+        lower-triangular L_y, each factor with a non-negative diagonal.
+
+    Examples:
+        The factor form reproduces the covariance-form update:
+
+        >>> import jax.numpy as jnp
+        >>> import gaussx
+        >>> mean, chol = jnp.zeros(2), jnp.array([[1.0, 0.0], [0.5, 1.0]])
+        >>> H, L_eps = jnp.array([[1.0, 0.0]]), jnp.array([[0.5]])
+        >>> m, L, r, L_y = gaussx.sqrt_kalman_update(
+        ...     mean, chol, H, L_eps, jnp.array([1.0])
+        ... )
+        >>> Sigma = chol @ chol.T
+        >>> S = H @ Sigma @ H.T + L_eps @ L_eps.T
+        >>> K = Sigma @ H.T / S
+        >>> bool(jnp.allclose(m, K[:, 0] * 1.0))
+        True
+        >>> bool(jnp.allclose(L @ L.T, Sigma - K @ S @ K.T))
+        True
+        >>> round(float(L_y[0, 0] ** 2), 4)
+        1.25
+    """
+    obs_size = obs_model.shape[0]
+    # H L
+    projected = einsum(obs_model, chol, "obs state, state col -> obs col")
+    # L_y = tria([H L, L_ε]); without noise, tria(H L)
+    obs_stack = (
+        projected
+        if chol_obs_noise is None
+        else jnp.block([[projected, chol_obs_noise]])
+    )
+    chol_innovation = _tria(obs_stack)
+    pivots = jnp.diagonal(chol_innovation)
+    floor = obs_size * jnp.finfo(pivots.dtype).eps * jnp.max(pivots)
+    chol_innovation = eqx.error_if(
+        chol_innovation,
+        jnp.any(pivots <= floor),
+        "sqrt_kalman_update: the innovation factor is singular, so an "
+        "observation is redundant given the others and the gain is undefined.",
+    )
+
+    # r = y − H μ_x,t|t−1
+    innovation = y - obs_model @ mean
+    # Σ_xy = L (H L)ᵀ
+    cross = einsum(chol, projected, "state col, obs col -> state obs")
+    # G = Σ_xy L_y⁻ᵀ, from L_y Gᵀ = Σ_xyᵀ
+    scaled_gain = _t(_solve_lower(chol_innovation, _t(cross)))
+    # L_y⁻¹ r
+    whitened = _solve_lower(chol_innovation, innovation)
+    # μ_x,t|t = μ_x,t|t−1 + G L_y⁻¹ r
+    updated_mean = mean + scaled_gain @ whitened
+
+    # K = G L_y⁻¹, from L_yᵀ Kᵀ = Gᵀ
+    gain = _t(
+        jax.scipy.linalg.solve_triangular(
+            chol_innovation, _t(scaled_gain), lower=True, trans="T"
+        )
+    )
+    # (I − K H) L = L − K (H L)
+    joseph = chol - einsum(gain, projected, "state obs, obs col -> state col")
+    if chol_obs_noise is None:
+        # Exact conditioning: the posterior is singular, and its factor
+        # needs a derivative that does not divide by the zero pivots.
+        updated_chol = _factor(joseph)
+    else:
+        # K L_ε
+        noise_term = einsum(gain, chol_obs_noise, "state obs, obs col -> state col")
+        # L_x,t|t = tria([(I − K H) L, K L_ε])
+        updated_chol = _tria(jnp.block([[joseph, noise_term]]))
+    return updated_mean, updated_chol, innovation, chol_innovation
