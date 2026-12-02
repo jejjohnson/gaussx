@@ -17,6 +17,7 @@ A kernel object gives the continuous-time matrices `(F, L, H, Q_c, P_inf)`, and 
 | `CosineSDE(variance, frequency)` | `σ² cos(ω τ)` as a two-dimensional rotation. |
 | `PeriodicSDE(variance, lengthscale, period, n_harmonics=6)` | The periodic kernel truncated to `n_harmonics` Fourier terms; `state_dim = 2 * (n_harmonics + 1)`. |
 | `IntegratedWienerSDE(diffusion, order=1, P_0=None)` | The local linear trend; non-stationary, so `P_inf` is `None` and it has no autocovariance. |
+| `preconditioned_transition(kernel, dt)` | The integrated Wiener pair in scaled coordinates: returns `(T, A_bar, Q_bar)` with `A = T A_bar T⁻¹` and `Q = T Q_bar Tᵀ`, where `T` is a diagonal (as a vector) and `A_bar`, `Q_bar` do not depend on `dt`. Use it for high-order or small-step integrated Wiener filters. |
 | `SumSDE(kernels)` | A sum of kernels, block-diagonal in state. |
 | `ProductSDE(kernel1, kernel2)` | A product of two kernels, by Kronecker composition. |
 | `QuasiPeriodicSDE(kernel1, kernel2)` | A `ProductSDE` of a modulating kernel (Matern) and a periodic one. |

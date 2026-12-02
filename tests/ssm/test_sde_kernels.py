@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 import scipy.special
 
+import gaussx
 from gaussx import (
     ConstantSDE,
     CosineSDE,
@@ -999,6 +1000,96 @@ class TestIntegratedWienerSDE:
         level, slope = state.filtered_means[-1]
         assert jnp.allclose(slope, 0.3, atol=0.02)
         assert jnp.allclose(level, observations[-1], atol=0.1)
+
+
+class TestPreconditionedTransition:
+    """`preconditioned_transition`: F_t = T F̄ T⁻¹ and Σ_η,t = T Σ̄ Tᵀ (gaussx#911)."""
+
+    @staticmethod
+    def _reconstruct(scale, transition, noise):
+        # T F̄ T⁻¹ and T Σ̄ Tᵀ with T = diag(scale)
+        T, T_inv = jnp.diag(scale), jnp.diag(1.0 / scale)
+        return T @ transition @ T_inv, T @ noise @ T
+
+    @pytest.mark.x64_only(reason="matches the closed form to 1e-12 relative")
+    @pytest.mark.parametrize("order", [1, 2, 3, 4, 5])
+    @pytest.mark.parametrize("dt", [1e-4, 1e-2, 1.0])
+    def test_matches_closed_form(self, order, dt):
+        kern = IntegratedWienerSDE(diffusion=jnp.array(0.7), order=order)
+        step = jnp.asarray(dt)
+        A, Q = self._reconstruct(*gaussx.preconditioned_transition(kern, step))
+        A_ref, Q_ref = kern.discretise(step)
+        # Relative per entry; F_t is exactly zero below the diagonal in both.
+        assert jnp.array_equal(A == 0, A_ref == 0)
+        nonzero = jnp.where(A_ref == 0, 1.0, jnp.abs(A_ref))
+        assert jnp.max(jnp.abs(A - A_ref) / nonzero) < 1e-12
+        assert jnp.max(jnp.abs(Q - Q_ref) / jnp.abs(Q_ref)) < 1e-12
+
+    @pytest.mark.x64_only(reason="matches matrix-fraction decomposition to 1e-12")
+    @pytest.mark.parametrize("order", [1, 2, 3, 4, 5])
+    def test_matches_mfd_at_unit_step(self, order):
+        # The generic route, independent of the closed form. At small steps
+        # and p ≥ 3 matrix-fraction decomposition itself loses digits on the
+        # smallest entries of Σ_η,t (cancellation in its C Aᵀ product), so the
+        # comparison is at Δt = 1, where both are exact to rounding.
+        kern = IntegratedWienerSDE(diffusion=jnp.array(0.7), order=order)
+        step = jnp.asarray(1.0)
+        A, Q = self._reconstruct(*gaussx.preconditioned_transition(kern, step))
+        params = kern.sde_params()
+        diffusion = params.L @ params.Q_c @ params.L.T
+        A_ref, Q_ref = discretize_mfd(params.F, diffusion, step)
+        assert jnp.allclose(A, A_ref, rtol=1e-12, atol=1e-14)
+        assert jnp.max(jnp.abs(Q - Q_ref) / jnp.abs(Q_ref)) < 1e-12
+
+    def test_local_linear_trend(self):
+        kern = IntegratedWienerSDE(diffusion=jnp.array(2.0))
+        scale, transition, noise = gaussx.preconditioned_transition(
+            kern, jnp.asarray(0.25)
+        )
+        # T = √Δt diag(Δt, 1), F̄ = [[1, 1], [0, 1]], Σ̄ = Q_c [[1/3, 1/2], [1/2, 1]]
+        assert jnp.allclose(scale, jnp.array([0.125, 0.5]))
+        assert jnp.allclose(transition, jnp.array([[1.0, 1.0], [0.0, 1.0]]))
+        assert jnp.allclose(noise, 2.0 * jnp.array([[1 / 3, 0.5], [0.5, 1.0]]))
+
+    @pytest.mark.x64_only(reason="condition numbers up to 1e40 need float64")
+    @pytest.mark.parametrize("order", [2, 3, 4])
+    def test_condition_number_is_step_independent(self, order):
+        kern = IntegratedWienerSDE(diffusion=jnp.array(1.0), order=order)
+        steps = [1.0, 1e-2, 1e-4]
+        scaled, unscaled = [], []
+        for dt in steps:
+            step = jnp.asarray(dt)
+            _, _, noise = gaussx.preconditioned_transition(kern, step)
+            scaled.append(float(jnp.linalg.cond(noise)))
+            unscaled.append(float(jnp.linalg.cond(kern.discretise(step)[1])))
+        # Σ̄ is the same matrix at every step ...
+        assert scaled[0] == scaled[1] == scaled[2]
+        # ... while Σ_η,t grows ill-conditioned as Δt → 0
+        assert unscaled[0] < unscaled[1] < unscaled[2]
+        assert unscaled[2] > 1e6 * scaled[2]
+
+    def test_jit_matches_eager(self):
+        kern = IntegratedWienerSDE(diffusion=jnp.array(0.7), order=3)
+        step = jnp.asarray(0.05)
+        eager = gaussx.preconditioned_transition(kern, step)
+        jitted = eqx.filter_jit(gaussx.preconditioned_transition)(kern, step)
+        for left, right in zip(eager, jitted, strict=True):
+            assert jnp.allclose(left, right)
+
+    @pytest.mark.parametrize("order", [1, 2, 3, 4])
+    def test_float32_stays_finite(self, order):
+        f32 = jnp.float32
+        kern = IntegratedWienerSDE(diffusion=jnp.array(0.7, dtype=f32), order=order)
+        for dt in (1e-4, 1e-2, 1.0):
+            outputs = gaussx.preconditioned_transition(kern, jnp.asarray(dt, f32))
+            for out in outputs:
+                assert out.dtype == f32
+                assert bool(jnp.all(jnp.isfinite(out)))
+
+    def test_negative_step_raises(self):
+        kern = IntegratedWienerSDE(diffusion=jnp.array(1.0))
+        with pytest.raises(eqx.EquinoxRuntimeError, match="dt >= 0"):
+            gaussx.preconditioned_transition(kern, jnp.asarray(-0.1))
 
 
 class TestSumWithNonStationaryComponent:

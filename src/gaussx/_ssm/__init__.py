@@ -76,7 +76,7 @@ from gaussx._ssm._udl import (
     udl_from_ssm_params,
     udl_to_ssm_params,
 )
-from gaussx._ssm._wiener import IntegratedWienerSDE
+from gaussx._ssm._wiener import IntegratedWienerSDE, preconditioned_transition
 
 
 __all__ = [
@@ -119,6 +119,7 @@ __all__ = [
     "pairwise_marginals",
     "parallel_kalman_filter",
     "parallel_rts_smoother",
+    "preconditioned_transition",
     "process_noise_covariance",
     "rts_sample",
     "rts_smoother",
