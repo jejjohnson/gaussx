@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.5](https://github.com/jejjohnson/gaussx/compare/v0.8.4...v0.8.5) (2026-12-02)
+
+
+### Features
+
+* **distributions:** add GaussianPrior, a mean and a scale operator with whiten, unwhiten and log_prob ([#914](https://github.com/jejjohnson/gaussx/issues/914)) ([537ee67](https://github.com/jejjohnson/gaussx/commit/537ee67a59d768592a176d92ada5a32b387b6e03))
+
 ## [0.8.4](https://github.com/jejjohnson/gaussx/compare/v0.8.3...v0.8.4) (2026-11-28)
 
 
