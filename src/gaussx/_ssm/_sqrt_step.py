@@ -189,10 +189,11 @@ def sqrt_kalman_update(
 
     # r = y − H μ_x,t|t−1
     innovation = y - obs_model @ mean
-    # Σ_xy = L (H L)ᵀ
-    cross = einsum(chol, projected, "state col, obs col -> state obs")
-    # G = Σ_xy L_y⁻ᵀ, from L_y Gᵀ = Σ_xyᵀ
-    scaled_gain = _t(_solve_lower(chol_innovation, _t(cross)))
+    # L_y⁻¹ H L, whitened before the product so that Σ_xy = L (H L)ᵀ, which
+    # can overflow where the gain does not, is never formed
+    whitened_projected = _solve_lower(chol_innovation, projected)
+    # G = Σ_xy L_y⁻ᵀ = L (L_y⁻¹ H L)ᵀ
+    scaled_gain = einsum(chol, whitened_projected, "state col, obs col -> state obs")
     # L_y⁻¹ r
     whitened = _solve_lower(chol_innovation, innovation)
     # μ_x,t|t = μ_x,t|t−1 + G L_y⁻¹ r
