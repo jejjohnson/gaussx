@@ -12,6 +12,7 @@ import math
 
 import equinox as eqx
 import jax
+import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
 from jaxtyping import Array, Float, PRNGKeyArray
@@ -37,11 +38,17 @@ class GaussianPrior(eqx.Module):
     diagonal divides, a Kronecker product works per factor, a low-rank
     update applies the Woodbury identity, and a triangular factor
     substitutes. L need not be triangular, only square and non-singular;
-    ``log ∣det L∣`` is `gaussx.logdet` of the scale. No NumPyro is needed;
-    the NumPyro distribution classes live in pyrox-gauss.
+    ``log ∣det L∣`` is `gaussx.logdet` of the scale, which does not use a
+    triangular tag and falls back to a dense log-determinant, O(N³). No
+    NumPyro is needed; the NumPyro distribution classes live in pyrox-gauss.
+
+    The control is a flat vector of length N. For a Kronecker scale A ⊗ B it
+    is the coefficient array flattened row-major, matching the ordering of
+    `gaussx.Kronecker`.
 
     Attributes:
-        loc: Mean μ.
+        loc: Mean μ. Defaults to zeros of the scale's size and dtype when
+            omitted, as in ``GaussianPrior(scale=L)``.
         scale: Square, non-singular scale operator L with L Lᵀ = Σ.
 
     Raises:
@@ -76,6 +83,19 @@ class GaussianPrior(eqx.Module):
 
     loc: Float[Array, " N"]
     scale: lx.AbstractLinearOperator
+
+    def __init__(
+        self,
+        loc: Float[Array, " N"] | None = None,
+        scale: lx.AbstractLinearOperator | None = None,
+    ) -> None:
+        if scale is None:
+            raise TypeError("GaussianPrior needs a scale operator.")
+        if loc is None:
+            structure = scale.in_structure()
+            loc = jnp.zeros(structure.shape, structure.dtype)
+        self.loc = loc
+        self.scale = scale
 
     def __check_init__(self) -> None:
         size = self.scale.in_size()

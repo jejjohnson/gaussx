@@ -88,7 +88,7 @@ lp = icar.log_prob(u)  # ((D_x − D_c) / 2) log τ − (τ / 2) uᵀ R u, with 
 
 ## Gaussian prior
 
-`GaussianPrior` holds a mean $\boldsymbol{\mu}$ and a square scale operator $\mathbf{L}$ with $\boldsymbol{\Sigma} = \mathbf{L} \mathbf{L}^\top$, and maps between a value and its whitened control, $\mathbf{z} = \boldsymbol{\mu} + \mathbf{L} \boldsymbol{\omega}$ and $\boldsymbol{\omega} = \mathbf{L}^{-1} (\mathbf{z} - \boldsymbol{\mu})$. Both maps, `log_prob` and `sample` go through the structure of $\mathbf{L}$ (diagonal, triangular, Kronecker, low-rank update), so the control-variable transform of a variational problem never forms $\boldsymbol{\Sigma}$. It is an `equinox` module and needs no NumPyro.
+`GaussianPrior` holds a mean $\boldsymbol{\mu}$ and a square scale operator $\mathbf{L}$ with $\boldsymbol{\Sigma} = \mathbf{L} \mathbf{L}^\top$, and maps between a value and its whitened control, $\mathbf{z} = \boldsymbol{\mu} + \mathbf{L} \boldsymbol{\omega}$ and $\boldsymbol{\omega} = \mathbf{L}^{-1} (\mathbf{z} - \boldsymbol{\mu})$. Both maps and `sample` go through the structure of $\mathbf{L}$ (diagonal, triangular, Kronecker, low-rank update), and `log_prob` reuses the whitening solve and `gaussx.logdet` of $\mathbf{L}$ (a dense log-determinant, $O(N^3)$, where the structure gives no cheaper one), so the control-variable transform of a variational problem never forms $\boldsymbol{\Sigma}$. `loc` defaults to zeros. It is an `equinox` module and needs no NumPyro.
 
 ::: gaussx
     options:

@@ -166,3 +166,33 @@ def test_rejects_mismatched_shapes():
     rectangular = lx.MatrixLinearOperator(jnp.ones((3, 2)))
     with pytest.raises(ValueError, match="square"):
         gaussx.GaussianPrior(jnp.zeros(2), rectangular)
+
+
+def test_loc_defaults_to_zeros():
+    scale = _SCALES["kronecker"]
+    prior = gaussx.GaussianPrior(scale=scale)
+    assert prior.loc.shape == (6,)
+    assert prior.loc.dtype == scale.in_structure().dtype
+    assert jnp.all(prior.loc == 0)
+    assert jnp.allclose(prior.unwhiten(jnp.ones(6)), scale.mv(jnp.ones(6)))
+    with pytest.raises(TypeError, match="scale"):
+        gaussx.GaussianPrior()
+
+
+@pytest.mark.x64_only(reason="1e-10 agreement with scipy")
+@pytest.mark.parametrize("kind", ["diagonal", "low_rank_non_symmetric"])
+def test_log_prob_negative_determinant(kind):
+    n = 4
+    if kind == "diagonal":
+        scale = lx.DiagonalLinearOperator(jnp.array([1.0, -2.0, 0.5, 3.0]))
+    else:
+        D = lx.DiagonalLinearOperator(jnp.array([1.0, 2.0, 0.5, 3.0]))
+        U = jnp.array([[0.0, 0.0], [0.0, 0.0], [0.0, 1.0], [-4.0, 0.0]])
+        V = jnp.array([[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [1.0, 1.0]])
+        scale = gaussx.LowRankUpdate(D, U, None, V)
+    dense = scale.as_matrix()
+    assert jnp.linalg.det(dense) < 0
+    prior = gaussx.GaussianPrior(jnp.zeros(n), scale)
+    value = jr.normal(jr.key(21), (n,))
+    expected = multivariate_normal.logpdf(value, jnp.zeros(n), dense @ dense.T)
+    assert jnp.allclose(prior.log_prob(value), expected, rtol=1e-10, atol=1e-10)
