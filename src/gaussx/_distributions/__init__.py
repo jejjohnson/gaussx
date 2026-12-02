@@ -27,6 +27,7 @@ from gaussx._distributions._information import (
 )
 from gaussx._distributions._joseph import joseph_update
 from gaussx._distributions._kl import gaussian_kl
+from gaussx._distributions._prior import GaussianPrior
 from gaussx._distributions._project import project
 from gaussx._distributions._sample import sample_joint_conditional, sample_mvn
 
@@ -35,6 +36,7 @@ __all__ = [
     "BYM2GMRF",
     "ConstrainedGMRF",
     "GaussianMRF",
+    "GaussianPrior",
     "InformationDiagnostics",
     "IntrinsicGMRF",
     "LinearGaussianPosterior",

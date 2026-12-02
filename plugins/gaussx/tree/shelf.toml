@@ -251,7 +251,7 @@ skill = "gaussians-and-recipes"
 covers = "densities, KL, entropy, conditioning, sampling"
 names = [
     "add_jitter", "conditional", "gaussian_entropy", "gaussian_kl", "gaussian_log_prob",
-    "information_diagnostics", "InformationDiagnostics", "joseph_update",
+    "GaussianPrior", "information_diagnostics", "InformationDiagnostics", "joseph_update",
     "kl_standard_normal", "linear_gaussian_update", "LinearGaussianPosterior",
     "project", "quadratic_form", "sample_joint_conditional", "sample_mvn",
 ]
