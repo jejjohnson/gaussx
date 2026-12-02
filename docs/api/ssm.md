@@ -187,6 +187,16 @@ When the state decomposes into $L$ independent blocks of size $d$ (e.g. a multi-
       show_root_toc_entry: false
       members: [sqrt_kalman_predict, sqrt_kalman_update]
 
+### Fixed-point smoothing
+
+`rts_smoother` needs every filtered step stored before it runs backward. The fixed-point smoother keeps the smoothed state at one save time $s$ current as the filter runs forward: `fixed_point_init` starts it from the filtered state at $s$, and each `fixed_point_step` predicts, updates and passes the same innovation to $p(\mathbf{x}_s \mid \mathbf{y}_{1:t})$ through the cross-covariance $\mathrm{Cov}(\mathbf{x}_s, \mathbf{x}_t)$. Its carry has a fixed size, so a long or adaptive run under `jit` returns smoothed values on a save grid without storing the trajectory. After the last step it equals `rts_smoother` at $s$.
+
+::: gaussx
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [FixedPointState, fixed_point_init, fixed_point_step]
+
 ## SpInGP
 
 State-space (sparse-in-time) GP inference: marginal likelihood and posterior

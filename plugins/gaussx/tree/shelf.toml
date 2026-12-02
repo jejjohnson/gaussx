@@ -349,6 +349,7 @@ skill = "gaussians-and-recipes"
 covers = "sequential, parallel, mean-field and infinite-horizon filters and smoothers"
 names = [
     "dare", "DAREResult", "EmissionModel", "expectations_to_ssm", "FilterState",
+    "fixed_point_init", "fixed_point_step", "FixedPointState",
     "infinite_horizon_filter", "infinite_horizon_smoother", "kalman_filter",
     "kalman_gain", "masked_moment_inputs", "meanfield_kalman_filter",
     "meanfield_rts_smoother", "naturals_to_ssm", "pairwise_marginals",

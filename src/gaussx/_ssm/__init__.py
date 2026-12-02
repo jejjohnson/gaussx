@@ -23,6 +23,11 @@ from gaussx._ssm._discretise import (
     process_noise_covariance,
 )
 from gaussx._ssm._emission import EmissionModel
+from gaussx._ssm._fixed_point import (
+    FixedPointState,
+    fixed_point_init,
+    fixed_point_step,
+)
 from gaussx._ssm._infinite_horizon_kalman import (
     infinite_horizon_filter,
     infinite_horizon_smoother,
@@ -86,6 +91,7 @@ __all__ = [
     "DAREResult",
     "EmissionModel",
     "FilterState",
+    "FixedPointState",
     "GaussianSites",
     "IntegratedWienerSDE",
     "LinearizedSDE",
@@ -103,6 +109,8 @@ __all__ = [
     "discretize_mfd",
     "discretize_mfd_sequence",
     "expectations_to_ssm",
+    "fixed_point_init",
+    "fixed_point_step",
     "infinite_horizon_filter",
     "infinite_horizon_smoother",
     "kalman_filter",
