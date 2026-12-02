@@ -1,11 +1,12 @@
-"""One-step square-root Kalman predict and update.
+"""One-step square-root Kalman predict, update and smoothing steps.
 
 The covariance-form steps of `kalman_filter` are private, and the factor
 algebra of `parallel_kalman_filter(..., square_root=True)` runs only inside
-a whole-sequence scan. These two functions take one step at a time on a mean
+a whole-sequence scan. These functions take one step at a time on a mean
 and a factor L with Σ = L Lᵀ, and never form a covariance, for a caller that
 owns its own loop and whose covariances are too ill-conditioned to survive
-the covariance form (Krämer and Hennig 2024).
+the covariance form (Krämer and Hennig 2024): a predict and an update for
+the filter, and the backward conditional and the RTS step for the smoother.
 """
 
 from __future__ import annotations
@@ -214,6 +215,149 @@ def sqrt_kalman_update(
         # L_x,t|t = tria([(I − K H) L, K L_ε])
         updated_chol = _factor(jnp.block([[joseph, noise_term]]))
     return updated_mean, updated_chol, innovation, chol_innovation
+
+
+def sqrt_backward_conditional(
+    mean: Float[Array, " N"],
+    chol: Float[Array, "N N"],
+    transition: Float[Array, "N N"],
+    chol_process_noise: Float[Array, "N N"],
+) -> tuple[Float[Array, "N N"], Float[Array, " N"], Float[Array, "N N"]]:
+    """Square-root backward conditional of one predict step, for a smoother.
+
+        x_t = F_t x_t−1 + η,    x_t−1 ~ 𝒩(μ, L Lᵀ),    η ~ 𝒩(0, L_η L_ηᵀ)
+        p(x_t−1 | x_t) = 𝒩(G x_t + b, L_b L_bᵀ)
+        G = L (F_t L)ᵀ Σ_x,t|t−1⁻¹,    b = μ − G F_t μ
+        L_b = tria([(I − G F_t) L, G L_η])
+
+    with Σ_x,t|t−1 = L_x,t|t−1 L_x,t|t−1ᵀ the predicted covariance of
+    `sqrt_kalman_predict`. The backward conditional is the update of
+    x_t−1 on the next state as an observation with noise L_η, so the factor
+    L_b is Joseph's stack, as in `sqrt_kalman_update`. A smoother stores
+    (G, b, L_b) at each step of its filter and runs `sqrt_rts_step`
+    backwards; the chain of conditionals is also the posterior as a
+    Gauss-Markov process run backwards in time.
+
+    Algorithm:
+        1. Triangularise [F_t L, L_η] to L_x,t|t−1 with a QR (JAX's rule,
+           exact derivatives; full rank whenever L_η is nonsingular).
+        2. Form G from the cross-covariance L (F_t L)ᵀ by two triangular
+           solves against L_x,t|t−1, and the offset b.
+        3. Triangularise Joseph's stack for L_b.
+
+    Note:
+        After an exact update (``chol_obs_noise=None``) or from a known
+        initial state, L is singular, and so is L_b. Its factor is built
+        with the derivative `sqrt_kalman_update` uses for an exact
+        update: exact for anything computed from L_b L_bᵀ, but not for the
+        factor's entries one by one.
+
+    Args:
+        mean: Filtered mean μ_x,t−1|t−1.
+        chol: Square-root factor L of the filtered covariance; any square
+            factor will do.
+        transition: Dynamics F_t.
+        chol_process_noise: Square-root factor L_η of the model-error
+            covariance Σ_η,t, nonsingular.
+
+    Returns:
+        Tuple ``(gain, offset, chol_backward)`` holding G, b and the
+        lower-triangular L_b with a non-negative diagonal.
+
+    Examples:
+        The gain and the noise reproduce the covariance-form RTS step:
+
+        >>> import jax.numpy as jnp
+        >>> import gaussx
+        >>> F = jnp.array([[1.0, 0.1], [0.0, 1.0]])
+        >>> mean, chol = jnp.zeros(2), jnp.eye(2)
+        >>> L_eta = 0.1 * jnp.eye(2)
+        >>> G, b, L_b = gaussx.sqrt_backward_conditional(mean, chol, F, L_eta)
+        >>> P_pred = F @ F.T + L_eta @ L_eta.T
+        >>> bool(jnp.allclose(G, F.T @ jnp.linalg.inv(P_pred)))
+        True
+        >>> bool(jnp.allclose(L_b @ L_b.T, jnp.eye(2) - G @ P_pred @ G.T))
+        True
+    """
+    # F_t L
+    propagated = einsum(transition, chol, "next prev, prev col -> next col")
+    # L_x,t|t−1 = tria([F_t L, L_η])
+    predicted_chol = _tria(jnp.block([[propagated, chol_process_noise]]))
+    # L_x,t|t−1⁻¹ F_t L, whitened before the product so that the
+    # cross-covariance L (F_t L)ᵀ, which can overflow, is never formed
+    whitened_propagated = _solve_lower(predicted_chol, propagated)
+    # Σ_x,t−1 x,t L_x,t|t−1⁻ᵀ = L (L_x,t|t−1⁻¹ F_t L)ᵀ
+    scaled_gain = einsum(chol, whitened_propagated, "prev col, next col -> prev next")
+    # G = (Σ L⁻ᵀ) L⁻¹, from Lᵀ Gᵀ = (Σ L⁻ᵀ)ᵀ
+    gain = _t(
+        jax.scipy.linalg.solve_triangular(
+            predicted_chol, _t(scaled_gain), lower=True, trans="T"
+        )
+    )
+    # b = μ − G F_t μ
+    offset = mean - gain @ (transition @ mean)
+    # (I − G F_t) L = L − G (F_t L)
+    joseph = chol - einsum(gain, propagated, "prev next, next col -> prev col")
+    # G L_η
+    noise_term = einsum(gain, chol_process_noise, "prev next, next col -> prev col")
+    # L_b = tria([(I − G F_t) L, G L_η]), singular after an exact update
+    chol_backward = _factor(jnp.block([[joseph, noise_term]]))
+    return gain, offset, chol_backward
+
+
+def sqrt_rts_step(
+    smoothed_mean: Float[Array, " N"],
+    smoothed_chol: Float[Array, "N N"],
+    gain: Float[Array, "N N"],
+    offset: Float[Array, " N"],
+    chol_backward: Float[Array, "N N"],
+) -> tuple[Float[Array, " N"], Float[Array, "N N"]]:
+    """Square-root RTS step: carry a smoothed state one step back.
+
+        μ_x,t−1|T = G μ_x,t|T + b
+        L_x,t−1|T = tria([G L_x,t|T, L_b])
+
+    with (G, b, L_b) the backward conditional p(x_t−1 | x_t) of
+    `sqrt_backward_conditional`, marginalised over the smoothed state
+    𝒩(μ_x,t|T, L_x,t|T L_x,t|Tᵀ). Starting from the last filtered state
+    and stepping back gives the RTS smoother without forming a covariance.
+
+    Note:
+        Smoothed covariances may be singular, as after exact updates, so
+        the factor uses the derivative of `sqrt_backward_conditional`: exact
+        for anything computed from L Lᵀ.
+
+    Args:
+        smoothed_mean: Smoothed mean μ_x,t|T of the later state.
+        smoothed_chol: Square-root factor L_x,t|T of its covariance; any
+            square factor will do.
+        gain: Backward gain G.
+        offset: Backward offset b.
+        chol_backward: Square-root factor L_b of the backward noise.
+
+    Returns:
+        Tuple ``(mean, chol)`` holding μ_x,t−1|T and the lower-triangular
+        L_x,t−1|T with a non-negative diagonal.
+
+    Examples:
+        A known later state leaves the backward conditional itself:
+
+        >>> import jax.numpy as jnp
+        >>> import gaussx
+        >>> G, b, L_b = 0.5 * jnp.eye(2), jnp.ones(2), 0.1 * jnp.eye(2)
+        >>> m, L = gaussx.sqrt_rts_step(jnp.zeros(2), jnp.zeros((2, 2)), G, b, L_b)
+        >>> m.tolist()
+        [1.0, 1.0]
+        >>> bool(jnp.allclose(L @ L.T, L_b @ L_b.T))
+        True
+    """
+    # μ_x,t−1|T = G μ_x,t|T + b
+    mean = gain @ smoothed_mean + offset
+    # G L_x,t|T
+    propagated = einsum(gain, smoothed_chol, "prev next, next col -> prev col")
+    # L_x,t−1|T = tria([G L_x,t|T, L_b])
+    chol = _factor(jnp.block([[propagated, chol_backward]]))
+    return mean, chol
 
 
 def _row_norms(X: Float[Array, "M K"]) -> Float[Array, " M"]:
