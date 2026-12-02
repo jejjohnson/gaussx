@@ -20,6 +20,7 @@ Each is a plain function of `(loc, cov_operator)`; no distribution object is nee
 | `information_diagnostics(jacobian, noise_cov, prior_cov)` | The averaging kernel, degrees of freedom for signal, information content, posterior covariance and retrieval-noise covariance of a linear retrieval, as an `InformationDiagnostics` of dense arrays. |
 | `sample_mvn(mean, covariance, *, key, num_samples=1)` | Draws from `𝒩(mean, K)` with a factor chosen from the structure of `K`. Shape `(num_samples, *batch, N)`. |
 | `sample_joint_conditional(joint_mean, joint_covariance, *, key, observed_index=1, observed_value=None, num_samples=1, solver=None)` | Joint draws of a partitioned Gaussian, and conditional draws when `observed_value` is given. Returns a dict. |
+| `GaussianPrior(loc, scale)` | A prior `𝒩(loc, L Lᵀ)` held by its scale operator `L`, with `whiten` (`ω = L⁻¹(z − loc)`), `unwhiten` (`z = loc + L ω`), `log_prob`, `sample` and `covariance`; `GaussianPrior.diagonal(loc, std)` for `L = diag(std)`. No NumPyro. |
 | `add_jitter(operator, jitter=1e-6)` | `A + ε I` as an operator. |
 | `project(K_XZ, L_Z)` | `K_XZ K_ZZ⁻¹` from the lower Cholesky factor `L_Z` of `K_ZZ`. |
 | `joseph_update(P_pred, K, H, R)` | The Joseph-form covariance update `(I − KH) P (I − KH)ᵀ + K R Kᵀ`, symmetrised. |

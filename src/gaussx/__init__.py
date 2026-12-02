@@ -29,6 +29,7 @@ from gaussx._distributions._information import (
 )
 from gaussx._distributions._joseph import joseph_update as joseph_update
 from gaussx._distributions._kl import gaussian_kl as gaussian_kl
+from gaussx._distributions._prior import GaussianPrior as GaussianPrior
 from gaussx._distributions._project import project as project
 from gaussx._distributions._sample import (
     sample_joint_conditional as sample_joint_conditional,
@@ -490,6 +491,7 @@ __all__ = [
     "GaussianExpFam",
     "GaussianLikelihood",
     "GaussianMRF",
+    "GaussianPrior",
     "GaussianSites",
     "GaussianSketch",
     "GaussianState",
