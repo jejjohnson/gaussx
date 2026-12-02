@@ -193,17 +193,15 @@ def sqrt_kalman_update(
     whitened_projected = _solve_lower(chol_innovation, projected)
     # G = Σ_xy L_y⁻ᵀ = L (L_y⁻¹ H L)ᵀ
     scaled_gain = einsum(chol, whitened_projected, "state col, obs col -> state obs")
-    # L_y⁻¹ r
-    whitened = _solve_lower(chol_innovation, innovation)
-    # μ_x,t|t = μ_x,t|t−1 + G L_y⁻¹ r
-    updated_mean = mean + scaled_gain @ whitened
-
     # K = G L_y⁻¹, from L_yᵀ Kᵀ = Gᵀ
     gain = _t(
         jax.scipy.linalg.solve_triangular(
             chol_innovation, _t(scaled_gain), lower=True, trans="T"
         )
     )
+    # μ_x,t|t = μ_x,t|t−1 + K r, by the gain rather than through L_y⁻¹ r,
+    # which can overflow where K r does not
+    updated_mean = mean + gain @ innovation
     # (I − K H) L = L − K (H L)
     joseph = chol - einsum(gain, projected, "state obs, obs col -> state col")
     # The posterior may be singular (exact or degenerate noise), so its
