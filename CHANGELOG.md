@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.9.0](https://github.com/jejjohnson/gaussx/compare/v0.8.5...v0.9.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **quadrature:** kernel_expectations, compute_psi_statistics and AnalyticalPsiStatistics are now integrix.expect.kernel_expectations, integrix.expect.compute_psi_statistics and integrix.expect.AnalyticalPsiStatistics; uncertain_gp_predict, uncertain_gp_predict_mc, uncertain_svgp_predict, uncertain_vgp_predict and uncertain_bgplvm_predict are now pyrox_gp.uncertain_gp_predict and so on, with the same signatures and results.
+
+### Features
+
+* **ssm:** a fixed-point smoother keeps the smoothed state at a save time current as the filter runs ([#920](https://github.com/jejjohnson/gaussx/issues/920)) ([7ce5cb0](https://github.com/jejjohnson/gaussx/commit/7ce5cb091f09a73e890b1852ff5875efcf730a08))
+* **ssm:** preconditioned_transition gives the integrated Wiener prior's step-independent transition and noise ([#918](https://github.com/jejjohnson/gaussx/issues/918)) ([6eeb1f2](https://github.com/jejjohnson/gaussx/commit/6eeb1f290f1c2fd7952eddc2063e4777c1cd0723)), closes [#911](https://github.com/jejjohnson/gaussx/issues/911)
+* **ssm:** sqrt_backward_conditional and sqrt_rts_step smooth in factor form ([#921](https://github.com/jejjohnson/gaussx/issues/921)) ([ed3dc9e](https://github.com/jejjohnson/gaussx/commit/ed3dc9e18c1e99c531564fff2275b8e46ab6865e))
+* **ssm:** sqrt_kalman_predict and sqrt_kalman_update take one Kalman step on a mean and a factor ([#919](https://github.com/jejjohnson/gaussx/issues/919)) ([2ee6779](https://github.com/jejjohnson/gaussx/commit/2ee6779845be3a2b642aa72541d2f1f4c5e2d1e7))
+
+
+### Code Refactoring
+
+* **quadrature:** remove the kernel expectations and uncertain-input predictions ([#916](https://github.com/jejjohnson/gaussx/issues/916)) ([3efb6e9](https://github.com/jejjohnson/gaussx/commit/3efb6e98ca92b8135e86341c3116f9a5ff00ba96)), closes [#910](https://github.com/jejjohnson/gaussx/issues/910)
+
 ## [0.8.5](https://github.com/jejjohnson/gaussx/compare/v0.8.4...v0.8.5) (2026-12-02)
 
 
