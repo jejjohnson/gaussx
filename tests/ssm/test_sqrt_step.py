@@ -183,7 +183,7 @@ class TestTransforms:
             m, L = gaussx.sqrt_kalman_predict(m, L, transition, L_eta)
             m, L, r, L_y = gaussx.sqrt_kalman_update(m, L, H, L_eps, y)
             whitened = jax.scipy.linalg.solve_triangular(L_y, r, lower=True)
-            logdet = 2.0 * jnp.sum(jnp.log(jnp.diagonal(L_y)))
+            logdet = gaussx.cholesky_logdet(L_y)
             return jnp.sum(m) + jnp.sum(L @ L.T) + whitened @ whitened + logdet
 
         def covariance_loss(theta):
@@ -247,6 +247,20 @@ def test_large_units_do_not_overflow_the_redundancy_test():
         jnp.zeros(1, dtype=f32),
     )
     assert jnp.allclose(chol @ chol.T, 0.5, rtol=1e-5)
+
+
+def test_a_large_residual_does_not_overflow_the_mean():
+    # L_y⁻¹ r = 1e30 / 1.4e-10 overflows float32; K r = ½ · 1e30 does not
+    f32 = jnp.float32
+    tiny = jnp.array([[1e-10]], dtype=f32)
+    mean, _, _, _ = gaussx.sqrt_kalman_update(
+        jnp.zeros(1, dtype=f32),
+        tiny,
+        jnp.ones((1, 1), dtype=f32),
+        tiny,
+        jnp.array([1e30], dtype=f32),
+    )
+    assert jnp.allclose(mean, 5e29, rtol=1e-5)
 
 
 def test_large_factors_do_not_overflow_the_gain():
