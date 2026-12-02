@@ -7,17 +7,17 @@ import lineax as lx
 import pytest
 
 import gaussx
+from gaussx._testing import random_pd_matrix
 
 
 def _model(key, state_size=3, obs_size=2, num_steps=12):
     keys = jr.split(key, 6)
     A = jr.normal(keys[0], (state_size, state_size))
     transition = 0.9 * A / jnp.linalg.norm(A, 2)
-    B = jr.normal(keys[1], (state_size, state_size))
-    process_noise = 0.1 * (B @ B.T) + 0.05 * jnp.eye(state_size)
+    # 0.1 (B Bᵀ + ½ I) and 0.2 (C Cᵀ + ½ I)
+    process_noise = 0.1 * random_pd_matrix(keys[1], state_size, jitter=0.5)
     obs_model = jr.normal(keys[2], (obs_size, state_size))
-    C = jr.normal(keys[3], (obs_size, obs_size))
-    obs_noise = 0.2 * (C @ C.T) + 0.1 * jnp.eye(obs_size)
+    obs_noise = 0.2 * random_pd_matrix(keys[3], obs_size, jitter=0.5)
     observations = jr.normal(keys[4], (num_steps, obs_size))
     init_mean = jr.normal(keys[5], (state_size,))
     init_cov = jnp.eye(state_size)
@@ -88,6 +88,34 @@ def test_scan_carry_has_fixed_size():
     shapes = jax.tree.map(jnp.shape, (fp, final))
     assert shapes[0] == shapes[1]
     assert jnp.allclose(final.smoothed.mean, smoothed_means[save], atol=1e-10)
+
+
+@pytest.mark.x64_only(reason="matches the tagged start to 1e-12")
+@pytest.mark.parametrize("operator", ["untagged", "diagonal"])
+def test_scan_takes_any_initial_operator(operator):
+    """An untagged or diagonal initial covariance starts the same scan.
+
+    Every step returns PSD-tagged dense covariances, so the carry is put in
+    that form at the start; otherwise its pytree structure would change on
+    the first step and `lax.scan` would refuse it.
+    """
+    F, H, Q, R, ys, m0, _ = _model(jr.key(5))
+    variances = jnp.array([1.0, 2.0, 0.5])
+    cov = {
+        "untagged": lx.MatrixLinearOperator(jnp.diag(variances)),
+        "diagonal": lx.DiagonalLinearOperator(variances),
+    }[operator]
+
+    def body(carry, y):
+        return gaussx.fixed_point_step(carry, F, Q, H, R, y), None
+
+    def smooth(state):
+        return jax.lax.scan(body, gaussx.fixed_point_init(state), ys)[0]
+
+    final = smooth(gaussx.GaussianState(mean=m0, cov=cov))
+    reference = smooth(_state(m0, jnp.diag(variances)))
+    assert jnp.allclose(final.smoothed.mean, reference.smoothed.mean, atol=1e-12)
+    assert jnp.allclose(final.cross, reference.cross, atol=1e-12)
 
 
 def test_init_copies_the_filtered_state():
