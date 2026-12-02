@@ -107,19 +107,21 @@ def sqrt_kalman_update(
 
     Algorithm:
         1. Triangularise [H L, L_ε] to L_y with a QR (JAX's rule, exact
-           derivatives); check its diagonal for a redundant observation.
+           derivatives); check its diagonal, row by row against the stack's
+           row norms, for a redundant observation.
         2. Form G = L (H L)ᵀ L_y⁻ᵀ and the whitened innovation L_y⁻¹ r by
            triangular solves, then the mean.
         3. Triangularise Joseph's stack for the posterior factor.
 
     Note:
-        With exact conditioning the posterior covariance is singular (rank
-        D_x − D_y) and has no unique Cholesky factor, so JAX's QR rule would
-        divide by its zero pivots. The posterior factor is then built with a
-        derivative that drops the factor's rotation: it is exact for anything
-        computed from L Lᵀ (means, covariances, log-likelihoods, the next
-        `sqrt_kalman_predict`), but not for the factor's entries one by one,
-        such as a log-determinant read off its diagonal.
+        With exact conditioning, or a degenerate L_ε, the posterior
+        covariance is singular and has no unique Cholesky factor, so JAX's
+        QR rule would divide by its zero pivots. The posterior factor is
+        therefore always built with a derivative that drops the factor's
+        rotation: it is exact for anything computed from L Lᵀ (means,
+        covariances, log-likelihoods, the next `sqrt_kalman_predict`), but
+        not for the factor's entries one by one, such as a log-determinant
+        read off its diagonal. L_y keeps JAX's exact rule.
 
     Args:
         mean: Predicted mean μ_x,t|t−1.
@@ -131,10 +133,12 @@ def sqrt_kalman_update(
         y: Observation y.
 
     Raises:
-        EquinoxRuntimeError: If L_y has a diagonal entry at or below
-            D_y ε max(diag L_y), with ε the dtype's machine epsilon: an
-            observation that is redundant given the others (possible only
-            with exact or degenerate noise), where the gain is undefined.
+        EquinoxRuntimeError: If a diagonal entry of L_y is at or below
+            D_y ε times the norm of its row of [H L, L_ε], with ε the dtype's
+            machine epsilon: an observation that is redundant given the
+            others (possible only with exact or degenerate noise), where the
+            gain is undefined. The test is relative to each channel's own
+            size, so a change of units passes it unchanged.
 
     Returns:
         Tuple ``(mean, chol, innovation, chol_innovation)`` holding
@@ -172,7 +176,9 @@ def sqrt_kalman_update(
     )
     chol_innovation = _tria(obs_stack)
     pivots = jnp.diagonal(chol_innovation)
-    floor = obs_size * jnp.finfo(pivots.dtype).eps * jnp.max(pivots)
+    # ‖row i of [H L, L_ε]‖ = √Σ_y,ii: pivot i over it is unit-free
+    row_norms = jnp.sqrt(einsum(obs_stack, obs_stack, "obs col, obs col -> obs"))
+    floor = obs_size * jnp.finfo(pivots.dtype).eps * row_norms
     chol_innovation = eqx.error_if(
         chol_innovation,
         jnp.any(pivots <= floor),
@@ -199,13 +205,13 @@ def sqrt_kalman_update(
     )
     # (I − K H) L = L − K (H L)
     joseph = chol - einsum(gain, projected, "state obs, obs col -> state col")
+    # The posterior may be singular (exact or degenerate noise), so its
+    # factor takes a derivative that does not divide by zero pivots.
     if chol_obs_noise is None:
-        # Exact conditioning: the posterior is singular, and its factor
-        # needs a derivative that does not divide by the zero pivots.
         updated_chol = _factor(joseph)
     else:
         # K L_ε
         noise_term = einsum(gain, chol_obs_noise, "state obs, obs col -> state col")
         # L_x,t|t = tria([(I − K H) L, K L_ε])
-        updated_chol = _tria(jnp.block([[joseph, noise_term]]))
+        updated_chol = _factor(jnp.block([[joseph, noise_term]]))
     return updated_mean, updated_chol, innovation, chol_innovation
