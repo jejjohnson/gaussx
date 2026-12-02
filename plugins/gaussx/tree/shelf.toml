@@ -378,15 +378,13 @@ title = "Expectations and moment matching"
 role = "algorithm"
 unit = "quadrature"
 skill = "gaussians-and-recipes"
-covers = "expected log-likelihood, EP moments, psi statistics, uncertain inputs"
+covers = "expected log-likelihood, EP moments, moment matching"
 names = [
-    "AnalyticalPsiStatistics", "AssumedDensityFilter", "compute_psi_statistics",
+    "AssumedDensityFilter",
     "cost_expectation", "elbo", "ep_tilted_moments", "expected_log_likelihood",
-    "gradient_expectation", "kernel_expectations", "log_likelihood_expectation",
+    "gradient_expectation", "log_likelihood_expectation",
     "mean_expectation", "moment_match", "moment_transform", "MomentMatchResult",
     "SLRResult", "statistical_linear_regression", "theta_design",
-    "uncertain_bgplvm_predict", "uncertain_gp_predict", "uncertain_gp_predict_mc",
-    "uncertain_svgp_predict", "uncertain_vgp_predict",
 ]
 
 [[entries]]

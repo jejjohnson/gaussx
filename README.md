@@ -237,7 +237,7 @@ The Gaussian functions (`gaussian_log_prob`, `gaussian_entropy`, `gaussian_kl`, 
 
 - **[Gaussian processes](https://jejjohnson.github.io/gaussx/reference/gp/)**: `sparse_conditional`, `collapsed_elbo`, `kronecker_mll`, `love_cache`, `matheron_update`, `oilmm_project`
 - **[State-space models](https://jejjohnson.github.io/gaussx/reference/ssm/)**: `kalman_filter`, `rts_smoother`, `parallel_kalman_filter`, `dare`, `sde_kl_divergence`, SDE kernels such as `MaternSDE`
-- **[Quadrature & uncertainty propagation](https://jejjohnson.github.io/gaussx/reference/quadrature/)**: `UnscentedIntegrator`, `GaussHermiteIntegrator`, `ep_tilted_moments`, `uncertain_gp_predict`
+- **[Quadrature & uncertainty propagation](https://jejjohnson.github.io/gaussx/reference/quadrature/)**: `UnscentedIntegrator`, `GaussHermiteIntegrator`, `ep_tilted_moments`
 - **[Inference & ensembles](https://jejjohnson.github.io/gaussx/reference/inference/)**: `blr_full_update`, `damped_natural_update`, `ensemble_kalman_gain`, `etkf_transform`, `laplace_model`
 
 ### Outside the stack

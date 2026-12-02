@@ -106,10 +106,4 @@ post_mean = einx.dot("k, k n -> n", jnp.exp(logw), fits.mode)
 
 ## Kernel expectations & uncertain-input GPs
 
-The $\Psi$-statistics $\Psi_0 = \mathbb{E}[k(\mathbf{x}, \mathbf{x})]$, $[\boldsymbol{\Psi}_1]_i = \mathbb{E}[k(\mathbf{x}, \mathbf{x}_i)]$, $[\boldsymbol{\Psi}_2]_{ij} = \mathbb{E}[k(\mathbf{x}, \mathbf{x}_i) k(\mathbf{x}, \mathbf{x}_j)]$ for $\mathbf{x} \sim \mathcal{N}(\boldsymbol{\mu}_x, \boldsymbol{\Sigma}_x)$ and the GP / SVGP / VGP / BGPLVM predictive equations for inputs that are themselves Gaussian.
-
-::: gaussx
-    options:
-      show_root_heading: false
-      show_root_toc_entry: false
-      members: [kernel_expectations, compute_psi_statistics, AnalyticalPsiStatistics, uncertain_gp_predict, uncertain_gp_predict_mc, uncertain_svgp_predict, uncertain_vgp_predict, uncertain_bgplvm_predict]
+These moved out of gaussx: the kernel expectations ($\Psi$-statistics) live in `integrix.expect`, and the GP predictions at Gaussian inputs (exact, sparse, variational, GP-LVM and Monte Carlo) live in `pyrox_gp`.

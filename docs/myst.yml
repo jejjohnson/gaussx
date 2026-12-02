@@ -79,8 +79,6 @@ project:
               title: Sparse variational GP
             - file: notebooks/whitened_svgp.ipynb
               title: Whitened SVGP and BLR
-            - file: notebooks/uncertain_gp_inputs.ipynb
-              title: GP with uncertain inputs
         - title: Distributions and inference
           children:
             - file: notebooks/exponential_family.ipynb

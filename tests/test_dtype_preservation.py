@@ -103,18 +103,6 @@ def _nystrom_preconditioner(dtype):
     return [pre.basis, pre.eigenvalues, pre.shift]
 
 
-def _uncertain_gp_predict_mc(dtype):
-    state = gaussx.GaussianState(
-        jnp.zeros(2, dtype),
-        lx.MatrixLinearOperator(jnp.eye(2, dtype=dtype), lx.positive_semidefinite_tag),
-    )
-    return list(
-        gaussx.uncertain_gp_predict_mc(
-            lambda x: (jnp.sum(x), jnp.sum(x**2)), state, n_particles=8, key=jr.key(5)
-        )
-    )
-
-
 def _gaussian_expected_log_likelihood(dtype):
     # gh-749: Σ_ε was built from a Python float at the default dtype.
     y = jnp.zeros(2, dtype)
@@ -136,7 +124,6 @@ CASES = [
     _diag_stochastic,
     _slq_logdet,
     _nystrom_preconditioner,
-    _uncertain_gp_predict_mc,
     _gaussian_expected_log_likelihood,
 ]
 

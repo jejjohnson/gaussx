@@ -3,7 +3,8 @@
 Role: ④ algorithm (`role-ladder`, `references/algorithm.md`).
 Unit: quadrature.
 
-Open this when you need a Gaussian expectation of a function: an expected log-likelihood, EP tilted moments, a moment-matched linear surrogate, psi statistics, or a GP prediction at uncertain inputs.
+Open this when you need a Gaussian expectation of a function: an expected log-likelihood, EP tilted moments, or a moment-matched linear surrogate.
+Kernel expectations (psi statistics) are in `integrix.expect`, and GP predictions at uncertain inputs are in `pyrox_gp`.
 The integrator you pass decides the numerics; the integrators themselves are in [integrators](integrators.md).
 
 ## Names
@@ -25,13 +26,6 @@ All of these take a `gaussx.GaussianState(mean, cov)`, whose `cov` is a lineax o
 | `statistical_linear_regression(conditional_mean_fn, conditional_var_fn, state, integrator)` | A linear-Gaussian surrogate `𝒩(y ∣ A f + b, Ω)` of a nonlinear conditional, as an `SLRResult`. |
 | `SLRResult(A, b, omega, mu)` | The gain, offset, residual covariance and expected conditional mean. |
 | `AssumedDensityFilter(n_samples=5000, ...)` | A Monte Carlo integrator that projects onto a Gaussian by matching two moments. |
-| `kernel_expectations(kernel_fn, state, X_train, integrator)` | The numerical `(Ψ₀, Ψ₁, Ψ₂)` of a kernel function. |
-| `compute_psi_statistics(kernel, state, X_train, *, integrator=None)` | `(Ψ₀, Ψ₁, Ψ₂)`, using closed forms when the kernel implements `AnalyticalPsiStatistics`. |
-| `AnalyticalPsiStatistics` | A protocol with `psi0(state)`, `psi1(state, X_train)` and `psi2(state, X_train)`. |
-| `uncertain_gp_predict(kernel_fn, X_train, alpha, K_inv, state, integrator)` | A GP predictive mean and variance at a Gaussian input. |
-| `uncertain_svgp_predict(kernel_fn, Z, alpha, Q, state, integrator)`, `uncertain_vgp_predict(kernel_fn, X_train, alpha, Q, state, integrator)` | The same for a sparse or dense variational GP, with the variance-adjustment operator `Q`. |
-| `uncertain_bgplvm_predict(kernel_fn, X_train, alpha, K_inv, state, integrator)` | The multi-output version, with `alpha` of shape `(N_train, D_out)`. |
-| `uncertain_gp_predict_mc(predict_fn, state, n_particles=100, key=None)` | A Monte Carlo prediction by the law of total variance. |
 | `theta_design(log_post, mode, *, method=None, ...)` | Integration points and log-weights over hyperparameters, with `"eb"`, `"grid"` or `"ccd"` designs. |
 
 ## Use it
@@ -74,8 +68,6 @@ assert jnp.allclose(mm.d_log_Z, (1.0 - mu[0]) / (v[0] + s2), atol=1e-3)
 - `ep_tilted_moments` passes a cavity with `cav_var <= 0` through unchanged, so skip or damp such sites yourself.
 - Give `ep_tilted_moments` either `order` or `integrator`, not both.
 - `moment_transform` defaults to `UnscentedIntegrator(alpha=1.0)` because the class default `alpha=1e-3` is unsafe in float32.
-- `compute_psi_statistics` raises `ValueError` if the kernel has no closed form and no `integrator` is given.
-- In `uncertain_vgp_predict` and `uncertain_svgp_predict`, `Q = K⁻¹ S K⁻¹ − K⁻¹`; `Q = −K⁻¹` recovers the exact GP, and `svgp_variance_adjustment` builds `Q` (see [variational-gp](variational-gp.md)).
 
 ## Goes wrong
 
