@@ -179,13 +179,13 @@ When the state decomposes into $L$ independent blocks of size $d$ (e.g. a multi-
 
 ### Square-root steps
 
-`sqrt_kalman_predict` and `sqrt_kalman_update` take one linear-Gaussian step on a mean and a factor $\mathbf{L}$ with $\boldsymbol{\Sigma} = \mathbf{L} \mathbf{L}^\top$, for a caller that runs its own loop and whose covariances are too ill-conditioned for the covariance form, such as an ODE filter. Each new factor is the triangular factor of a stack of factors, found by a QR, so no covariance is formed or subtracted. The update returns the innovation and its factor too, which give the step's log-likelihood term, and conditions exactly when `chol_obs_noise` is `None`.
+`sqrt_kalman_predict` and `sqrt_kalman_update` take one linear-Gaussian step on a mean and a factor $\mathbf{L}$ with $\boldsymbol{\Sigma} = \mathbf{L} \mathbf{L}^\top$, for a caller that runs its own loop and whose covariances are too ill-conditioned for the covariance form, such as an ODE filter. Each new factor is the triangular factor of a stack of factors, found by a QR, so no covariance is formed or subtracted. The update returns the innovation and its factor too, which give the step's log-likelihood term, and conditions exactly when `chol_obs_noise` is `None`. For a smoother, `sqrt_backward_conditional` returns the backward conditional $p(\mathbf{x}_{t-1} \mid \mathbf{x}_t)$ of each predict step as a gain, an offset and a factor, and `sqrt_rts_step` carries a smoothed state one step back through it; the stored chain of conditionals is also the posterior as a Gauss–Markov process run backwards in time.
 
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [sqrt_kalman_predict, sqrt_kalman_update]
+      members: [sqrt_kalman_predict, sqrt_kalman_update, sqrt_backward_conditional, sqrt_rts_step]
 
 ### Fixed-point smoothing
 

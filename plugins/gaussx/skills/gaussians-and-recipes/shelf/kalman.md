@@ -18,6 +18,8 @@ It also covers the conversions between state-space parameters, natural parameter
 | `parallel_kalman_filter(...)`, `parallel_rts_smoother(...)` | The same filter and smoother by `lax.associative_scan`, with `O(log T)` depth; the filter also takes `psd_project=` and `square_root=`. |
 | `sqrt_kalman_predict(mean, chol, transition, chol_process_noise)` | One predict step on a mean and a factor `L` with `Σ = L Lᵀ`; returns `(mean, chol)` with a lower-triangular `chol`. |
 | `sqrt_kalman_update(mean, chol, obs_model, chol_obs_noise, y)` | One update step in factor form; returns `(mean, chol, innovation, chol_innovation)`, and `chol_obs_noise=None` conditions exactly. Use both for a loop you own, such as an ODE filter, when the covariance form loses precision. |
+| `sqrt_backward_conditional(mean, chol, transition, chol_process_noise)` | The backward conditional `p(x_{t−1} ∣ x_t) = 𝒩(G x_t + b, L_b L_bᵀ)` of one predict step from a filtered mean and factor; returns `(gain, offset, chol_backward)`. Store it at each step of a square-root filter. |
+| `sqrt_rts_step(smoothed_mean, smoothed_chol, gain, offset, chol_backward)` | One square-root RTS step back through a stored conditional; returns `(mean, chol)`. Start from the last filtered state. |
 | `meanfield_kalman_filter(..., *, block_size)`, `meanfield_rts_smoother(..., *, block_size)` | Independent filters and smoothers on diagonal state blocks, dropping cross-block covariance. |
 | `dare(A, H, Q, R, *, max_iter=100, tol=1e-8)` | The steady-state covariance and gain by structure-preserving doubling, returned as a `DAREResult`. |
 | `DAREResult(P_inf, K_inf, converged)` | The steady-state covariance, the gain and a convergence flag. |
