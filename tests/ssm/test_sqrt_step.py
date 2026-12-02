@@ -9,12 +9,12 @@ import pytest
 
 import gaussx
 from gaussx._ssm._kalman import _kalman_predict, _kalman_update
+from gaussx._testing import random_pd_matrix
 
 
 def _random_factor(key, size):
-    # A well-conditioned covariance A Aᵀ + n I and its Cholesky factor
-    A = jr.normal(key, (size, size))
-    return jnp.linalg.cholesky(A @ A.T + size * jnp.eye(size))
+    # A well-conditioned covariance W Wᵀ + n I and its Cholesky factor
+    return jnp.linalg.cholesky(random_pd_matrix(key, size, jitter=size))
 
 
 def _problem(key, state_size=4, obs_size=2):
@@ -217,6 +217,46 @@ def test_redundant_observation_raises():
     H = jnp.array([[1.0, 0.0], [1.0, 0.0]])
     with pytest.raises(eqx.EquinoxRuntimeError, match="redundant"):
         gaussx.sqrt_kalman_update(jnp.zeros(2), jnp.eye(2), H, None, jnp.zeros(2))
+
+
+def test_channels_of_different_scales_are_not_redundant():
+    """The redundancy test is relative to each channel's size.
+
+    Two independent channels, one 10⁸ times smaller than the other, in
+    float32: a test against the largest pivot would call the small one
+    redundant, but the gain is exactly ½ I.
+    """
+    f32 = jnp.float32
+    factor = jnp.diag(jnp.array([1.0, 1e-8], dtype=f32))
+    eye = jnp.eye(2, dtype=f32)
+    _, chol, _, _ = gaussx.sqrt_kalman_update(
+        jnp.zeros(2, dtype=f32), factor, eye, factor, jnp.zeros(2, dtype=f32)
+    )
+    assert jnp.allclose(chol @ chol.T, 0.5 * factor @ factor, rtol=1e-5, atol=0.0)
+
+
+@pytest.mark.x64_only(reason="gradient compared to 1e-10")
+def test_degenerate_noise_keeps_a_finite_gradient():
+    """A zero noise factor passed explicitly gives a singular posterior.
+
+    With L = diag(1, t), H = [1 0] and L_ε = 0 the posterior covariance is
+    diag(0, t²): its derivative in t is finite, and JAX's QR rule on the
+    singular Joseph stack would return NaN.
+    """
+
+    def loss(t):
+        chol = jnp.diag(jnp.stack([jnp.ones_like(t), t]))
+        _, updated, _, _ = gaussx.sqrt_kalman_update(
+            jnp.zeros(2),
+            chol,
+            jnp.array([[1.0, 0.0]]),
+            jnp.zeros((1, 1)),
+            jnp.zeros(1),
+        )
+        return jnp.sum(updated @ updated.T)
+
+    grad = jax.grad(loss)(jnp.asarray(0.7))
+    assert jnp.allclose(grad, 2.0 * 0.7, rtol=1e-10)
 
 
 def test_float32_stays_float32():

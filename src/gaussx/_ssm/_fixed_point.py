@@ -18,7 +18,7 @@ from gaussx._einx import einsum
 from gaussx._linalg._linalg import solve_rows
 from gaussx._linalg._symmetrize import symmetrize
 from gaussx._quadrature._types import GaussianState
-from gaussx._ssm._kalman import _kalman_predict
+from gaussx._ssm._kalman import _kalman_predict, _kalman_update
 from gaussx._ssm._utils import _innovation_covariance
 
 
@@ -71,6 +71,8 @@ def fixed_point_init(state: GaussianState) -> FixedPointState:
 
     At the save time the smoothed state is the filtered one, and its
     cross-covariance with the current state is that state's covariance.
+    Both covariances become PSD-tagged dense operators, the form every step
+    returns, so the carry keeps one pytree structure under `jax.lax.scan`.
 
     Args:
         state: Filtered state p(x_s ∣ y_1:s) at the save time.
@@ -90,7 +92,9 @@ def fixed_point_init(state: GaussianState) -> FixedPointState:
         ([1.0, 1.0], [[2.0, 0.0], [0.0, 2.0]])
     """
     covariance = state.cov.as_matrix()
-    return FixedPointState(filtered=state, smoothed=state, cross=covariance)
+    # the carry's own form, whatever operator the caller passed
+    start = GaussianState(mean=state.mean, cov=_psd(covariance))
+    return FixedPointState(filtered=start, smoothed=start, cross=covariance)
 
 
 def fixed_point_step(
@@ -107,8 +111,8 @@ def fixed_point_step(
         Σ_y,t = H_t Σ_x,t|t−1 H_tᵀ + Σ_ε,t,    r_t = y_t − H_t μ_x,t|t−1
         G_t = Σ_x,t|t−1 H_tᵀ Σ_y,t⁻¹,    G_s,t = C_t|t−1 H_tᵀ Σ_y,t⁻¹
         μ_x,t|t = μ_x,t|t−1 + G_t r_t,    Σ_x,t|t = Σ_x,t|t−1 − G_t Σ_y,t G_tᵀ
-        μ_s|t = μ_s|t−1 + G_s,t r_t,     Σ_s|t = Σ_s|t−1 − G_s,t Σ_y,t G_s,tᵀ
-        C_t = C_t|t−1 − G_s,t Σ_y,t G_tᵀ = C_t|t−1 (I − G_t H_t)ᵀ
+        μ_s|t = μ_s|t−1 + G_s,t r_t,     Σ_s|t = Σ_s|t−1 − G_s,t H_t C_t|t−1ᵀ
+        C_t = C_t|t−1 − G_s,t H_t Σ_x,t|t−1 = C_t|t−1 (I − G_t H_t)ᵀ
 
     This is a Kalman filter on the augmented state [x_t; x_s], with the
     transition blockdiag(F_t, I), process noise on x_t only and the
@@ -117,11 +121,10 @@ def fixed_point_step(
     cross-covariance C_t to receive each new innovation.
 
     Algorithm:
-        1. Predict the filtered moments (`kalman_filter`'s own step) and the
-           cross-covariance.
-        2. Form Σ_y,t and the residual, and solve for both gains.
-        3. Update the filtered state, the smoothed state and C_t with the
-           same innovation.
+        1. Predict and update the filtered moments with `kalman_filter`'s
+           own steps, and predict the cross-covariance.
+        2. Solve Σ_y,t for the saved state's gain G_s,t.
+        3. Update the smoothed state and C_t with the same innovation.
 
     Args:
         fp: The carry from `fixed_point_init` or the previous step.
@@ -162,36 +165,33 @@ def fixed_point_step(
     )
     # C_t|t−1 = C_t−1 F_tᵀ
     predicted_cross = einsum(fp.cross, transition, "s prev, next prev -> s next")
+    # r_t = y_t − H_t μ_x,t|t−1
+    residual = y - obs_model @ predicted_mean
+    # μ_x,t|t and Σ_x,t|t, `kalman_filter`'s own update
+    filtered_mean, filtered_cov, _ = _kalman_update(
+        predicted_mean,
+        predicted_cov,
+        obs_model,
+        obs_noise,
+        residual,
+        0.0,
+        obs_size=obs_model.shape[0],
+        solver=None,
+        woodbury_innovation=False,
+    )
+    filtered = GaussianState(mean=filtered_mean, cov=_psd(filtered_cov))
 
     # Σ_y,t = H_t Σ_x,t|t−1 H_tᵀ + Σ_ε,t
     obs_covariance = _innovation_covariance(obs_model, predicted_cov, obs_noise)
-    dense_obs_covariance = obs_covariance.as_matrix()
-    # r_t = y_t − H_t μ_x,t|t−1
-    residual = y - obs_model @ predicted_mean
-    # Σ_x,t|t−1 H_tᵀ and C_t|t−1 H_tᵀ
-    state_obs = einsum(predicted_cov, obs_model, "state col, obs col -> state obs")
+    # C_t|t−1 H_tᵀ, and G_s,t = C_t|t−1 H_tᵀ Σ_y,t⁻¹
     saved_obs = einsum(predicted_cross, obs_model, "s col, obs col -> s obs")
-    # G_t = Σ_x,t|t−1 H_tᵀ Σ_y,t⁻¹, G_s,t = C_t|t−1 H_tᵀ Σ_y,t⁻¹
-    gain = solve_rows(obs_covariance, state_obs)
     saved_gain = solve_rows(obs_covariance, saved_obs)
-
-    # Σ_y,t G_tᵀ, shared by the three covariance updates
-    obs_gain = einsum(dense_obs_covariance, gain, "obs other, state other -> obs state")
-    # μ_x,t|t = μ_x,t|t−1 + G_t r_t, Σ_x,t|t = Σ_x,t|t−1 − G_t Σ_y,t G_tᵀ
-    filtered = GaussianState(
-        mean=predicted_mean + gain @ residual,
-        cov=_psd(predicted_cov - einsum(gain, obs_gain, "i obs, obs j -> i j")),
-    )
-    # Σ_s|t = Σ_s|t−1 − G_s,t Σ_y,t G_s,tᵀ
-    saved_obs_gain = einsum(
-        dense_obs_covariance, saved_gain, "obs other, s other -> obs s"
-    )
+    # μ_s|t = μ_s|t−1 + G_s,t r_t, Σ_s|t = Σ_s|t−1 − G_s,t (C_t|t−1 H_tᵀ)ᵀ
     smoothed = GaussianState(
         mean=fp.smoothed.mean + saved_gain @ residual,
-        cov=_psd(
-            smoothed_cov - einsum(saved_gain, saved_obs_gain, "i obs, obs j -> i j")
-        ),
+        cov=_psd(smoothed_cov - einsum(saved_gain, saved_obs, "i obs, j obs -> i j")),
     )
-    # C_t = C_t|t−1 − G_s,t Σ_y,t G_tᵀ
-    cross = predicted_cross - einsum(saved_gain, obs_gain, "s obs, obs j -> s j")
+    # H_t Σ_x,t|t−1, and C_t = C_t|t−1 − G_s,t H_t Σ_x,t|t−1
+    obs_state = einsum(obs_model, predicted_cov, "obs state, state col -> obs col")
+    cross = predicted_cross - einsum(saved_gain, obs_state, "s obs, obs j -> s j")
     return FixedPointState(filtered=filtered, smoothed=smoothed, cross=cross)
