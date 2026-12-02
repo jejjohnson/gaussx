@@ -353,6 +353,7 @@ names = [
     "kalman_gain", "masked_moment_inputs", "meanfield_kalman_filter",
     "meanfield_rts_smoother", "naturals_to_ssm", "pairwise_marginals",
     "parallel_kalman_filter", "parallel_rts_smoother", "rts_sample", "rts_smoother",
+    "sqrt_kalman_predict", "sqrt_kalman_update",
     "ssm_to_expectations", "ssm_to_naturals", "udl_decomposition",
     "udl_from_ssm_params", "udl_to_ssm_params", "UDLDecomposition",
 ]

@@ -64,6 +64,7 @@ from gaussx._ssm._site_natural import (
     site_natural_from_tilted,
 )
 from gaussx._ssm._spingp import spingp_log_likelihood, spingp_posterior
+from gaussx._ssm._sqrt_step import sqrt_kalman_predict, sqrt_kalman_update
 from gaussx._ssm._ssm_natural import (
     expectations_to_ssm,
     naturals_to_ssm,
@@ -131,6 +132,8 @@ __all__ = [
     "sites_to_precision",
     "spingp_log_likelihood",
     "spingp_posterior",
+    "sqrt_kalman_predict",
+    "sqrt_kalman_update",
     "ssm_to_expectations",
     "ssm_to_naturals",
     "udl_decomposition",
