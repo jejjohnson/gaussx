@@ -15,7 +15,7 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
-from gaussx._einx import einsum
+from gaussx._einx import einsum, reduce
 from gaussx._ssm._parallel_kalman_factor import _factor, _solve_lower, _t, _tria
 
 
@@ -177,7 +177,7 @@ def sqrt_kalman_update(
     chol_innovation = _tria(obs_stack)
     pivots = jnp.diagonal(chol_innovation)
     # ‖row i of [H L, L_ε]‖ = √Σ_y,ii: pivot i over it is unit-free
-    row_norms = jnp.sqrt(einsum(obs_stack, obs_stack, "obs col, obs col -> obs"))
+    row_norms = _row_norms(obs_stack)
     floor = obs_size * jnp.finfo(pivots.dtype).eps * row_norms
     chol_innovation = eqx.error_if(
         chol_innovation,
@@ -215,3 +215,21 @@ def sqrt_kalman_update(
         # L_x,t|t = tria([(I − K H) L, K L_ε])
         updated_chol = _factor(jnp.block([[joseph, noise_term]]))
     return updated_mean, updated_chol, innovation, chol_innovation
+
+
+def _row_norms(X: Float[Array, "M K"]) -> Float[Array, " M"]:
+    """Euclidean norm of each row, scaled first so no square overflows.
+
+        ‖xᵢ‖ = mᵢ √(∑ⱼ (x_ij / mᵢ)²),    mᵢ = maxⱼ |x_ij|
+
+    Args:
+        X: The rows.
+
+    Returns:
+        The norm of each row; zero for a zero row.
+    """
+    largest = reduce(jnp.abs(X), "obs col -> obs", "max")
+    # a zero row keeps its zero norm without dividing by zero
+    safe = jnp.where(largest > 0, largest, jnp.ones_like(largest))
+    scaled = einsum(X, 1.0 / safe, "obs col, obs -> obs col")
+    return largest * jnp.sqrt(reduce(scaled**2, "obs col -> obs", "sum"))

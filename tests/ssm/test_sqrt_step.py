@@ -235,6 +235,20 @@ def test_channels_of_different_scales_are_not_redundant():
     assert jnp.allclose(chol @ chol.T, 0.5 * factor @ factor, rtol=1e-5, atol=0.0)
 
 
+def test_large_units_do_not_overflow_the_redundancy_test():
+    # float32 squares of 1e20 overflow; the innovation itself is representable
+    f32 = jnp.float32
+    big = jnp.array([[1e20]], dtype=f32)
+    _, chol, _, _ = gaussx.sqrt_kalman_update(
+        jnp.zeros(1, dtype=f32),
+        jnp.ones((1, 1), dtype=f32),
+        big,
+        big,
+        jnp.zeros(1, dtype=f32),
+    )
+    assert jnp.allclose(chol @ chol.T, 0.5, rtol=1e-5)
+
+
 @pytest.mark.x64_only(reason="gradient compared to 1e-10")
 def test_degenerate_noise_keeps_a_finite_gradient():
     """A zero noise factor passed explicitly gives a singular posterior.
