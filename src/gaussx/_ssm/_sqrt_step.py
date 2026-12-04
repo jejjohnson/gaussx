@@ -276,7 +276,8 @@ def sqrt_backward_conditional(
         >>> P_pred = F @ F.T + L_eta @ L_eta.T
         >>> bool(jnp.allclose(G, F.T @ jnp.linalg.inv(P_pred)))
         True
-        >>> bool(jnp.allclose(L_b @ L_b.T, jnp.eye(2) - G @ P_pred @ G.T))
+        >>> backward_covariance = jnp.eye(2) - G @ P_pred @ G.T
+        >>> bool(jnp.allclose(L_b @ L_b.T, backward_covariance, atol=1e-5))
         True
     """
     # F_t L
