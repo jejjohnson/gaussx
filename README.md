@@ -242,7 +242,7 @@ The Gaussian functions (`gaussian_log_prob`, `gaussian_entropy`, `gaussian_kl`, 
 
 ### Outside the stack
 
-[Sketching](https://jejjohnson.github.io/gaussx/reference/sketching/) (`SRHTSketch`, `hadamard_transform`) and [randomized linear algebra](https://jejjohnson.github.io/gaussx/reference/randomized/) (`randomized_svd`, `randomized_nystrom`, `rp_cholesky`) produce operators and factors for the layers above.
+[Sketching](https://jejjohnson.github.io/gaussx/reference/sketching/) (`SRHTSketch`, `hadamard_transform`) and [randomized linear algebra](https://jejjohnson.github.io/gaussx/reference/randomized/) (`randomized_svd`, `nystrom_factors`, `rp_cholesky`) produce operators and factors for the layers above.
 <!-- --8<-- [end:inside] -->
 
 <!-- --8<-- [start:api-notes] -->
