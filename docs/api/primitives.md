@@ -180,4 +180,4 @@ gaussx.mixture_quantile(cdf, jnp.array([0.025, 0.5, 0.975]), -10.0, 10.0)
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [DenseFallbackWarning]
+      members: [DenseFallbackWarning, GaussxDeprecationWarning]

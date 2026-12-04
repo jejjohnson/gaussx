@@ -309,3 +309,18 @@ def test_diag_inv_low_rank_with_singular_base_stays_finite():
 def test_diag_inv_pinv_of_zero_multiple_is_zero():
     Q = gaussx.circulant(jnp.array([2.0, -1.0, 0.0, -1.0]), symmetric=True)
     assert jnp.array_equal(diag_inv(0.0 * Q, pinv=True), jnp.zeros(4))
+
+
+def test_diag_inv_structured_is_public_and_returns_none_without_structure():
+    diagonal = lx.DiagonalLinearOperator(jnp.array([2.0, 4.0]))
+    structured = gaussx.diag_inv_structured(diagonal)
+    assert jnp.array_equal(structured, gaussx.diag_inv(diagonal))
+    dense = lx.MatrixLinearOperator(jnp.array([[2.0, 1.0], [1.0, 3.0]]))
+    assert gaussx.diag_inv_structured(dense) is None
+
+
+def test_the_deprecation_warning_category_is_public():
+    from gaussx._deprecation import GaussxDeprecationWarning
+
+    assert gaussx.GaussxDeprecationWarning is GaussxDeprecationWarning
+    assert issubclass(gaussx.GaussxDeprecationWarning, DeprecationWarning)

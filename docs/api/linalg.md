@@ -91,7 +91,7 @@ sd = jnp.sqrt(
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [diag_inv, selected_inverse]
+      members: [diag_inv, diag_inv_structured, selected_inverse]
 
 ## Matrix-RHS & batched solves
 

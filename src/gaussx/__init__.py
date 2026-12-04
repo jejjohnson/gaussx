@@ -5,6 +5,9 @@ __version__ = "0.9.0"
 # Import the distribution helpers directly from their submodules rather than
 # through ``gaussx._distributions``, whose package ``__init__`` loads the GMRF
 # fields lazily.
+from gaussx._deprecation import (
+    GaussxDeprecationWarning as GaussxDeprecationWarning,
+)
 from gaussx._distributions._conditional import (
     LinearGaussianPosterior as LinearGaussianPosterior,
     conditional as conditional,
@@ -156,6 +159,7 @@ from gaussx._linalg import (
     cov_transform as cov_transform,
     diag_conditional_variance as diag_conditional_variance,
     diag_inv as diag_inv,
+    diag_inv_structured as diag_inv_structured,
     discrete_lyapunov_solve as discrete_lyapunov_solve,
     kronecker_sum_solve as kronecker_sum_solve,
     safe_cholesky as safe_cholesky,
@@ -496,6 +500,7 @@ __all__ = [
     "GaussianSites",
     "GaussianSketch",
     "GaussianState",
+    "GaussxDeprecationWarning",
     "HeteroscedasticGaussianLikelihood",
     "IndefiniteSLQLogdet",
     "InformationDiagnostics",
@@ -601,6 +606,7 @@ __all__ = [
     "diag",
     "diag_conditional_variance",
     "diag_inv",
+    "diag_inv_structured",
     "diagonal_tag",
     "discrepancy_step_size",
     "discrete_lyapunov_solve",

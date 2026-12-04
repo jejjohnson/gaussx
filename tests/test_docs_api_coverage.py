@@ -53,6 +53,7 @@ def _public_api() -> set[str]:
 # The page each layer is documented on, keyed by the defining module's
 # package (``obj.__module__``, truncated to two components).
 _PAGE_OF_PACKAGE = {
+    "gaussx._deprecation": "primitives.md",
     "gaussx._distributions": "distributions.md",
     "gaussx._expfam": "distributions.md",
     "gaussx._gmrf": "gmrf.md",

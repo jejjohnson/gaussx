@@ -125,6 +125,7 @@ skill = "structured-gaussian-linalg"
 covers = "`solve`, `logdet`, `cholesky`, `sqrt`, `inv`, `diag`, `trace`, `eig`, `svd` and the root decompositions"
 names = [
     "Chandrupatla", "cholesky", "cholesky_logdet", "DenseFallbackWarning", "diag",
+    "GaussxDeprecationWarning",
     "eig", "eigh_generalized", "eigvals", "estimate_spectral_bounds", "frobenius_norm",
     "inv", "inv_quad_logdet", "logdet", "mixture_quantile",
     "mixture_quantile_gaussian_approx", "pseudo_logdet", "root_decomposition",
@@ -142,6 +143,7 @@ skill = "structured-gaussian-linalg"
 covers = "Woodbury, Schur complements, Lyapunov, tridiagonal solves, selected inverse"
 names = [
     "conditional_variance", "cov_transform", "diag_conditional_variance", "diag_inv",
+    "diag_inv_structured",
     "discrete_lyapunov_solve", "EigenDecomposition", "kronecker_sum_solve",
     "safe_cholesky", "sandwich", "schur_complement", "selected_inverse",
     "solve_columns", "solve_matrix", "solve_rows", "stable_squared_distances",
