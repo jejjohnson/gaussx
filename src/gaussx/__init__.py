@@ -5,20 +5,33 @@ __version__ = "0.9.0"
 # Import the distribution helpers directly from their submodules rather than
 # through ``gaussx._distributions``, whose package ``__init__`` loads the GMRF
 # fields lazily.
+from gaussx._builders import (
+    ar1_precision as ar1_precision,
+    besag_structure as besag_structure,
+    bym2_precision as bym2_precision,
+    fem_matrices as fem_matrices,
+    fem_projector as fem_projector,
+    generalized_variance_scale as generalized_variance_scale,
+    iid_precision as iid_precision,
+    matern_spde_params as matern_spde_params,
+    rw1_structure as rw1_structure,
+    rw2_structure as rw2_structure,
+    spde_precision as spde_precision,
+    spde_precision_grid as spde_precision_grid,
+)
 from gaussx._deprecation import (
     GaussxDeprecationWarning as GaussxDeprecationWarning,
 )
+from gaussx._distributions._chandrupatla import Chandrupatla as Chandrupatla
 from gaussx._distributions._conditional import (
     LinearGaussianPosterior as LinearGaussianPosterior,
     conditional as conditional,
     linear_gaussian_update as linear_gaussian_update,
 )
 from gaussx._distributions._gaussian import (
-    add_jitter as add_jitter,
     gaussian_entropy as gaussian_entropy,
     gaussian_log_prob as gaussian_log_prob,
     kl_standard_normal as kl_standard_normal,
-    quadratic_form as quadratic_form,
 )
 from gaussx._distributions._gmrf import (
     BYM2GMRF as BYM2GMRF,
@@ -33,7 +46,10 @@ from gaussx._distributions._information import (
 from gaussx._distributions._joseph import joseph_update as joseph_update
 from gaussx._distributions._kl import gaussian_kl as gaussian_kl
 from gaussx._distributions._prior import GaussianPrior as GaussianPrior
-from gaussx._distributions._project import project as project
+from gaussx._distributions._quantile import (
+    mixture_quantile as mixture_quantile,
+    mixture_quantile_gaussian_approx as mixture_quantile_gaussian_approx,
+)
 from gaussx._distributions._sample import (
     sample_joint_conditional as sample_joint_conditional,
     sample_mvn as sample_mvn,
@@ -53,20 +69,6 @@ from gaussx._expfam import (
     natural_to_mean_cov as natural_to_mean_cov,
     sufficient_stats as sufficient_stats,
     to_mean_cov as to_mean_cov,
-)
-from gaussx._gmrf import (
-    ar1_precision as ar1_precision,
-    besag_structure as besag_structure,
-    bym2_precision as bym2_precision,
-    fem_matrices as fem_matrices,
-    fem_projector as fem_projector,
-    generalized_variance_scale as generalized_variance_scale,
-    iid_precision as iid_precision,
-    matern_spde_params as matern_spde_params,
-    rw1_structure as rw1_structure,
-    rw2_structure as rw2_structure,
-    spde_precision as spde_precision,
-    spde_precision_grid as spde_precision_grid,
 )
 from gaussx._gp import (
     LOOResult as LOOResult,
@@ -117,13 +119,9 @@ from gaussx._inference import (
     etkf_transform as etkf_transform,
     euclidean_distance as euclidean_distance,
     gaspari_cohn as gaspari_cohn,
-    gauss_newton_operator as gauss_newton_operator,
-    gauss_newton_precision as gauss_newton_precision,
     gaussian_expected_log_lik as gaussian_expected_log_lik,
     gaussian_taper as gaussian_taper,
-    ggn_diagonal as ggn_diagonal,
     haversine_distance as haversine_distance,
-    hutchinson_hessian_diag as hutchinson_hessian_diag,
     inflate_multiplicative as inflate_multiplicative,
     inflate_rtpp as inflate_rtpp,
     inflate_rtps as inflate_rtps,
@@ -176,6 +174,19 @@ from gaussx._linalg import (
     tridiagonal_solve_batched as tridiagonal_solve_batched,
     woodbury_solve as woodbury_solve,
 )
+from gaussx._linalg._gauss_newton import (
+    gauss_newton_operator as gauss_newton_operator,
+    gauss_newton_precision as gauss_newton_precision,
+)
+from gaussx._linalg._project import project as project
+from gaussx._linalg._quadratic import (
+    add_jitter as add_jitter,
+    quadratic_form as quadratic_form,
+)
+from gaussx._linalg._udl import (
+    UDLDecomposition as UDLDecomposition,
+    udl_decomposition as udl_decomposition,
+)
 from gaussx._operators import (
     BlockDiag as BlockDiag,
     BlockTriDiag as BlockTriDiag,
@@ -227,7 +238,6 @@ from gaussx._preconditioners import (
     PartialCholeskyPreconditioner as PartialCholeskyPreconditioner,
 )
 from gaussx._primitives import (
-    Chandrupatla as Chandrupatla,
     DenseFallbackWarning as DenseFallbackWarning,
     RootDecomposition as RootDecomposition,
     SumOfKroneckersSqrt as SumOfKroneckersSqrt,
@@ -242,8 +252,6 @@ from gaussx._primitives import (
     inv as inv,
     inv_quad_logdet as inv_quad_logdet,
     logdet as logdet,
-    mixture_quantile as mixture_quantile,
-    mixture_quantile_gaussian_approx as mixture_quantile_gaussian_approx,
     pseudo_logdet as pseudo_logdet,
     root_decomposition as root_decomposition,
     root_inv_decomposition as root_inv_decomposition,
@@ -255,6 +263,10 @@ from gaussx._primitives import (
     svd as svd,
     trace as trace,
     trace_and_diag as trace_and_diag,
+)
+from gaussx._primitives._curvature_diag import (
+    ggn_diagonal as ggn_diagonal,
+    hutchinson_hessian_diag as hutchinson_hessian_diag,
 )
 from gaussx._quadrature import (
     AbstractIntegrator as AbstractIntegrator,
@@ -345,7 +357,6 @@ from gaussx._ssm import (
     SDEKernel as SDEKernel,
     SDEParams as SDEParams,
     SumSDE as SumSDE,
-    UDLDecomposition as UDLDecomposition,
     cavity_from_marginal as cavity_from_marginal,
     cvi_update_sites as cvi_update_sites,
     dare as dare,
@@ -389,7 +400,6 @@ from gaussx._ssm import (
     sqrt_rts_step as sqrt_rts_step,
     ssm_to_expectations as ssm_to_expectations,
     ssm_to_naturals as ssm_to_naturals,
-    udl_decomposition as udl_decomposition,
     udl_from_ssm_params as udl_from_ssm_params,
     udl_to_ssm_params as udl_to_ssm_params,
 )

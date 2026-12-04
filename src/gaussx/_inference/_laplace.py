@@ -27,15 +27,15 @@ import lineax as lx
 import numpy as np
 from jaxtyping import Array, ArrayLike, Bool, Float, Int
 
-from gaussx._distributions._gmrf import GaussianMRF, IntrinsicGMRF
-from gaussx._distributions._gmrf_dispatch import _scaled, _unwrap
-from gaussx._einx import einsum, rearrange
-from gaussx._gmrf._regularized import (
+from gaussx._builders._regularized import (
     RegularizedFactor,
     is_groundable,
     precision_factor,
     regularized_factor,
 )
+from gaussx._distributions._gmrf import GaussianMRF, IntrinsicGMRF
+from gaussx._distributions._gmrf_dispatch import _scaled, _unwrap
+from gaussx._einx import einsum, rearrange
 from gaussx._inference._inference import newton_update
 from gaussx._operators._block_tridiag import BlockTriDiag
 from gaussx._operators._grounding import ground_nodes

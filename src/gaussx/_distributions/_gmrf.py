@@ -41,6 +41,13 @@ import jax.scipy.linalg as jsl
 import lineax as lx
 from jaxtyping import Array, ArrayLike, Float
 
+from gaussx._builders._areal import _as_sparse, bym2_precision
+from gaussx._builders._intrinsic import grounded_structure, null_dual, pinv_diagonal
+from gaussx._builders._regularized import (
+    RegularizedFactor,
+    is_groundable,
+    regularized_factor,
+)
 from gaussx._distributions._gaussian import _LOG_2PI
 from gaussx._distributions._gmrf_dispatch import (
     _EIGEN,
@@ -62,13 +69,6 @@ from gaussx._distributions._gmrf_dispatch import (
 )
 from gaussx._distributions._utils import _reshape_samples
 from gaussx._einx import einsum, rearrange, reduce
-from gaussx._gmrf._areal import _as_sparse, bym2_precision
-from gaussx._gmrf._intrinsic import grounded_structure, null_dual, pinv_diagonal
-from gaussx._gmrf._regularized import (
-    RegularizedFactor,
-    is_groundable,
-    regularized_factor,
-)
 from gaussx._linalg._diag_inv import diag_inv
 from gaussx._operators._diagonalised import DiagonalizedOperator
 from gaussx._operators._factored_eigen import FactoredEigen, factored_eigen

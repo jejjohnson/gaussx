@@ -469,7 +469,7 @@ src/gaussx/
 │                           #   KISS-GP grids, lazy algebra, capacitance
 ├── _sparse/                # Layer 1 — symbolic + numeric sparse Cholesky for
 │                           #   SparseOperator
-├── _gmrf/                  # Layer 1 — GMRF precision builders (RW, AR(1),
+├── _builders/              # Layer 1 — GMRF precision builders (RW, AR(1),
 │                           #   Besag/BYM2, SPDE Matérn)
 │
 ├── _strategies/            # Layer 1.5 — Dense, Auto, CG, PreconditionedCG,

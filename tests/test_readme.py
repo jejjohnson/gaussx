@@ -30,7 +30,7 @@ LAYER_OF_PACKAGE = {
     "gaussx._linalg": "0",
     "gaussx._operators": "1",
     "gaussx._sparse": "1",
-    "gaussx._gmrf": "1",
+    "gaussx._builders": "1",
     "gaussx._strategies": "1.5",
     "gaussx._preconditioners": "1.5",
     "gaussx._solve_frontend": "1.5",

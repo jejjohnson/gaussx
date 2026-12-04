@@ -13,6 +13,7 @@ from gaussx._linalg._eigen_factorization import (
     EigenDecomposition,
     kronecker_sum_solve,
 )
+from gaussx._linalg._gauss_newton import gauss_newton_operator, gauss_newton_precision
 from gaussx._linalg._linalg import (
     cov_transform,
     diag_conditional_variance,
@@ -24,6 +25,8 @@ from gaussx._linalg._linalg import (
 )
 from gaussx._linalg._lyapunov import discrete_lyapunov_solve
 from gaussx._linalg._mixed_precision import stable_squared_distances
+from gaussx._linalg._project import project
+from gaussx._linalg._quadratic import add_jitter, quadratic_form
 from gaussx._linalg._safe_cholesky import safe_cholesky
 from gaussx._linalg._schur import conditional_variance, schur_complement
 from gaussx._linalg._selected_inverse import selected_inverse
@@ -32,18 +35,25 @@ from gaussx._linalg._tridiagonal import (
     tridiagonal_solve,
     tridiagonal_solve_batched,
 )
+from gaussx._linalg._udl import UDLDecomposition, udl_decomposition
 from gaussx._linalg._woodbury import woodbury_solve
 
 
 __all__ = [
     "EigenDecomposition",
+    "UDLDecomposition",
+    "add_jitter",
     "conditional_variance",
     "cov_transform",
     "diag_conditional_variance",
     "diag_inv",
     "diag_inv_structured",
     "discrete_lyapunov_solve",
+    "gauss_newton_operator",
+    "gauss_newton_precision",
     "kronecker_sum_solve",
+    "project",
+    "quadratic_form",
     "safe_cholesky",
     "sandwich",
     "schur_complement",
@@ -56,5 +66,6 @@ __all__ = [
     "trace_product",
     "tridiagonal_solve",
     "tridiagonal_solve_batched",
+    "udl_decomposition",
     "woodbury_solve",
 ]

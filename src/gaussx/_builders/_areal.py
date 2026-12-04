@@ -16,9 +16,9 @@ import lineax as lx
 import numpy as np
 from jaxtyping import Array, ArrayLike, Float
 
+from gaussx._builders._intrinsic import pinv_diagonal
+from gaussx._builders._temporal import _as_float
 from gaussx._einx import rearrange
-from gaussx._gmrf._intrinsic import pinv_diagonal
-from gaussx._gmrf._temporal import _as_float
 from gaussx._linalg._diag_inv import diag_inv
 from gaussx._operators._block_tridiag import BlockTriDiag
 from gaussx._operators._diagonalised import DiagonalizedOperator

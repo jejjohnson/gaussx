@@ -33,7 +33,7 @@ import lineax as lx
 import numpy as np
 from jaxtyping import Array, ArrayLike, Float
 
-from gaussx._gmrf._temporal import _as_float
+from gaussx._builders._temporal import _as_float
 from gaussx._linalg._eigen_factorization import EigenDecomposition
 from gaussx._operators._sparse import (
     _PLAN_CACHE_SIZE,

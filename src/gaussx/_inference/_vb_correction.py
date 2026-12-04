@@ -19,9 +19,9 @@ import lineax as lx
 import numpy as np
 from jaxtyping import Array, ArrayLike, Float, Int
 
+from gaussx._builders._regularized import RegularizedFactor, has_selected_inverse
 from gaussx._distributions._gmrf import GaussianMRF, IntrinsicGMRF
 from gaussx._einx import einsum, rearrange
-from gaussx._gmrf._regularized import RegularizedFactor, has_selected_inverse
 from gaussx._inference._laplace import LaplaceResult, _is_selection, _Model, _model
 from gaussx._linalg._diag_inv import diag_inv
 from gaussx._operators._block_tridiag import BlockTriDiag

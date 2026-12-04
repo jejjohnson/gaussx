@@ -14,31 +14,11 @@ import pytest
 
 import gaussx
 from gaussx import (
-    add_jitter,
     gaussian_entropy,
     gaussian_log_prob,
     kl_standard_normal,
-    quadratic_form,
 )
 from gaussx._testing import psd_operator, random_pd_matrix, tree_allclose
-
-
-def test_quadratic_form_diagonal():
-    d = jnp.array([2.0, 3.0, 4.0])
-    x = jnp.array([1.0, 2.0, 3.0])
-    op = lx.DiagonalLinearOperator(d)
-    result = quadratic_form(op, x)
-    expected = jnp.sum(x**2 / d)
-    assert tree_allclose(result, expected)
-
-
-def test_quadratic_form_dense(getkey):
-    mat = random_pd_matrix(getkey(), 4)
-    x = jr.normal(getkey(), (4,))
-    op = lx.MatrixLinearOperator(mat)
-    result = quadratic_form(op, x)
-    expected = x @ jnp.linalg.solve(mat, x)
-    assert tree_allclose(result, expected, rtol=1e-5)
 
 
 def test_gaussian_log_prob_known():
@@ -107,23 +87,6 @@ def test_kl_standard_normal_known():
     result = kl_standard_normal(m, S)
     expected = 0.5 * (N * sigma2 + m @ m - N - N * jnp.log(sigma2))
     assert tree_allclose(result, expected, rtol=1e-5)
-
-
-def test_add_jitter(getkey):
-    N = 4
-    mat = random_pd_matrix(getkey(), N)
-    op = lx.MatrixLinearOperator(mat)
-    jittered = add_jitter(op, jitter=1e-3)
-    expected = mat + 1e-3 * jnp.eye(N)
-    assert tree_allclose(jittered.as_matrix(), expected, rtol=1e-6)
-
-
-def test_add_jitter_default():
-    d = jnp.array([1.0, 2.0, 3.0])
-    op = lx.DiagonalLinearOperator(d)
-    jittered = add_jitter(op)
-    expected = jnp.diag(d) + 1e-6 * jnp.eye(3)
-    assert tree_allclose(jittered.as_matrix(), expected, atol=1e-10)
 
 
 # A fresh interpreter re-imports gaussx and recompiles without the persistent

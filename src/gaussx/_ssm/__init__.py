@@ -82,8 +82,6 @@ from gaussx._ssm._ssm_natural import (
     ssm_to_naturals,
 )
 from gaussx._ssm._udl import (
-    UDLDecomposition,
-    udl_decomposition,
     udl_from_ssm_params,
     udl_to_ssm_params,
 )
@@ -107,7 +105,6 @@ __all__ = [
     "SDEKernel",
     "SDEParams",
     "SumSDE",
-    "UDLDecomposition",
     "cavity_from_marginal",
     "cvi_update_sites",
     "dare",
@@ -151,7 +148,6 @@ __all__ = [
     "sqrt_rts_step",
     "ssm_to_expectations",
     "ssm_to_naturals",
-    "udl_decomposition",
     "udl_from_ssm_params",
     "udl_to_ssm_params",
 ]

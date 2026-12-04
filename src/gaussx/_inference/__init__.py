@@ -5,8 +5,6 @@ from typing import Any
 from gaussx._inference._blr import (
     blr_diag_update,
     blr_full_update,
-    ggn_diagonal,
-    hutchinson_hessian_diag,
 )
 from gaussx._inference._eki import (
     discrepancy_step_size,
@@ -44,8 +42,6 @@ from gaussx._inference._localization import (
 )
 from gaussx._inference._natural_gradient import (
     damped_natural_update,
-    gauss_newton_operator,
-    gauss_newton_precision,
     riemannian_psd_correction,
 )
 from gaussx._inference._sites import (
@@ -81,13 +77,9 @@ __all__ = [
     "etkf_transform",
     "euclidean_distance",
     "gaspari_cohn",
-    "gauss_newton_operator",
-    "gauss_newton_precision",
     "gaussian_expected_log_lik",
     "gaussian_taper",
-    "ggn_diagonal",
     "haversine_distance",
-    "hutchinson_hessian_diag",
     "inflate_multiplicative",
     "inflate_rtpp",
     "inflate_rtps",

@@ -56,7 +56,7 @@ _PAGE_OF_PACKAGE = {
     "gaussx._deprecation": "primitives.md",
     "gaussx._distributions": "distributions.md",
     "gaussx._expfam": "distributions.md",
-    "gaussx._gmrf": "gmrf.md",
+    "gaussx._builders": "gmrf.md",
     "gaussx._gp": "gp.md",
     "gaussx._inference": "inference.md",
     "gaussx._linalg": "linalg.md",
@@ -90,6 +90,21 @@ _PAGE_EXCEPTIONS = {
     # Defined in _operators because it returns a LowRankUpdate, documented with
     # nystrom_factors, which computes it (gh-923).
     "randomized_nystrom": "randomized.md",
+    # Matrix code that left the Gaussian folders (gh-925). Each stays on the page
+    # of the method it serves until the pages are divided by package (gh-927).
+    "project": "distributions.md",
+    "quadratic_form": "distributions.md",
+    "add_jitter": "distributions.md",
+    "gauss_newton_operator": "inference.md",
+    "gauss_newton_precision": "inference.md",
+    "ggn_diagonal": "inference.md",
+    "hutchinson_hessian_diag": "inference.md",
+    "UDLDecomposition": "ssm.md",
+    "udl_decomposition": "ssm.md",
+    # The quantiles moved the other way, into _distributions.
+    "mixture_quantile": "primitives.md",
+    "mixture_quantile_gaussian_approx": "primitives.md",
+    "Chandrupatla": "primitives.md",
 }
 
 

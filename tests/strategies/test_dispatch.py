@@ -39,7 +39,7 @@ def test_gaussian_entropy_with_solver(getkey):
 
 def test_quadratic_form_with_solver(getkey):
     """quadratic_form(solver=DenseSolver()) should match default."""
-    from gaussx._distributions._gaussian import quadratic_form
+    from gaussx._linalg._quadratic import quadratic_form
 
     op = random_pd_operator(getkey(), 5, jitter=5)
     x = jr.normal(getkey(), (5,))

@@ -20,8 +20,8 @@ import lineax as lx
 import numpy as np
 from jaxtyping import Array, ArrayLike, Float, Int
 
+from gaussx._builders._temporal import _as_float
 from gaussx._einx import einsum, rearrange, repeat
-from gaussx._gmrf._temporal import _as_float
 from gaussx._operators._sparse import SparseOperator
 
 

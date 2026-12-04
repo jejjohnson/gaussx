@@ -18,8 +18,8 @@ import lineax as lx
 import optimistix as optx
 from jaxtyping import Array, ArrayLike, Float
 
+from gaussx._distributions._chandrupatla import Chandrupatla
 from gaussx._einx import reduce
-from gaussx._primitives._chandrupatla import Chandrupatla
 
 
 def mixture_quantile(

@@ -5,14 +5,18 @@ operator that sends the solves, log-determinants and marginal variances to their
 cheapest exact path.
 """
 
-from gaussx._gmrf._areal import (
+from gaussx._builders._areal import (
     besag_structure,
     bym2_precision,
     generalized_variance_scale,
 )
-from gaussx._gmrf._fem import fem_matrices, fem_projector
-from gaussx._gmrf._spde import matern_spde_params, spde_precision, spde_precision_grid
-from gaussx._gmrf._temporal import (
+from gaussx._builders._fem import fem_matrices, fem_projector
+from gaussx._builders._spde import (
+    matern_spde_params,
+    spde_precision,
+    spde_precision_grid,
+)
+from gaussx._builders._temporal import (
     ar1_precision,
     iid_precision,
     rw1_structure,
