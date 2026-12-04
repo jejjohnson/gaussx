@@ -15,7 +15,7 @@ These builders return operators, so you factor or solve them with the verbs in [
 | `rw2_structure(n, *, cyclic=False)` | The structure matrix of a second-order random walk, with null space `span{1, t}`. For odd `n` the open version has one extra decoupled node. |
 | `ar1_precision(n, rho, tau)` | The precision of a stationary AR(1) process with marginal precision `τ`, as a `BlockTriDiag` with `1 × 1` blocks. |
 | `besag_structure(laplacian_op)` | Checks a graph Laplacian is square, symmetric and has zero row sums, then tags it PSD. |
-| `generalized_variance_scale(structure, null_space, *, eps=None)` | The scalar `s` such that `s R` has generalised variance one, so `τ` means the same on every graph. |
+| `generalized_variance_scale(structure, null_space)` | The scalar `s` such that `s R` has generalised variance one, so `τ` means the same on every graph. |
 | `bym2_precision(structure_scaled, tau, phi)` | The joint precision of the BYM2 pair `(b, u*)`, a `SparseOperator` of size `2n`. |
 | `matern_spde_params(range, sigma, nu, d)` | Returns `(kappa, tau, alpha)` for a Matérn field. `nu + d/2` must be a positive integer. |
 | `fem_matrices(vertices, triangles)` | The lumped mass `C̃` as a diagonal operator and the stiffness `G` as a `SparseOperator`, for P1 elements on a triangle mesh. |
