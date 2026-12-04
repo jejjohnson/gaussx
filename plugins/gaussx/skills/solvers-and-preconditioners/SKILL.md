@@ -87,7 +87,7 @@ Open the one the task needs; do not read them all.
 | ② strategy | [Log-determinant strategies](shelf/logdet.md) | dense, stochastic Lanczos quadrature, Nyström | 5 |
 | ② strategy | [Preconditioners](shelf/preconditioners.md) | Jacobi, Nyström, partial Cholesky, FITC, and wrapping your own | 6 |
 | ② strategy | [Passing a strategy through](shelf/pass-through.md) | how a library above gaussx exposes `solver=`; `linear_solve` for a bare matvec; prescribed values | 8 |
-| setup | [Randomized factorisations](shelf/randomized.md) | randomized SVD and eigh, Nyström, RP-Cholesky, CUR, sketches | 17 |
+| setup | [Randomized factorisations](shelf/randomized.md) | randomized SVD and eigh, Nyström, RP-Cholesky, CUR, sketches | 18 |
 <!-- shelf:end -->
 
 ## Before you finish

@@ -18,6 +18,7 @@ from jaxtyping import Array, Float, PRNGKeyArray
 
 from gaussx._einx import einsum
 from gaussx._operators import LowRankUpdate, low_rank_plus_identity
+from gaussx._operators._nystrom import randomized_nystrom
 from gaussx._preconditioners._base import AbstractPreconditioner, batched_draws
 from gaussx._preconditioners._scaled import (
     _ScaledPreconditioner,
@@ -26,7 +27,6 @@ from gaussx._preconditioners._scaled import (
     system_split,
 )
 from gaussx._primitives._gaussian_draws import diagonal_draws, low_rank_update_draws
-from gaussx._randomized._nystrom import randomized_nystrom
 
 
 class NystromPreconditioner(AbstractPreconditioner):

@@ -1,4 +1,4 @@
-"""Randomized Nyström approximation of a PSD operator A.
+"""Randomized Nyström factors of a PSD operator A.
 
 A is N × N and PSD. Its rank-k approximation Â = U diag(γ̂) Uᵀ, with orthonormal U and
 eigenvalues γ̂, comes from a test matrix Ω (N × ℓ; the letter of the paper, not the
@@ -11,21 +11,20 @@ import jax
 import jax.numpy as jnp
 import jax.scipy.linalg
 import lineax as lx
+from jaxtyping import Array, Float
 
 from gaussx._einx import einsum, rearrange
-from gaussx._linalg._symmetrize import symmetrize
-from gaussx._operators._low_rank_update import LowRankUpdate, svd_low_rank_plus_diag
-from gaussx._randomized._range_finder import _matmat
+from gaussx._randomized._range_finder import _matmat, _symmetric_part
 
 
-def randomized_nystrom(
+def nystrom_factors(
     op: lx.AbstractLinearOperator,
     rank: int,
     *,
     oversample: int = 0,
     key: jax.Array | None = None,
-) -> LowRankUpdate:
-    """Randomized Nyström approximation Â = U diag(γ̂) Uᵀ of a PSD A.
+) -> tuple[Float[Array, "N k"], Float[Array, " k"]]:
+    """Factors (U, γ̂) of the randomized Nyström approximation Â = U diag(γ̂) Uᵀ.
 
         Â = (A Ω) (Ωᵀ A Ω)⁺ (A Ω)ᵀ,   0 ⪯ Â ⪯ A
 
@@ -36,11 +35,9 @@ def randomized_nystrom(
     subtracted again in step 4. With ``oversample > 0`` the top k eigenpairs of the
     rank-ℓ approximation are kept.
 
-    The result is an orthonormal `LowRankUpdate` with a zero diagonal base, so the
-    same factors on a σ² I base (`gaussx.svd_low_rank_plus_diag`) give Â + σ² I, whose
-    `gaussx.solve`, `gaussx.logdet` and the rest dispatch through the Woodbury rules.
-    Randomized methods target the **top** of the spectrum; A must be PSD (for
-    symmetric indefinite A use `randomized_eigh`).
+    `gaussx.randomized_nystrom` wraps the same factors in a `LowRankUpdate`. Randomized
+    methods target the **top** of the spectrum; A must be PSD (for symmetric
+    indefinite A use `randomized_eigh`).
 
     Algorithm:
         1. Orthonormalise a Gaussian draw into Ω.
@@ -57,15 +54,15 @@ def randomized_nystrom(
             ``jax.random.PRNGKey(0)``.
 
     Returns:
-        ``LowRankUpdate(base=0, U=U, d=γ̂, V=U, orthonormal=True)``, tagged symmetric
-        and PSD, with U of size N × k and γ̂ descending.
+        Tuple ``(eigenvectors, eigenvalues)`` holding the orthonormal U (N × k) and
+        γ̂ (length k, descending, non-negative).
 
     Raises:
         ValueError: On a non-positive ``rank``, a negative ``oversample``, or a
             non-square operator.
 
     Examples:
-        A rank-four PSD matrix is recovered:
+        A rank-four PSD matrix is recovered from its factors:
 
         >>> import einx
         >>> import jax.numpy as jnp
@@ -75,29 +72,19 @@ def randomized_nystrom(
         >>> factor = jr.normal(jr.key(0), (50, 4))
         >>> matrix = einx.dot("row r, col r -> row col", factor, factor)
         >>> op = lx.MatrixLinearOperator(matrix, lx.positive_semidefinite_tag)
-        >>> approximation = gaussx.randomized_nystrom(
+        >>> eigenvectors, eigenvalues = gaussx.nystrom_factors(
         ...     op, 4, oversample=2, key=jr.key(1)
         ... )
-        >>> approximation.U.shape, approximation.d.shape
+        >>> eigenvectors.shape, eigenvalues.shape
         ((50, 4), (4,))
-        >>> bool(jnp.allclose(approximation.as_matrix(), matrix, atol=1e-3))
+        >>> scaled = eigenvectors * eigenvalues
+        >>> rebuilt = einx.dot("row k, col k -> row col", scaled, eigenvectors)
+        >>> bool(jnp.allclose(rebuilt, matrix, atol=1e-3))
         True
-
-        Add the noise and solve with the Woodbury identity:
-
-        >>> noisy = gaussx.svd_low_rank_plus_diag(
-        ...     jnp.full(50, 0.1),
-        ...     approximation.U,
-        ...     approximation.d,
-        ...     approximation.U,
-        ...     psd=True,
-        ... )
-        >>> gaussx.solve(noisy, jnp.ones(50)).shape
-        (50,)
 
         A negative ``oversample`` is rejected:
 
-        >>> gaussx.randomized_nystrom(op, 4, oversample=-1)
+        >>> gaussx.nystrom_factors(op, 4, oversample=-1)
         Traceback (most recent call last):
         ...
         ValueError: oversample must be non-negative, got -1.
@@ -112,7 +99,7 @@ def randomized_nystrom(
     size = op.in_size()
     if op.out_size() != size:
         raise ValueError(
-            f"randomized_nystrom needs a square operator, got {op.out_size()}x{size}."
+            f"nystrom_factors needs a square operator, got {op.out_size()}x{size}."
         )
     if key is None:
         key = jax.random.PRNGKey(0)
@@ -142,7 +129,7 @@ def randomized_nystrom(
     # Ωᵀ Y_ν
     core = einsum(test_matrix, shifted_image, "n a, n b -> a b")
     # sym(Ωᵀ Y_ν)
-    core = symmetrize(core)
+    core = _symmetric_part(core)
     # C Cᵀ = Ωᵀ Y_ν
     core_factor = jnp.linalg.cholesky(core)
 
@@ -167,9 +154,4 @@ def randomized_nystrom(
     squared = top_singular_values**2
     # γ̂ = max(s² − ν, 0)
     eigenvalues = jnp.maximum(squared - shift, 0.0)
-    # 0, the diagonal base
-    zeros = jnp.zeros(size, dtype=dtype)
-    # V is U (the same object), so the update is symmetric and PSD-tagged.
-    return svd_low_rank_plus_diag(
-        zeros, eigenvectors, eigenvalues, eigenvectors, psd=True
-    )
+    return eigenvectors, eigenvalues

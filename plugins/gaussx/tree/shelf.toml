@@ -222,7 +222,8 @@ skill = "solvers-and-preconditioners"
 covers = "randomized SVD and eigh, Nyström, RP-Cholesky, CUR, sketches"
 names = [
     "AbstractSketch", "column_id", "ColumnID", "CUR", "cur", "GaussianSketch",
-    "hadamard_transform", "OrthonormalSketch", "qb", "randomized_eigh",
+    "hadamard_transform", "nystrom_factors", "OrthonormalSketch", "qb",
+    "randomized_eigh",
     "randomized_nystrom", "randomized_svd", "range_finder", "RowSamplingSketch",
     "rp_cholesky", "SparseSignSketch", "SRHTSketch",
 ]

@@ -27,7 +27,7 @@ layers ([`docs/architecture.md`](docs/architecture.md) has the long form):
 | 1.5 · Strategies | `_strategies/`, `_preconditioners/`, `_solve_frontend.py` | *How* a solve / logdet is computed: `DenseSolver`, `CGSolver`, `BBMMSolver`, `MINRESSolver`, SLQ logdets, preconditioners, the `linear_solve` front door |
 | 2 · Distributions | `_distributions/`, `_expfam/` | GMRFs; log-prob / entropy / KL sugar, conditioning, sampling; natural ↔ expectation parameters |
 | 3 · Recipes | `_gp/`, `_ssm/`, `_quadrature/`, `_inference/` | GP conditioning, ELBOs, LOVE; SDE kernels, Kalman / RTS (sequential, parallel, infinite-horizon); quadrature and moment matching; BLR, natural gradients, ensemble Kalman |
-| Outside the stack | `_sketching/`, `_randomized/` | Subspace embeddings, randomized SVD / eigh / Nyström, RP-Cholesky |
+| Outside the stack | `_sketching/`, `_randomized/` | Subspace embeddings, randomized SVD / eigh / Nyström factors, RP-Cholesky; these two import no other gaussx module (`tests/test_package_cut.py`) |
 
 Recipes build on the layers below them. Layers 0, 1 and 1.5 form one dispatch core with import
 cycles. Import gaussx modules at module scope; an in-function import is

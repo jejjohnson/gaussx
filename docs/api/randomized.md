@@ -53,12 +53,13 @@ $\mathbf{U} \mathrm{diag}(\hat{\boldsymbol{\gamma}}) \mathbf{U}^\top$, so the sa
 take log-determinants of $\hat{\mathbf{A}} + \sigma^2 \mathbf{I}$ through the Woodbury rules. It
 is also the sketch behind
 [`NystromPreconditioner`](solvers.md#gaussx.NystromPreconditioner).
+`nystrom_factors` returns the two factors $\mathbf{U}$ and $\hat{\boldsymbol{\gamma}}$ as arrays, without building an operator.
 
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [randomized_nystrom]
+      members: [nystrom_factors, randomized_nystrom]
 
 ## Randomly pivoted Cholesky
 

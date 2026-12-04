@@ -15,6 +15,7 @@ The factorisations touch the operator only through `mv`, so it may be matrix-fre
 | `randomized_svd(op, rank, *, oversample=10, n_power_iter=2, key=None)` | Truncated SVD from a randomized QB; returns `(U, s, Vt)` with `s` descending. |
 | `randomized_eigh(op, rank, *, oversample=10, n_power_iter=2, which="largest", key=None)` | Rayleigh-Ritz eigenpairs of a symmetric operator; returns `(eigenvalues, eigenvectors)` ascending. |
 | `randomized_nystrom(op, rank, *, oversample=0, key=None)` | Nyström approximation `U Λ̂ Uᵀ` of a PSD operator, returned as a `LowRankUpdate`. |
+| `nystrom_factors(op, rank, *, oversample=0, key=None)` | The same approximation as arrays; returns `(U, eigenvalues)` with `U` orthonormal and the eigenvalues descending. |
 | `rp_cholesky(diagonal, column, rank, *, pivoting="random", key=None)` | Randomly pivoted partial Cholesky; returns `(F, pivots)` with `F Fᵀ ≈ A`, from the diagonal and `column(s)` alone. |
 | `range_finder(op, rank, *, oversample=10, n_power_iter=2, sketch=None, key=None)` | An orthonormal basis `Q` for the dominant range of `A`. |
 | `qb(op, rank, *, oversample=10, n_power_iter=2, key=None)` | The factorisation `A ≈ QB` with `B = QᵀA`; returns `(Q, B)`. |

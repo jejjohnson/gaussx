@@ -57,7 +57,7 @@ def hutchpp_trace(
         >>> import jax.numpy as jnp
         >>> import jax.random as jr
         >>> import lineax as lx
-        >>> from gaussx._randomized._trace import hutchpp_trace
+        >>> from gaussx._primitives._hutchpp import hutchpp_trace
         >>> left = jr.normal(jr.key(0), (40, 3))
         >>> matrix = left @ left.T + 0.01 * jnp.eye(40)
         >>> estimate = hutchpp_trace(lx.MatrixLinearOperator(matrix), 30, jr.key(1))

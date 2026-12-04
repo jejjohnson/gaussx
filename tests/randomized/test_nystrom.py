@@ -109,3 +109,14 @@ def test_rejects_bad_arguments(kwargs, match):
 def test_rejects_a_non_square_operator():
     with pytest.raises(ValueError, match="square"):
         randomized_nystrom(lx.MatrixLinearOperator(jnp.ones((4, 3))), 2)
+
+
+def test_nystrom_factors_are_the_factors_of_randomized_nystrom():
+    A = random_pd_matrix(jr.key(0), 30)
+    op = lx.MatrixLinearOperator(A, _PSD)
+    eigenvectors, eigenvalues = gaussx.nystrom_factors(
+        op, 10, oversample=3, key=jr.key(1)
+    )
+    approx = randomized_nystrom(op, 10, oversample=3, key=jr.key(1))
+    assert jnp.array_equal(eigenvectors, approx.U)
+    assert jnp.array_equal(eigenvalues, approx.d)

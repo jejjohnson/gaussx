@@ -117,10 +117,10 @@ def rp_cholesky(
         raise ValueError(f"pivoting must be 'random' or 'greedy', got {pivoting!r}")
     if block_size != 1:
         raise NotImplementedError("rp_cholesky supports only block_size=1 for now")
-    return _pivoted_cholesky(diagonal, column, rank, pivoting, key)
+    return pivoted_cholesky(diagonal, column, rank, pivoting, key)
 
 
-def _pivoted_cholesky(
+def pivoted_cholesky(
     diagonal: Float[Array, " N"],
     column: Callable[[Int[Array, ""]], Float[Array, " N"]],
     rank: int,

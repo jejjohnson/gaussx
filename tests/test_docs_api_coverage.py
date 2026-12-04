@@ -86,6 +86,9 @@ _PAGE_EXCEPTIONS = {
     # Defined next to SqrtOperator in _primitives (which imports _operators),
     # documented next to KroneckerSumSqrt and SumOfKroneckers (gh-297).
     "SumOfKroneckersSqrt": "operators.md",
+    # Defined in _operators because it returns a LowRankUpdate, documented with
+    # nystrom_factors, which computes it (gh-923).
+    "randomized_nystrom": "randomized.md",
 }
 
 

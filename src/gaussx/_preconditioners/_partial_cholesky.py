@@ -35,7 +35,7 @@ from gaussx._preconditioners._scaled import (
 from gaussx._primitives._diag import _CHEAP_DIAGONAL, matrix_free_diag
 from gaussx._primitives._gaussian_draws import diagonal_draws, low_rank_update_draws
 from gaussx._primitives._logdet import cholesky_logdet
-from gaussx._randomized._rpcholesky import _pivoted_cholesky
+from gaussx._randomized._rpcholesky import pivoted_cholesky
 
 
 # Hutchinson probes for the diagonal of a matrix-free operator (gh-361). The
@@ -666,7 +666,7 @@ def _factor(
         # B[:, n] − σ² e_n
         return column(index) - shift * jnp.zeros(size, dtype=dtype).at[index].set(1.0)
 
-    factor, _ = _pivoted_cholesky(
+    factor, _ = pivoted_cholesky(
         diagonal,
         shifted_column,
         rank,
