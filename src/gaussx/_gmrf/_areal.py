@@ -16,7 +16,6 @@ import lineax as lx
 import numpy as np
 from jaxtyping import Array, ArrayLike, Float
 
-from gaussx._deprecation import warn_deprecated
 from gaussx._einx import rearrange
 from gaussx._gmrf._intrinsic import pinv_diagonal
 from gaussx._gmrf._temporal import _as_float
@@ -141,8 +140,6 @@ def besag_structure(
 def generalized_variance_scale(
     structure: lx.AbstractLinearOperator,
     null_space: Float[ArrayLike, "n k"] | Float[ArrayLike, " n"],
-    *,
-    eps: float | None = None,
 ) -> Float[Array, ""]:
     """Generalized variance of an intrinsic GMRF (Sørbye & Rue, 2014).
 
@@ -199,8 +196,6 @@ def generalized_variance_scale(
         structure: The structure matrix R (symmetric positive semidefinite).
         null_space: Basis V of the null space of R, shape ``(n, k)`` or ``(n,)``
             (e.g. the constants for a connected graph).
-        eps: Deprecated and ignored: the scale takes no ridge. Removed in gaussx
-            0.9.0.
 
     Returns:
         The scalar s.
@@ -246,11 +241,6 @@ def generalized_variance_scale(
         >>> jnp.exp(jnp.mean(jnp.log(variances))).shape
         ()
     """
-    if eps is not None:
-        warn_deprecated(
-            "generalized_variance_scale's eps is deprecated, ignored, and will be "
-            "removed in gaussx 0.9.0; the scale is exact and takes no ridge."
-        )
     null_basis = _as_float(null_space)
     if null_basis.ndim == 1:
         # The pattern is quoted by the AxisSizeError of an empty V: keep its text.

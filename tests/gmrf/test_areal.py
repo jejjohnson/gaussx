@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 
 import gaussx
-from gaussx._deprecation import GaussxDeprecationWarning
 
 
 GOLDEN = (
@@ -222,12 +221,6 @@ class TestGeneralizedVarianceScale:
         R = eqx_values(R, R.values.astype(jnp.float32))
         s = gaussx.generalized_variance_scale(R, np.ones(10, int))
         assert s.dtype == jnp.float32
-
-    def test_eps_is_deprecated_and_ignored(self):
-        R = gaussx.rw1_structure(10)
-        with pytest.warns(GaussxDeprecationWarning, match="0.9.0"):
-            s = gaussx.generalized_variance_scale(R, jnp.ones(10), eps=1.0)
-        assert s == gaussx.generalized_variance_scale(R, jnp.ones(10))
 
     @pytest.mark.slow
     @pytest.mark.parametrize("n", [11, 12])
