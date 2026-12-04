@@ -11,39 +11,10 @@ from __future__ import annotations
 
 import jax
 import jax.numpy as jnp
-import jax.scipy.linalg as jsl
 from jaxtyping import Array, Float
 
 from gaussx._einx import rearrange
-from gaussx._linalg._udl import UDLDecomposition
-
-
-def _cho_solve(chol: Float[Array, "d d"], rhs: Array) -> Array:
-    """Solve A v = b from the lower Cholesky factor L_A of A.
-
-    Args:
-        chol: Lower Cholesky factor L_A, with L_A L_Aᵀ = A.
-        rhs: Right-hand side b, a vector or a matrix.
-
-    Returns:
-        The solution v = A⁻¹ b.
-    """
-    # v = (L_A L_Aᵀ)⁻¹ b
-    return jsl.cho_solve((chol, True), rhs)
-
-
-def _cho_inv(chol: Float[Array, "d d"]) -> Float[Array, "d d"]:
-    """Inverse A⁻¹ from the lower Cholesky factor L_A of A.
-
-    Args:
-        chol: Lower Cholesky factor L_A.
-
-    Returns:
-        The dense inverse A⁻¹.
-    """
-    identity = jnp.eye(chol.shape[0], dtype=chol.dtype)
-    # A⁻¹ = (L_A L_Aᵀ)⁻¹ I
-    return _cho_solve(chol, identity)
+from gaussx._linalg._udl import UDLDecomposition, _cho_inv
 
 
 def udl_to_ssm_params(
