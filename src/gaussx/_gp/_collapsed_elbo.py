@@ -14,8 +14,8 @@ import lineax as lx
 from jax import lax
 from jaxtyping import Array, Float
 
-from gaussx._distributions._gaussian import _LOG_2PI
 from gaussx._einx import einsum, rearrange
+from gaussx._gaussians._gaussian import _LOG_2PI
 from gaussx._linalg._linalg import solve_columns
 from gaussx._primitives._cholesky import cholesky
 from gaussx._primitives._logdet import cholesky_logdet

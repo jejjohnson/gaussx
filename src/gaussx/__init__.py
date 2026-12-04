@@ -2,9 +2,38 @@
 
 __version__ = "0.9.0"
 
+# The dispatch core (_linalg, _primitives, _operators, _strategies) has import
+# cycles and loads only when _linalg is entered first, so it is imported before
+# the alphabetical block below.
+from gaussx import _linalg as _linalg  # isort: skip
+
 # Import the distribution helpers directly from their submodules rather than
-# through ``gaussx._distributions``, whose package ``__init__`` loads the GMRF
+# through ``gaussx._gaussians``, whose package ``__init__`` loads the GMRF
 # fields lazily.
+from gaussx._approximate import (
+    SitePosterior as SitePosterior,
+    blr_diag_update as blr_diag_update,
+    blr_full_update as blr_full_update,
+    cavity_distribution as cavity_distribution,
+    damped_natural_update as damped_natural_update,
+    gaussian_expected_log_lik as gaussian_expected_log_lik,
+    log_marginal_likelihood as log_marginal_likelihood,
+    newton_update as newton_update,
+    riemannian_psd_correction as riemannian_psd_correction,
+    site_evidence_correction as site_evidence_correction,
+    site_log_evidence as site_log_evidence,
+    site_posterior as site_posterior,
+    trace_correction as trace_correction,
+)
+from gaussx._approximate._laplace import (
+    LaplaceModel as LaplaceModel,
+    LaplaceResult as LaplaceResult,
+    laplace_model as laplace_model,
+    laplace_result as laplace_result,
+)
+from gaussx._approximate._vb_correction import (
+    vb_mean_correction as vb_mean_correction,
+)
 from gaussx._builders import (
     ar1_precision as ar1_precision,
     besag_structure as besag_structure,
@@ -22,39 +51,30 @@ from gaussx._builders import (
 from gaussx._deprecation import (
     GaussxDeprecationWarning as GaussxDeprecationWarning,
 )
-from gaussx._distributions._chandrupatla import Chandrupatla as Chandrupatla
-from gaussx._distributions._conditional import (
-    LinearGaussianPosterior as LinearGaussianPosterior,
-    conditional as conditional,
-    linear_gaussian_update as linear_gaussian_update,
+from gaussx._ensemble import (
+    discrepancy_step_size as discrepancy_step_size,
+    eki_step as eki_step,
+    enkf_analysis as enkf_analysis,
+    ensemble_covariance as ensemble_covariance,
+    ensemble_cross_covariance as ensemble_cross_covariance,
+    ensemble_kalman_gain as ensemble_kalman_gain,
+    ensemble_rts_step as ensemble_rts_step,
+    etkf_analysis as etkf_analysis,
+    etkf_transform as etkf_transform,
+    euclidean_distance as euclidean_distance,
+    gaspari_cohn as gaspari_cohn,
+    gaussian_taper as gaussian_taper,
+    haversine_distance as haversine_distance,
+    inflate_multiplicative as inflate_multiplicative,
+    inflate_rtpp as inflate_rtpp,
+    inflate_rtps as inflate_rtps,
+    ledoit_wolf_shrinkage as ledoit_wolf_shrinkage,
+    localization_matrix as localization_matrix,
+    localized_kalman_gain as localized_kalman_gain,
+    soar_taper as soar_taper,
+    tikhonov_augment as tikhonov_augment,
 )
-from gaussx._distributions._gaussian import (
-    gaussian_entropy as gaussian_entropy,
-    gaussian_log_prob as gaussian_log_prob,
-    kl_standard_normal as kl_standard_normal,
-)
-from gaussx._distributions._gmrf import (
-    BYM2GMRF as BYM2GMRF,
-    ConstrainedGMRF as ConstrainedGMRF,
-    GaussianMRF as GaussianMRF,
-    IntrinsicGMRF as IntrinsicGMRF,
-)
-from gaussx._distributions._information import (
-    InformationDiagnostics as InformationDiagnostics,
-    information_diagnostics as information_diagnostics,
-)
-from gaussx._distributions._joseph import joseph_update as joseph_update
-from gaussx._distributions._kl import gaussian_kl as gaussian_kl
-from gaussx._distributions._prior import GaussianPrior as GaussianPrior
-from gaussx._distributions._quantile import (
-    mixture_quantile as mixture_quantile,
-    mixture_quantile_gaussian_approx as mixture_quantile_gaussian_approx,
-)
-from gaussx._distributions._sample import (
-    sample_joint_conditional as sample_joint_conditional,
-    sample_mvn as sample_mvn,
-)
-from gaussx._expfam import (
+from gaussx._gaussians import (
     GaussianExpFam as GaussianExpFam,
     expectation_to_mean_chol as expectation_to_mean_chol,
     expectation_to_natural as expectation_to_natural,
@@ -70,13 +90,44 @@ from gaussx._expfam import (
     sufficient_stats as sufficient_stats,
     to_mean_cov as to_mean_cov,
 )
+from gaussx._gaussians._chandrupatla import Chandrupatla as Chandrupatla
+from gaussx._gaussians._conditional import (
+    LinearGaussianPosterior as LinearGaussianPosterior,
+    conditional as conditional,
+    linear_gaussian_update as linear_gaussian_update,
+)
+from gaussx._gaussians._gaussian import (
+    gaussian_entropy as gaussian_entropy,
+    gaussian_log_prob as gaussian_log_prob,
+    kl_standard_normal as kl_standard_normal,
+)
+from gaussx._gaussians._gmrf import (
+    BYM2GMRF as BYM2GMRF,
+    ConstrainedGMRF as ConstrainedGMRF,
+    GaussianMRF as GaussianMRF,
+    IntrinsicGMRF as IntrinsicGMRF,
+)
+from gaussx._gaussians._information import (
+    InformationDiagnostics as InformationDiagnostics,
+    information_diagnostics as information_diagnostics,
+)
+from gaussx._gaussians._joseph import joseph_update as joseph_update
+from gaussx._gaussians._kl import gaussian_kl as gaussian_kl
+from gaussx._gaussians._prior import GaussianPrior as GaussianPrior
+from gaussx._gaussians._quantile import (
+    mixture_quantile as mixture_quantile,
+    mixture_quantile_gaussian_approx as mixture_quantile_gaussian_approx,
+)
+from gaussx._gaussians._sample import (
+    sample_joint_conditional as sample_joint_conditional,
+    sample_mvn as sample_mvn,
+)
 from gaussx._gp import (
     LOOResult as LOOResult,
     LOVECache as LOVECache,
     PredictionCache as PredictionCache,
     build_prediction_cache as build_prediction_cache,
     collapsed_elbo as collapsed_elbo,
-    conditional_interpolate as conditional_interpolate,
     gauss_kl as gauss_kl,
     kronecker_mll as kronecker_mll,
     kronecker_posterior_predictive as kronecker_posterior_predictive,
@@ -92,7 +143,6 @@ from gaussx._gp import (
     predict_variance as predict_variance,
     predictive_variance_sbpv as predictive_variance_sbpv,
     predictive_variance_spv as predictive_variance_spv,
-    rts_interpolate as rts_interpolate,
     sparse_conditional as sparse_conditional,
     svgp_variance_adjustment as svgp_variance_adjustment,
     unwhiten as unwhiten,
@@ -101,51 +151,6 @@ from gaussx._gp import (
     variational_elbo_mc as variational_elbo_mc,
     whiten_covariance as whiten_covariance,
     whitened_svgp_predict as whitened_svgp_predict,
-)
-from gaussx._inference import (
-    SitePosterior as SitePosterior,
-    blr_diag_update as blr_diag_update,
-    blr_full_update as blr_full_update,
-    cavity_distribution as cavity_distribution,
-    damped_natural_update as damped_natural_update,
-    discrepancy_step_size as discrepancy_step_size,
-    eki_step as eki_step,
-    enkf_analysis as enkf_analysis,
-    ensemble_covariance as ensemble_covariance,
-    ensemble_cross_covariance as ensemble_cross_covariance,
-    ensemble_kalman_gain as ensemble_kalman_gain,
-    ensemble_rts_step as ensemble_rts_step,
-    etkf_analysis as etkf_analysis,
-    etkf_transform as etkf_transform,
-    euclidean_distance as euclidean_distance,
-    gaspari_cohn as gaspari_cohn,
-    gaussian_expected_log_lik as gaussian_expected_log_lik,
-    gaussian_taper as gaussian_taper,
-    haversine_distance as haversine_distance,
-    inflate_multiplicative as inflate_multiplicative,
-    inflate_rtpp as inflate_rtpp,
-    inflate_rtps as inflate_rtps,
-    ledoit_wolf_shrinkage as ledoit_wolf_shrinkage,
-    localization_matrix as localization_matrix,
-    localized_kalman_gain as localized_kalman_gain,
-    log_marginal_likelihood as log_marginal_likelihood,
-    newton_update as newton_update,
-    riemannian_psd_correction as riemannian_psd_correction,
-    site_evidence_correction as site_evidence_correction,
-    site_log_evidence as site_log_evidence,
-    site_posterior as site_posterior,
-    soar_taper as soar_taper,
-    tikhonov_augment as tikhonov_augment,
-    trace_correction as trace_correction,
-)
-from gaussx._inference._laplace import (
-    LaplaceModel as LaplaceModel,
-    LaplaceResult as LaplaceResult,
-    laplace_model as laplace_model,
-    laplace_result as laplace_result,
-)
-from gaussx._inference._vb_correction import (
-    vb_mean_correction as vb_mean_correction,
 )
 from gaussx._known_values import (
     lift_known_values as lift_known_values,
@@ -402,6 +407,10 @@ from gaussx._ssm import (
     ssm_to_naturals as ssm_to_naturals,
     udl_from_ssm_params as udl_from_ssm_params,
     udl_to_ssm_params as udl_to_ssm_params,
+)
+from gaussx._ssm._interpolation import (
+    conditional_interpolate as conditional_interpolate,
+    rts_interpolate as rts_interpolate,
 )
 from gaussx._strategies import (
     AbstractLogdetStrategy as AbstractLogdetStrategy,

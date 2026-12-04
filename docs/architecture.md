@@ -397,7 +397,8 @@ flowchart TB
         A["Gaussian processes<br/><small>_gp/</small>"]
         B["State-space models<br/><small>_ssm/</small>"]
         C["Quadrature and moments<br/><small>_quadrature/</small>"]
-        D["Inference and ensembles<br/><small>_inference/</small>"]
+        D["Approximate posteriors<br/><small>_approximate/</small>"]
+        E["Ensemble methods<br/><small>_ensemble/</small>"]
     end
 
     A -->|"conditioning · ELBO · whitening"| A1["sparse_conditional · collapsed_elbo<br/>unwhiten · love_variance · oilmm_project"]
@@ -477,9 +478,9 @@ src/gaussx/
 ├── _preconditioners/       # Layer 1.5 — Jacobi, Nyström, PartialCholesky,
 │                           #   Operator (bring-your-own M⁻¹)
 │
-├── _distributions/         # Layer 2 — log-prob/entropy/KL, conditional,
-│                           #   Joseph, project, sampling, GMRF fields
-├── _expfam/                # Layer 2 — natural ↔ expectation, Fisher, partition
+├── _gaussians/             # Layer 2 — log-prob/entropy/KL, conditional,
+│                           #   Joseph, sampling, GMRF fields, quantiles;
+│                           #   natural ↔ expectation, Fisher, partition
 │
 ├── _gp/                    # Layer 3 — conditioning, ELBOs, whitening, LOVE,
 │                           #   LOO, Matheron, OILMM, Kronecker GP, caches
@@ -487,7 +488,8 @@ src/gaussx/
 │                           #   parallel, sqrt, infinite-horizon), SpInGP, CVI
 ├── _quadrature/            # Layer 3 — integrators, likelihoods, expectations,
 │                           #   Ψ-statistics, uncertain-input GP prediction, ADF
-├── _inference/             # Layer 3 — BLR, natural gradient, EnKF, localization
+├── _approximate/           # Layer 3 — Laplace, sites, BLR, natural gradient
+├── _ensemble/              # Layer 3 — EnKF, ETKF, EKI, inflation, localization
 │
 ├── _sketching/             # Outside the stack — random subspace embeddings
 └── _randomized/            # Outside the stack — randomized SVD / eigh,

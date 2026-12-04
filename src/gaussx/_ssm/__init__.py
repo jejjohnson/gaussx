@@ -32,6 +32,7 @@ from gaussx._ssm._infinite_horizon_kalman import (
     infinite_horizon_filter,
     infinite_horizon_smoother,
 )
+from gaussx._ssm._interpolation import conditional_interpolate, rts_interpolate
 from gaussx._ssm._kalman import (
     FilterState,
     kalman_filter,
@@ -106,6 +107,7 @@ __all__ = [
     "SDEParams",
     "SumSDE",
     "cavity_from_marginal",
+    "conditional_interpolate",
     "cvi_update_sites",
     "dare",
     "discretize_mfd",
@@ -132,6 +134,7 @@ __all__ = [
     "parallel_rts_smoother",
     "preconditioned_transition",
     "process_noise_covariance",
+    "rts_interpolate",
     "rts_sample",
     "rts_smoother",
     "sde_autocovariance",

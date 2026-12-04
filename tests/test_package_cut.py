@@ -29,13 +29,22 @@ if not SRC.is_dir():
 SKETCH_FOLDERS = ("_sketching", "_randomized")
 # Folders that compute with a probability law; they become ``gaussx-infer``.
 INFER_FOLDERS = (
-    "_distributions",
-    "_expfam",
+    "_approximate",
+    "_ensemble",
+    "_gaussians",
     "_gp",
-    "_inference",
     "_quadrature",
     "_ssm",
 )
+# The Gaussian folders each one may import: the edges point one way (gh-926).
+INFER_EDGES = {
+    "_gaussians": set(),
+    "_quadrature": {"_gaussians"},
+    "_gp": {"_gaussians"},
+    "_ssm": {"_gaussians", "_quadrature"},
+    "_ensemble": set(),
+    "_approximate": {"_gaussians", "_quadrature", "_gp"},
+}
 ALLOWED = ("gaussx._einx", "gaussx._sketching", "gaussx._randomized")
 THIRD_PARTY = {"einx", "equinox", "jax", "jaxtyping", "lineax"}
 
@@ -123,6 +132,18 @@ def test_the_linear_algebra_imports_no_gaussian_module() -> None:
             for line, module in _gaussx_imports(path)
             if _package(module) == "infer"
         ]
+    assert not offenders, "\n".join(offenders)
+
+
+@pytest.mark.parametrize("folder", INFER_FOLDERS)
+def test_the_gaussian_folders_import_each_other_one_way(folder: str) -> None:
+    permitted = INFER_EDGES[folder] | {folder}
+    offenders = [
+        f"{path.relative_to(SRC)}:{line} imports {module}"
+        for path in sorted((SRC / folder).rglob("*.py"))
+        for line, module in _gaussx_imports(path)
+        if _package(module) == "infer" and module.split(".")[1] not in permitted
+    ]
     assert not offenders, "\n".join(offenders)
 
 

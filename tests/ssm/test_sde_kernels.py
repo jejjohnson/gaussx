@@ -341,13 +341,6 @@ class TestDiscretiseSharesProcessNoiseHelper:
         expected = symmetrize(process_noise_covariance(A, kern.sde_params().P_inf))
         assert jnp.allclose(Q, expected, atol=1e-12)
 
-    def test_helper_is_reachable_from_both_import_paths(self):
-        """The pre-move `_inference` path keeps working."""
-        from gaussx._inference import process_noise_covariance as legacy
-        from gaussx._ssm import process_noise_covariance as current
-
-        assert legacy is current is process_noise_covariance
-
     def test_discretised_covariance_is_symmetric(self):
         """`discretise` symmetrises; the bare helper deliberately does not."""
         kern = MaternSDE(variance=jnp.array(1.0), lengthscale=jnp.array(1.0), order=2)

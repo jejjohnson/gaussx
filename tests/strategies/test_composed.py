@@ -8,7 +8,7 @@ import jax.random as jr
 import lineax as lx
 import pytest
 
-from gaussx._distributions import gaussian_entropy, gaussian_log_prob
+from gaussx._gaussians import gaussian_entropy, gaussian_log_prob
 from gaussx._strategies import CGSolver, ComposedSolver, DenseSolver
 from gaussx._testing import random_pd_operator, tree_allclose
 

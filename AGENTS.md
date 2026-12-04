@@ -25,8 +25,8 @@ layers ([`docs/architecture.md`](docs/architecture.md) has the long form):
 | 0 · Primitives | `_primitives/`, `_linalg/` | `solve`, `logdet`, `cholesky`, `diag`, `trace`, `sqrt`, `inv`, `eig`, `svd`, root decompositions; Woodbury, Schur, `safe_cholesky`, tridiagonal and Lyapunov solves |
 | 1 · Operators | `_operators/`, `_tags.py`, `_sparse/`, `_builders/` | `Kronecker`, `BlockDiag`, `LowRankUpdate`, `KroneckerSum`, `SumOfKroneckers`, `BlockTriDiag`, `Toeplitz`, interpolated / masked operators, structural tags; `SparseOperator` + sparse Cholesky; GMRF precision builders |
 | 1.5 · Strategies | `_strategies/`, `_preconditioners/`, `_solve_frontend.py` | *How* a solve / logdet is computed: `DenseSolver`, `CGSolver`, `BBMMSolver`, `MINRESSolver`, SLQ logdets, preconditioners, the `linear_solve` front door |
-| 2 · Distributions | `_distributions/`, `_expfam/` | GMRFs; log-prob / entropy / KL sugar, conditioning, sampling; natural ↔ expectation parameters |
-| 3 · Recipes | `_gp/`, `_ssm/`, `_quadrature/`, `_inference/` | GP conditioning, ELBOs, LOVE; SDE kernels, Kalman / RTS (sequential, parallel, infinite-horizon); quadrature and moment matching; BLR, natural gradients, ensemble Kalman |
+| 2 · Gaussians | `_gaussians/` | GMRFs; log-prob / entropy / KL sugar, conditioning, sampling; natural ↔ expectation parameters |
+| 3 · Recipes | `_gp/`, `_ssm/`, `_quadrature/`, `_approximate/`, `_ensemble/` | GP conditioning, ELBOs, LOVE; SDE kernels, Kalman / RTS (sequential, parallel, infinite-horizon); quadrature and moment matching; BLR, natural gradients, ensemble Kalman |
 | Outside the stack | `_sketching/`, `_randomized/` | Subspace embeddings, randomized SVD / eigh / Nyström factors, RP-Cholesky; these two import no other gaussx module (`tests/test_package_cut.py`) |
 
 Recipes build on the layers below them. Layers 0, 1 and 1.5 form one dispatch core with import
@@ -83,7 +83,7 @@ whether it exists:
 | Stochastic logdet / trace / diagonal | `SLQLogdet`, `BBMMSolver`, `inv_quad_logdet`, `trace_and_diag`; below them, `matfree.stochtrace` / `matfree.funm` |
 | Lanczos, Arnoldi, bidiagonalisation | `matfree.decomp` (`tridiag_sym`, `hessenberg`, `bidiag`) |
 | Gaussian log-density, entropy, KL, conditioning, sampling | `gaussian_log_prob`, `gaussian_entropy`, `gaussian_kl`, `conditional`, `sample_mvn`; for a structured precision, `GaussianMRF` |
-| Natural ↔ mean / expectation parameter conversions | `gaussx._expfam` conversions (`mean_cov_to_natural`, `natural_to_mean_cov`, …) |
+| Natural ↔ mean / expectation parameter conversions | `gaussx._gaussians` conversions (`mean_cov_to_natural`, `natural_to_mean_cov`, …) |
 | A Kalman filter / RTS smoother, SDE → state space | `kalman_filter`, `rts_smoother`, `parallel_kalman_filter`, `MaternSDE` and the other `SDEKernel`s, `discretize_mfd` |
 | Gauss-Hermite / unscented / cubature expectations | `GaussHermiteIntegrator`, `UnscentedIntegrator`, `CubatureIntegrator`, `expected_log_likelihood` |
 | GP predictive mean / variance, ELBOs, whitening | `predict_mean`, `predict_variance`, `collapsed_elbo`, `variational_elbo_gaussian`, `whiten_covariance`, `love_cache` |

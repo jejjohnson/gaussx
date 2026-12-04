@@ -114,7 +114,7 @@ class TestExpectedLogLikelihood:
 
     def test_analytical_matches_sugar(self):
         """Analytical ELL should match the existing sugar function."""
-        from gaussx._inference._inference import gaussian_expected_log_lik
+        from gaussx._approximate._inference import gaussian_expected_log_lik
 
         state = _make_state()
         y = jnp.array([1.5, 2.5])

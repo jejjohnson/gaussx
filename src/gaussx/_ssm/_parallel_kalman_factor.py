@@ -47,8 +47,8 @@ import jax.numpy as jnp
 import jax.scipy.linalg
 from jaxtyping import Array, Bool, Float
 
-from gaussx._distributions._gaussian import _LOG_2PI
 from gaussx._einx import einsum, rearrange, reduce, repeat
+from gaussx._gaussians._gaussian import _LOG_2PI
 from gaussx._ssm._kalman import FilterState
 from gaussx._ssm._utils import _masked_obs_inputs, _normalise_tv_inputs
 
