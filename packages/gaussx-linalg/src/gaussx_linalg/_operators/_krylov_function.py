@@ -211,11 +211,14 @@ def _symmetric_function_apply_jvp(
     fn_values, fn_values_dot = jax.jvp(apply, (consts,), (consts_dot,))
     # f′(θ), elementwise
     _, slopes = jax.jvp(at, (values,), (jnp.ones_like(values),))
-    # θ_i − θ_j, and which pairs count as one eigenvalue
+    # θ_i − θ_j, and which pairs count as one eigenvalue: |θ_i − θ_j| at most
+    # √ε · max(|θ_i|, |θ_j|), relative to the pair, so small distinct values
+    # keep their divided difference
     gaps = einx.subtract("i, j -> i j", values, values)
-    scale = jnp.maximum(jnp.max(jnp.abs(values)), jnp.ones((), values.dtype))
-    tolerance = jnp.sqrt(jnp.asarray(jnp.finfo(values.dtype).eps, values.dtype)) * scale
-    close = jnp.abs(gaps) <= tolerance
+    sizes = jnp.abs(values)
+    scale = einx.maximum("i, j -> i j", sizes, sizes)
+    root_eps = jnp.sqrt(jnp.asarray(jnp.finfo(values.dtype).eps, values.dtype))
+    close = jnp.abs(gaps) <= root_eps * scale
     # Φ_ij, the divided differences of f, with f′ on (near-)coincident pairs
     rises = einx.subtract("i, j -> i j", fn_values, fn_values)
     mean_slopes = einx.add("i, j -> i j", slopes, slopes) / 2

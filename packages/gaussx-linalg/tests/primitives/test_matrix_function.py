@@ -157,6 +157,26 @@ def test_gradient_with_repeated_ritz_values_is_finite():
     assert jnp.allclose(gradient, 1.0, atol=1e-5)
 
 
+def test_small_distinct_ritz_values_keep_their_divided_difference():
+    """A(θ) = [[1e-5, θ], [θ, 2e-5]], f = log: d/dθ f(A) e₁ at θ = 0.
+
+    The off-diagonal entry of d log(A) is the divided difference
+    (log 2e-5 − log 1e-5) / (2e-5 − 1e-5) = log(2) / 1e-5.
+    """
+    dtype = _float()
+    vector = jnp.array([1.0, 0.0], dtype=dtype)
+
+    def log_column(theta):
+        matrix = jnp.array([[1e-5, 0.0], [0.0, 2e-5]], dtype=dtype)
+        matrix = matrix + theta * jnp.array([[0.0, 1.0], [1.0, 0.0]], dtype=dtype)
+        operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)
+        krylov = gaussx_linalg.KrylovFunction(operator, jnp.log, lanczos_order=2)
+        return krylov.mv(vector)
+
+    derivative = jax.jacfwd(log_column)(jnp.zeros((), dtype=dtype))
+    assert jnp.allclose(derivative[1], jnp.log(2.0) / 1e-5, rtol=1e-3)
+
+
 class _Heat(eqx.Module):
     time: jax.Array
 
