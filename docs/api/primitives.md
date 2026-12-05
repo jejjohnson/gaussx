@@ -87,11 +87,13 @@ part, $\mathrm{tr}(\mathbf{A}) = \mathrm{tr}(\mathbf{Q}^\top \mathbf{A} \mathbf{
 structured solves / Lanczos; `eig`, `eigvals`, and `svd` take an optional `rank`
 for partial (Krylov) decompositions.
 
+The Lanczos path of `eig` and `eigvals` returns the K largest or, with `which="smallest"`, the K smallest eigenpairs of a symmetric operator from a Krylov depth of K plus `oversample`. A breakdown, where the Krylov space becomes invariant, restarts from a fresh orthogonal vector, so a depth of N is exact. `deflate` excludes known eigenvectors (the constant vector of a connected graph Laplacian), `rtol` makes a run whose residuals $\Vert \mathbf{A} \mathbf{u}_j - \theta_j \mathbf{u}_j \Vert_2$ exceed $\mathrm{rtol} \cdot \Vert \mathbf{A} \Vert_2$ raise, and `max_oversample` doubles the extra depth until they pass. `eig_with_info` returns the same pairs with an `EigInfo` (the depth used, the residuals, whether they passed) and never raises.
+
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [inv, sqrt, eig, eigvals, svd, frobenius_norm, submatrix]
+      members: [inv, sqrt, eig, eig_with_info, EigInfo, eigvals, svd, frobenius_norm, submatrix]
 
 ## Generalised eigenproblems
 
