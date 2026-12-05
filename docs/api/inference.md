@@ -19,7 +19,8 @@ log-likelihood that score Gaussian posteriors.
 ## Newton & natural-gradient updates
 
 Second-order variational steps: Newton's method on the variational objective,
-Gauss-Newton curvature (exact diagonal or Hutchinson-estimated), damped
+Gauss-Newton curvature (exact diagonal or Hutchinson-estimated), the full
+Hessian of a scalar objective as a matrix-free operator (`hessian_operator`), damped
 natural-gradient steps, and the PSD projection that keeps Riemannian updates
 on the manifold.
 
@@ -27,7 +28,7 @@ on the manifold.
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [newton_update, damped_natural_update, gauss_newton_operator, gauss_newton_precision, ggn_diagonal, hutchinson_hessian_diag, riemannian_psd_correction, cavity_distribution, trace_correction]
+      members: [newton_update, damped_natural_update, gauss_newton_operator, gauss_newton_precision, hessian_operator, ggn_diagonal, hutchinson_hessian_diag, riemannian_psd_correction, cavity_distribution, trace_correction]
 
 ### Natural-parameter conventions
 
@@ -302,4 +303,3 @@ distances, and `kernellib.localization_matrix` with kernellib's tapers
       show_root_heading: false
       show_root_toc_entry: false
       members: [localized_kalman_gain, inflate_multiplicative, inflate_rtpp, inflate_rtps]
-
