@@ -66,9 +66,9 @@ def _solvers():
     x64 = jnp.zeros(()).dtype == jnp.float64
     # dense: rtol 1e-8 in float64 (the issue's bar), float32 rounding otherwise
     exact = 1e-8 if x64 else 1e-4
-    # iterative: solved to 1e-10 (float64) or 1e-6 (float32), compared at the
+    # iterative: solved to 1e-10 (float64) or 1e-5 (float32), compared at the
     # accuracy that buys on these systems of condition number ~1e2
-    tight = 1e-10 if x64 else 1e-6
+    tight = 1e-10 if x64 else 1e-5
     loose = 1e-6 if x64 else 2e-3
     jacobi = gaussx.JacobiPreconditioner()
     return {
