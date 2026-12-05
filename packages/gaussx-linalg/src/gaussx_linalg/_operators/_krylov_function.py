@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Callable
-from typing import cast
 
 import einx
 import equinox as eqx
@@ -58,9 +57,8 @@ class KrylovFunction(lx.AbstractLinearOperator):
     each of the m steps, and through a Daleckii-Krein rule for f(T_m), which
     stays finite when Ritz values coincide. The result is written as
     V_m f(T_m) V_mᵀ v, the same value as ‖v‖₂ V_m f(T_m) e₁ but with no
-    ‖v‖, so its derivative is finite at v = 0. A parameter of f that should
-    be differentiated must be an array leaf of ``fn`` (an `equinox.Module`
-    or a `jax.tree_util.Partial`), not a value a lambda closes over.
+    ‖v‖, so its derivative is finite at v = 0. A parameter of f, held by an
+    `equinox.Module` or closed over by a lambda, is differentiated too.
     `as_matrix` applies `mv` to the N unit vectors.
 
     Args:
@@ -119,9 +117,15 @@ class KrylovFunction(lx.AbstractLinearOperator):
         )
         # V_mᵀ v = ‖v‖₂ e₁ (the other columns are orthogonal to v)
         projected = einsum(basis, vector, "n m, n -> m")
-        params, static = eqx.partition(self.fn, eqx.is_inexact_array)
+        # f with every traced value it closes over (or holds) made an
+        # explicit argument, so the custom JVP below differentiates them too
+        # (a lambda, since closure_convert hashes f and a Module of tracers
+        # is not hashable)
+        converted, consts = jax.closure_convert(lambda x: self.fn(x), projected)
         # f(T_m) V_mᵀ v
-        coefficients = _symmetric_function_apply(static, projection, params, projected)
+        coefficients = _symmetric_function_apply(
+            converted, projection, tuple(consts), projected
+        )
         # f(A) v ≈ V_m f(T_m) V_mᵀ v = ‖v‖₂ V_m f(T_m) e₁
         return einsum(basis, coefficients, "n m, m -> n")
 
@@ -143,43 +147,37 @@ class KrylovFunction(lx.AbstractLinearOperator):
         return self.base.out_structure()
 
 
-def _rebuild(params: object, static: object) -> Callable[[Array], Array]:
-    """f from its inexact-array leaves and the rest (``eqx.combine``)."""
-    return cast("Callable[[Array], Array]", eqx.combine(params, static))
-
-
 @functools.partial(jax.custom_jvp, nondiff_argnums=(0,))
 def _symmetric_function_apply(
-    static: object,
+    fn: Callable[..., Array],
     matrix: Float[Array, "m m"],
-    params: object,
+    consts: tuple[Array, ...],
     rhs: Float[Array, " m"],
 ) -> Float[Array, " m"]:
-    """f(T) b for a small symmetric T, with f rebuilt from its leaves.
+    """f(T) b for a small symmetric T, with f's traced values explicit.
 
         T = S diag(θ) Sᵀ,   f(T) b = S diag(f(θ)) Sᵀ b
 
     Args:
-        static: The non-array part of f (from ``eqx.partition``).
+        fn: f from ``jax.closure_convert``, called as ``fn(θ, *consts)``.
         matrix: The symmetric T (m × m).
-        params: The inexact-array leaves of f.
+        consts: The traced values f closes over.
         rhs: The vector b (m,).
 
     Returns:
         f(T) b (m,).
     """
-    fn = _rebuild(params, static)
     # T = S diag(θ) Sᵀ
     values, vectors = jnp.linalg.eigh(matrix)
     # Sᵀ b
     coordinates = einsum(vectors, rhs, "m k, m -> k")
     # S diag(f(θ)) Sᵀ b
-    return einsum(vectors, fn(values) * coordinates, "m k, k -> m")
+    return einsum(vectors, fn(values, *consts) * coordinates, "m k, k -> m")
 
 
 @_symmetric_function_apply.defjvp
 def _symmetric_function_apply_jvp(
-    static: object, primals: tuple, tangents: tuple
+    fn: Callable[..., Array], primals: tuple, tangents: tuple
 ) -> tuple[Array, Array]:
     """Daleckii-Krein: d f(T)[E] = S (Φ ∘ (Sᵀ E S)) Sᵀ, finite for repeated θ.
 
@@ -191,25 +189,28 @@ def _symmetric_function_apply_jvp(
     mode transposes it.
 
     Args:
-        static: The non-array part of f.
-        primals: ``(matrix, params, rhs)``.
+        fn: f from ``jax.closure_convert``, called as ``fn(θ, *consts)``.
+        primals: ``(matrix, consts, rhs)``.
         tangents: Their tangents.
 
     Returns:
         Tuple ``(f(T) b, its tangent)``.
     """
-    matrix, params, rhs = primals
-    matrix_dot, params_dot, rhs_dot = tangents
+    matrix, consts, rhs = primals
+    matrix_dot, consts_dot, rhs_dot = tangents
     # T = S diag(θ) Sᵀ
     values, vectors = jnp.linalg.eigh(matrix)
 
-    def apply(leaves: object) -> Array:
-        return _rebuild(leaves, static)(values)
+    def apply(leaves: tuple[Array, ...]) -> Array:
+        return fn(values, *leaves)
+
+    def at(points: Array) -> Array:
+        return fn(points, *consts)
 
     # f(θ) and its change with f's own parameters
-    fn_values, fn_values_dot = jax.jvp(apply, (params,), (params_dot,))
+    fn_values, fn_values_dot = jax.jvp(apply, (consts,), (consts_dot,))
     # f′(θ), elementwise
-    _, slopes = jax.jvp(_rebuild(params, static), (values,), (jnp.ones_like(values),))
+    _, slopes = jax.jvp(at, (values,), (jnp.ones_like(values),))
     # θ_i − θ_j, and which pairs count as one eigenvalue
     gaps = einx.subtract("i, j -> i j", values, values)
     scale = jnp.maximum(jnp.max(jnp.abs(values)), jnp.ones((), values.dtype))

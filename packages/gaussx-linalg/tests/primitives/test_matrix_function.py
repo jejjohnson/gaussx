@@ -174,11 +174,17 @@ def test_gradient_with_respect_to_a_parameter_of_f():
         krylov = gaussx_linalg.KrylovFunction(operator, _Heat(time), lanczos_order=6)
         return vector @ krylov.mv(vector)
 
+    def closed_over(time):
+        heat = gaussx_linalg.KrylovFunction(
+            operator, lambda g: jnp.exp(-time * g), lanczos_order=6
+        )
+        return vector @ heat.mv(vector)
+
     time = jnp.asarray(0.3, dtype=matrix.dtype)
-    gradient = jax.grad(quadratic_form)(time)
     heat = _dense_function(matrix, lambda g: jnp.exp(-time * g))
     expected = -(vector @ matrix @ heat @ vector)
-    assert jnp.allclose(gradient, expected, rtol=1e-4)
+    assert jnp.allclose(jax.grad(quadratic_form)(time), expected, rtol=1e-4)
+    assert jnp.allclose(jax.grad(closed_over)(time), expected, rtol=1e-4)
 
 
 def test_lanczos_order_default_and_clamp():
