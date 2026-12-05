@@ -1,6 +1,6 @@
 ---
 name: add-recipe
-description: Add a Layer 2 or Layer 3 function to gaussx — a Gaussian distribution helper, an exponential-family conversion, a GP routine (conditioning, ELBO, whitening, LOVE), a state-space / Kalman routine, a quadrature rule or likelihood, or a Bayesian-inference / ensemble-Kalman step — composed from the lower layers. Use when asked to add, port or implement such an algorithm in src/gaussx/_distributions, _expfam, _gp, _ssm, _quadrature or _inference.
+description: Add a Layer 2 or Layer 3 function to gaussx — a Gaussian distribution helper, an exponential-family conversion, a GP routine (conditioning, ELBO, whitening, LOVE), a state-space / Kalman routine, a quadrature rule or likelihood, or a Bayesian-inference / ensemble-Kalman step — composed from the lower layers. Use when asked to add, port or implement such an algorithm in packages/gaussx-linalg/src/gaussx_linalg/_distributions, _expfam, _gp, _ssm, _quadrature or _inference.
 ---
 
 # Add a recipe (Layers 2–3)
@@ -52,7 +52,7 @@ gaussx exists to exploit.
 
 ## 3. Export and document
 
-`src/gaussx/__init__.py` (import + `__all__`), the `members:` block of the
+`packages/<package>/src/<import name>/__init__.py` (import + `__all__`), the `members:` block of the
 layer's page (`docs/api/distributions.md`, `gp.md`, `ssm.md`,
 `quadrature.md` or `inference.md`), `make capabilities`. A user-facing flow
 may deserve a notebook (the `add-notebook` skill).
@@ -60,12 +60,12 @@ may deserve a notebook (the `add-notebook` skill).
 ## 4. Tests
 
 - Against an independent reference: a dense computation of the same
-  equations (`gaussx._testing.dense_*`), a published value, or a special
+  equations (`gaussx_linalg._testing.dense_*`), a published value, or a special
   case with a closed form (a Kalman filter on a 1-D random walk, a GP with
   one point). Structured and dense inputs give the same answer.
 - `jit`, `grad` (where it is on a gradient path) and `vmap` over a batch.
 - Sampling behaviour bounded by `assert_sample_moments`, not a flat `atol`.
-- float32: build inputs with `gaussx._testing` defaults; add the test file
+- float32: build inputs with `gaussx_linalg._testing` defaults; add the test file
   to `NO_X64_TESTS` (Makefile; it lists test paths) when the routine should
   hold in float32; float64-only cases take `x64_only(reason=...)`.
 - Tier: SSM filters and long scans are often `slow`; add the

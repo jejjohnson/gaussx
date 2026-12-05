@@ -30,10 +30,10 @@ depends on (see "What gaussx is built on" in `AGENTS.md`).
 | Linear operators, tags, direct / Krylov solvers | `lineax` (and gaussx's own operators and strategies) |
 | Lanczos, SLQ, stochastic trace / diagonal | `matfree` |
 | Root finding, fixed points with implicit gradients | `optimistix` |
-| Axis-naming array ops | `einx`, through `gaussx._einx` |
+| Axis-naming array ops | `einx`, through `gaussx_linalg._einx` |
 | Shape annotations | `jaxtyping` |
 | Path handling | `pathlib` (stdlib) |
-| Testing | `pytest` (+ `gaussx._testing`) |
+| Testing | `pytest` (+ `gaussx_linalg._testing`) |
 
 ## JAX
 

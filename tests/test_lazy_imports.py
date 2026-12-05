@@ -20,12 +20,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import _layout
 import pytest
 
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "gaussx"
-if not SRC.is_dir():
-    pytest.skip("src/ is not present", allow_module_level=True)
+if not _layout.present():
+    pytest.skip("packages/ is not present", allow_module_level=True)
 
 COMMENT = "# lazy import, cycle:"
 
@@ -57,13 +57,13 @@ ALLOWED_LAZY_IMPORTS = {
 
 
 def _module(path: Path) -> str:
-    return ".".join(path.relative_to(SRC).with_suffix("").parts)
+    return _layout.relative(path).removesuffix(".py").replace("/", ".")
 
 
 def _lazy_imports() -> list[tuple[str, str, int, bool]]:
     """``(module, target, line, has_comment)`` for each in-function import."""
     found = []
-    for path in sorted(SRC.rglob("*.py")):
+    for path in _layout.source_files():
         lines = path.read_text().splitlines()
         tree = ast.parse("\n".join(lines))
         for func in ast.walk(tree):
@@ -84,7 +84,7 @@ def _lazy_imports() -> list[tuple[str, str, int, bool]]:
                     block.append(lines[i].strip())
                     i -= 1
                 has_comment = any(line.startswith(COMMENT) for line in block)
-                target = node.module.removeprefix("gaussx.")
+                target = node.module.split(".", 1)[-1]
                 found.append((_module(path), target, node.lineno, has_comment))
     return found
 

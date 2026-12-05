@@ -6,7 +6,9 @@
 
 # Where the public names are read from: module = its file, from the root.
 [modules]
-gaussx = "src/gaussx/__init__.py"
+gaussx_sketch = "packages/gaussx-sketch/src/gaussx_sketch/__init__.py"
+gaussx_linalg = "packages/gaussx-linalg/src/gaussx_linalg/__init__.py"
+gaussx_infer = "packages/gaussx-infer/src/gaussx_infer/__init__.py"
 
 [skills.structured-gaussian-linalg]
 builds_on_units = []
@@ -60,17 +62,17 @@ unit = "structures-and-primitives"
 skill = "structured-gaussian-linalg"
 covers = "the Kronecker family, block, low-rank, Toeplitz and circulant, masked and interpolated operators"
 names = [
-    "as_diagonalized", "BlockDiag", "BlockTriDiag", "CapacitanceSolver", "circulant",
-    "circulant_from_symbol", "create_grid",
-    "DiagonalizedOperator", "DiagonalSplit", "grid_coupling_indices", "grid_data",
-    "InterpolatedOperator", "interpolation_operator", "is_eigen_reducible", "Kronecker",
-    "kronecker_sum_sample", "KroneckerSum", "KroneckerSumSqrt",
-    "low_rank_plus_diag", "low_rank_plus_identity",
-    "LowerBlockTriDiag", "LowRankUpdate", "masked_obs_covariance", "MaskedOperator",
-    "product_operator", "scaled_operator", "split_diagonal", "SpectralFunction",
-    "sum_of_kroneckers_sample", "sum_operator",
-    "SumOfKroneckers", "svd_low_rank_plus_diag", "Toeplitz",
-    "toeplitz_sample", "ToeplitzCholesky", "UpperBlockTriDiag",
+    "gaussx_linalg.as_diagonalized", "gaussx_linalg.BlockDiag", "gaussx_linalg.BlockTriDiag", "gaussx_linalg.CapacitanceSolver", "gaussx_linalg.circulant",
+    "gaussx_linalg.circulant_from_symbol", "gaussx_linalg.create_grid",
+    "gaussx_linalg.DiagonalizedOperator", "gaussx_linalg.DiagonalSplit", "gaussx_linalg.grid_coupling_indices", "gaussx_linalg.grid_data",
+    "gaussx_linalg.InterpolatedOperator", "gaussx_linalg.interpolation_operator", "gaussx_linalg.is_eigen_reducible", "gaussx_linalg.Kronecker",
+    "gaussx_linalg.kronecker_sum_sample", "gaussx_linalg.KroneckerSum", "gaussx_linalg.KroneckerSumSqrt",
+    "gaussx_linalg.low_rank_plus_diag", "gaussx_linalg.low_rank_plus_identity",
+    "gaussx_linalg.LowerBlockTriDiag", "gaussx_linalg.LowRankUpdate", "gaussx_linalg.masked_obs_covariance", "gaussx_linalg.MaskedOperator",
+    "gaussx_linalg.product_operator", "gaussx_linalg.scaled_operator", "gaussx_linalg.split_diagonal", "gaussx_linalg.SpectralFunction",
+    "gaussx_linalg.sum_of_kroneckers_sample", "gaussx_linalg.sum_operator",
+    "gaussx_linalg.SumOfKroneckers", "gaussx_linalg.svd_low_rank_plus_diag", "gaussx_linalg.Toeplitz",
+    "gaussx_linalg.toeplitz_sample", "gaussx_linalg.ToeplitzCholesky", "gaussx_linalg.UpperBlockTriDiag",
 ]
 
 [[entries]]
@@ -81,13 +83,13 @@ unit = "structures-and-primitives"
 skill = "structured-gaussian-linalg"
 covers = "PSD, symmetric, Kronecker and the other tags, and what each unlocks"
 names = [
-    "block_diagonal_tag", "block_tridiagonal_tag", "diagonal_tag", "is_block_diagonal",
-    "is_block_tridiagonal", "is_diagonal", "is_kronecker", "is_kronecker_sum",
-    "is_low_rank", "is_lower_triangular", "is_negative_semidefinite",
-    "is_positive_semidefinite", "is_symmetric", "is_upper_triangular",
-    "kronecker_sum_tag", "kronecker_tag", "low_rank_tag", "lower_triangular_tag",
-    "negative_semidefinite_tag", "positive_semidefinite_tag", "symmetric_tag",
-    "tridiagonal_tag", "unit_diagonal_tag", "upper_triangular_tag",
+    "gaussx_linalg.block_diagonal_tag", "gaussx_linalg.block_tridiagonal_tag", "gaussx_linalg.diagonal_tag", "gaussx_linalg.is_block_diagonal",
+    "gaussx_linalg.is_block_tridiagonal", "gaussx_linalg.is_diagonal", "gaussx_linalg.is_kronecker", "gaussx_linalg.is_kronecker_sum",
+    "gaussx_linalg.is_low_rank", "gaussx_linalg.is_lower_triangular", "gaussx_linalg.is_negative_semidefinite",
+    "gaussx_linalg.is_positive_semidefinite", "gaussx_linalg.is_symmetric", "gaussx_linalg.is_upper_triangular",
+    "gaussx_linalg.kronecker_sum_tag", "gaussx_linalg.kronecker_tag", "gaussx_linalg.low_rank_tag", "gaussx_linalg.lower_triangular_tag",
+    "gaussx_linalg.negative_semidefinite_tag", "gaussx_linalg.positive_semidefinite_tag", "gaussx_linalg.symmetric_tag",
+    "gaussx_linalg.tridiagonal_tag", "gaussx_linalg.unit_diagonal_tag", "gaussx_linalg.upper_triangular_tag",
 ]
 
 [[entries]]
@@ -98,8 +100,8 @@ unit = "structures-and-primitives"
 skill = "structured-gaussian-linalg"
 covers = "`SparseOperator`, patterns, symbolic and numeric sparse Cholesky"
 names = [
-    "row_kron", "sparse_cholesky", "SparseCholeskyFactor", "SparseOperator",
-    "SparsityPattern", "symbolic_cholesky", "SymbolicCholesky",
+    "gaussx_linalg.row_kron", "gaussx_linalg.sparse_cholesky", "gaussx_linalg.SparseCholeskyFactor", "gaussx_linalg.SparseOperator",
+    "gaussx_linalg.SparsityPattern", "gaussx_linalg.symbolic_cholesky", "gaussx_linalg.SymbolicCholesky",
 ]
 
 [[entries]]
@@ -110,10 +112,10 @@ unit = "structures-and-primitives"
 skill = "structured-gaussian-linalg"
 covers = "SPDE, random-walk, AR1, Besag and BYM2 precision builders"
 names = [
-    "ar1_precision", "besag_structure", "bym2_precision", "fem_matrices",
-    "fem_projector", "generalized_variance_scale", "iid_precision",
-    "matern_spde_params", "rw1_structure", "rw2_structure", "spde_precision",
-    "spde_precision_grid",
+    "gaussx_linalg.ar1_precision", "gaussx_linalg.besag_structure", "gaussx_linalg.bym2_precision", "gaussx_linalg.fem_matrices",
+    "gaussx_linalg.fem_projector", "gaussx_linalg.generalized_variance_scale", "gaussx_linalg.iid_precision",
+    "gaussx_linalg.matern_spde_params", "gaussx_linalg.rw1_structure", "gaussx_linalg.rw2_structure", "gaussx_linalg.spde_precision",
+    "gaussx_linalg.spde_precision_grid",
 ]
 
 [[entries]]
@@ -124,14 +126,14 @@ unit = "structures-and-primitives"
 skill = "structured-gaussian-linalg"
 covers = "`solve`, `logdet`, `cholesky`, `sqrt`, `inv`, `diag`, `trace`, `eig`, `svd` and the root decompositions"
 names = [
-    "Chandrupatla", "cholesky", "cholesky_logdet", "DenseFallbackWarning", "diag",
-    "GaussxDeprecationWarning",
-    "eig", "eigh_generalized", "eigvals", "estimate_spectral_bounds", "frobenius_norm",
-    "inv", "inv_quad_logdet", "logdet", "mixture_quantile",
-    "mixture_quantile_gaussian_approx", "pseudo_logdet", "root_decomposition",
-    "root_inv_decomposition", "RootDecomposition", "solve", "sqrt", "sqrt_inv_matmul",
-    "sqrt_matmul", "submatrix", "SumOfKroneckersSqrt", "svd",
-    "trace", "trace_and_diag",
+    "gaussx_infer.Chandrupatla", "gaussx_linalg.cholesky", "gaussx_linalg.cholesky_logdet", "gaussx_linalg.DenseFallbackWarning", "gaussx_linalg.diag",
+    "gaussx_linalg.GaussxDeprecationWarning",
+    "gaussx_linalg.eig", "gaussx_linalg.eigh_generalized", "gaussx_linalg.eigvals", "gaussx_linalg.estimate_spectral_bounds", "gaussx_linalg.frobenius_norm",
+    "gaussx_linalg.inv", "gaussx_linalg.inv_quad_logdet", "gaussx_linalg.logdet", "gaussx_infer.mixture_quantile",
+    "gaussx_infer.mixture_quantile_gaussian_approx", "gaussx_linalg.pseudo_logdet", "gaussx_linalg.root_decomposition",
+    "gaussx_linalg.root_inv_decomposition", "gaussx_linalg.RootDecomposition", "gaussx_linalg.solve", "gaussx_linalg.sqrt", "gaussx_linalg.sqrt_inv_matmul",
+    "gaussx_linalg.sqrt_matmul", "gaussx_linalg.submatrix", "gaussx_linalg.SumOfKroneckersSqrt", "gaussx_linalg.svd",
+    "gaussx_linalg.trace", "gaussx_linalg.trace_and_diag",
 ]
 
 [[entries]]
@@ -142,13 +144,13 @@ unit = "structures-and-primitives"
 skill = "structured-gaussian-linalg"
 covers = "Woodbury, Schur complements, Lyapunov, tridiagonal solves, selected inverse"
 names = [
-    "conditional_variance", "cov_transform", "diag_conditional_variance", "diag_inv",
-    "diag_inv_structured",
-    "discrete_lyapunov_solve", "EigenDecomposition", "kronecker_sum_solve",
-    "safe_cholesky", "sandwich", "schur_complement", "selected_inverse",
-    "solve_columns", "solve_matrix", "solve_rows", "stable_squared_distances",
-    "symmetrize", "trace_product", "tridiagonal_solve", "tridiagonal_solve_batched",
-    "woodbury_solve",
+    "gaussx_linalg.conditional_variance", "gaussx_linalg.cov_transform", "gaussx_linalg.diag_conditional_variance", "gaussx_linalg.diag_inv",
+    "gaussx_linalg.diag_inv_structured",
+    "gaussx_linalg.discrete_lyapunov_solve", "gaussx_linalg.EigenDecomposition", "gaussx_linalg.kronecker_sum_solve",
+    "gaussx_linalg.safe_cholesky", "gaussx_linalg.sandwich", "gaussx_linalg.schur_complement", "gaussx_linalg.selected_inverse",
+    "gaussx_linalg.solve_columns", "gaussx_linalg.solve_matrix", "gaussx_linalg.solve_rows", "gaussx_linalg.stable_squared_distances",
+    "gaussx_linalg.symmetrize", "gaussx_linalg.trace_product", "gaussx_linalg.tridiagonal_solve", "gaussx_linalg.tridiagonal_solve_batched",
+    "gaussx_linalg.woodbury_solve",
 ]
 
 [[entries]]
@@ -159,10 +161,10 @@ unit = "strategies"
 skill = "solvers-and-preconditioners"
 covers = "dense, CG, preconditioned CG, BBMM, MINRES, LSMR, sparse Cholesky, and composing them"
 names = [
-    "AutoSolver", "BBMMSolver", "CGSolver", "compose_solver", "ComposedSolver",
-    "DenseSolver", "KeyedSolver", "LineaxSolver", "LSMRSolver", "MINRESSolver",
-    "PreconditionedCGSolver", "sketch_and_solve", "SketchAndPrecondLSMR",
-    "SparseCholeskySolver",
+    "gaussx_linalg.AutoSolver", "gaussx_linalg.BBMMSolver", "gaussx_linalg.CGSolver", "gaussx_linalg.compose_solver", "gaussx_linalg.ComposedSolver",
+    "gaussx_linalg.DenseSolver", "gaussx_linalg.KeyedSolver", "gaussx_linalg.LineaxSolver", "gaussx_linalg.LSMRSolver", "gaussx_linalg.MINRESSolver",
+    "gaussx_linalg.PreconditionedCGSolver", "gaussx_linalg.sketch_and_solve", "gaussx_linalg.SketchAndPrecondLSMR",
+    "gaussx_linalg.SparseCholeskySolver",
 ]
 
 [[entries]]
@@ -173,8 +175,8 @@ unit = "strategies"
 skill = "solvers-and-preconditioners"
 covers = "V-cycles over a caller-built hierarchy, as a CG preconditioner or a solve strategy"
 names = [
-    "AbstractSmoother", "galerkin_levels", "MultigridLevel", "MultigridPreconditioner",
-    "MultigridSolver", "WeightedJacobi",
+    "gaussx_linalg.AbstractSmoother", "gaussx_linalg.galerkin_levels", "gaussx_linalg.MultigridLevel", "gaussx_linalg.MultigridPreconditioner",
+    "gaussx_linalg.MultigridSolver", "gaussx_linalg.WeightedJacobi",
 ]
 
 [[entries]]
@@ -185,8 +187,8 @@ unit = "strategies"
 skill = "solvers-and-preconditioners"
 covers = "dense, stochastic Lanczos quadrature, Nyström"
 names = [
-    "AbstractLogdetStrategy", "DenseLogdet", "IndefiniteSLQLogdet", "NystromLogdet",
-    "SLQLogdet",
+    "gaussx_linalg.AbstractLogdetStrategy", "gaussx_linalg.DenseLogdet", "gaussx_linalg.IndefiniteSLQLogdet", "gaussx_linalg.NystromLogdet",
+    "gaussx_linalg.SLQLogdet",
 ]
 
 [[entries]]
@@ -197,9 +199,9 @@ unit = "strategies"
 skill = "solvers-and-preconditioners"
 covers = "Jacobi, Nyström, partial Cholesky, FITC, and wrapping your own"
 names = [
-    "AbstractPreconditioner", "FITCPreconditioner", "JacobiPreconditioner",
-    "NystromPreconditioner", "OperatorPreconditioner",
-    "PartialCholeskyPreconditioner",
+    "gaussx_linalg.AbstractPreconditioner", "gaussx_linalg.FITCPreconditioner", "gaussx_linalg.JacobiPreconditioner",
+    "gaussx_linalg.NystromPreconditioner", "gaussx_linalg.OperatorPreconditioner",
+    "gaussx_linalg.PartialCholeskyPreconditioner",
 ]
 
 [[entries]]
@@ -210,9 +212,9 @@ unit = "strategies"
 skill = "solvers-and-preconditioners"
 covers = "how a library above gaussx exposes `solver=`; `linear_solve` for a bare matvec; prescribed values"
 names = [
-    "AbstractSolverStrategy", "AbstractSolveStrategy", "as_linear_operator",
-    "lift_known_values", "linear_solve", "linear_solve_with_info", "SolveInfo",
-    "solve_with_known_values",
+    "gaussx_linalg.AbstractSolverStrategy", "gaussx_linalg.AbstractSolveStrategy", "gaussx_linalg.as_linear_operator",
+    "gaussx_linalg.lift_known_values", "gaussx_linalg.linear_solve", "gaussx_linalg.linear_solve_with_info", "gaussx_linalg.SolveInfo",
+    "gaussx_linalg.solve_with_known_values",
 ]
 
 [[entries]]
@@ -223,11 +225,11 @@ unit = "strategies"
 skill = "solvers-and-preconditioners"
 covers = "randomized SVD and eigh, Nyström, RP-Cholesky, CUR, sketches"
 names = [
-    "AbstractSketch", "column_id", "ColumnID", "CUR", "cur", "GaussianSketch",
-    "hadamard_transform", "nystrom_factors", "OrthonormalSketch", "qb",
-    "randomized_eigh",
-    "randomized_nystrom", "randomized_svd", "range_finder", "RowSamplingSketch",
-    "rp_cholesky", "SparseSignSketch", "SRHTSketch",
+    "gaussx_sketch.AbstractSketch", "gaussx_sketch.column_id", "gaussx_sketch.ColumnID", "gaussx_sketch.CUR", "gaussx_sketch.cur", "gaussx_sketch.GaussianSketch",
+    "gaussx_sketch.hadamard_transform", "gaussx_sketch.nystrom_factors", "gaussx_sketch.OrthonormalSketch", "gaussx_sketch.qb",
+    "gaussx_sketch.randomized_eigh",
+    "gaussx_linalg.randomized_nystrom", "gaussx_sketch.randomized_svd", "gaussx_sketch.range_finder", "gaussx_sketch.RowSamplingSketch",
+    "gaussx_sketch.rp_cholesky", "gaussx_sketch.SparseSignSketch", "gaussx_sketch.SRHTSketch",
 ]
 
 [[entries]]
@@ -238,11 +240,11 @@ unit = "quadrature"
 skill = "gaussians-and-recipes"
 covers = "Gauss–Hermite, unscented, cubature, Taylor, Monte Carlo"
 names = [
-    "AbstractIntegrator", "cubature_points", "CubatureIntegrator",
-    "fifth_order_cubature_points", "FifthOrderCubatureIntegrator",
-    "gauss_hermite_points", "GaussHermiteIntegrator", "GaussianState",
-    "MonteCarloIntegrator", "PropagationResult", "sigma_points", "TaylorIntegrator",
-    "UnscentedIntegrator",
+    "gaussx_infer.AbstractIntegrator", "gaussx_infer.cubature_points", "gaussx_infer.CubatureIntegrator",
+    "gaussx_infer.fifth_order_cubature_points", "gaussx_infer.FifthOrderCubatureIntegrator",
+    "gaussx_infer.gauss_hermite_points", "gaussx_infer.GaussHermiteIntegrator", "gaussx_infer.GaussianState",
+    "gaussx_infer.MonteCarloIntegrator", "gaussx_infer.PropagationResult", "gaussx_infer.sigma_points", "gaussx_infer.TaylorIntegrator",
+    "gaussx_infer.UnscentedIntegrator",
 ]
 
 [[entries]]
@@ -253,10 +255,10 @@ unit = "gaussians"
 skill = "gaussians-and-recipes"
 covers = "densities, KL, entropy, conditioning, sampling"
 names = [
-    "add_jitter", "conditional", "gaussian_entropy", "gaussian_kl", "gaussian_log_prob",
-    "GaussianPrior", "information_diagnostics", "InformationDiagnostics", "joseph_update",
-    "kl_standard_normal", "linear_gaussian_update", "LinearGaussianPosterior",
-    "project", "quadratic_form", "sample_joint_conditional", "sample_mvn",
+    "gaussx_linalg.add_jitter", "gaussx_infer.conditional", "gaussx_infer.gaussian_entropy", "gaussx_infer.gaussian_kl", "gaussx_infer.gaussian_log_prob",
+    "gaussx_infer.GaussianPrior", "gaussx_infer.information_diagnostics", "gaussx_infer.InformationDiagnostics", "gaussx_infer.joseph_update",
+    "gaussx_infer.kl_standard_normal", "gaussx_infer.linear_gaussian_update", "gaussx_infer.LinearGaussianPosterior",
+    "gaussx_linalg.project", "gaussx_linalg.quadratic_form", "gaussx_infer.sample_joint_conditional", "gaussx_infer.sample_mvn",
 ]
 
 [[entries]]
@@ -267,7 +269,7 @@ unit = "gaussians"
 skill = "gaussians-and-recipes"
 covers = "The GMRF fields `GaussianMRF`, `IntrinsicGMRF`, `ConstrainedGMRF` and `BYM2GMRF`"
 names = [
-    "BYM2GMRF", "ConstrainedGMRF", "GaussianMRF", "IntrinsicGMRF",
+    "gaussx_infer.BYM2GMRF", "gaussx_infer.ConstrainedGMRF", "gaussx_infer.GaussianMRF", "gaussx_infer.IntrinsicGMRF",
 ]
 
 [[entries]]
@@ -278,11 +280,11 @@ unit = "gaussians"
 skill = "gaussians-and-recipes"
 covers = "natural, expectation and mean-covariance conversions"
 names = [
-    "expectation_to_mean_chol", "expectation_to_natural", "fisher_info",
-    "GaussianExpFam", "kl_divergence", "log_partition", "mean_chol_to_expectation",
-    "mean_chol_to_natural", "mean_cov_to_natural", "natural_to_expectation",
-    "natural_to_mean_chol", "natural_to_mean_cov", "sufficient_stats",
-    "to_mean_cov",
+    "gaussx_infer.expectation_to_mean_chol", "gaussx_infer.expectation_to_natural", "gaussx_infer.fisher_info",
+    "gaussx_infer.GaussianExpFam", "gaussx_infer.kl_divergence", "gaussx_infer.log_partition", "gaussx_infer.mean_chol_to_expectation",
+    "gaussx_infer.mean_chol_to_natural", "gaussx_infer.mean_cov_to_natural", "gaussx_infer.natural_to_expectation",
+    "gaussx_infer.natural_to_mean_chol", "gaussx_infer.natural_to_mean_cov", "gaussx_infer.sufficient_stats",
+    "gaussx_infer.to_mean_cov",
 ]
 
 [[entries]]
@@ -293,10 +295,10 @@ unit = "quadrature"
 skill = "gaussians-and-recipes"
 covers = "Gaussian, Poisson, Bernoulli, Student-t and the rest"
 names = [
-    "AbstractLikelihood", "BernoulliLikelihood", "BinomialLikelihood",
-    "CallableLikelihood", "GaussianLikelihood", "HeteroscedasticGaussianLikelihood",
-    "NegativeBinomialLikelihood", "PoissonLikelihood", "SoftmaxLikelihood",
-    "StudentTLikelihood",
+    "gaussx_infer.AbstractLikelihood", "gaussx_infer.BernoulliLikelihood", "gaussx_infer.BinomialLikelihood",
+    "gaussx_infer.CallableLikelihood", "gaussx_infer.GaussianLikelihood", "gaussx_infer.HeteroscedasticGaussianLikelihood",
+    "gaussx_infer.NegativeBinomialLikelihood", "gaussx_infer.PoissonLikelihood", "gaussx_infer.SoftmaxLikelihood",
+    "gaussx_infer.StudentTLikelihood",
 ]
 
 [[entries]]
@@ -307,10 +309,10 @@ unit = "state-space"
 skill = "gaussians-and-recipes"
 covers = "Matérn, periodic, quasi-periodic, sums and products, and their discretisation"
 names = [
-    "ConstantSDE", "CosineSDE", "discretize_mfd", "discretize_mfd_sequence",
-    "IntegratedWienerSDE", "linearize_sde", "LinearizedSDE", "MaternSDE", "PeriodicSDE",
-    "preconditioned_transition", "process_noise_covariance", "ProductSDE", "QuasiPeriodicSDE", "sde_autocovariance",
-    "sde_kl_divergence", "SDEKernel", "SDEParams", "SumSDE",
+    "gaussx_infer.ConstantSDE", "gaussx_infer.CosineSDE", "gaussx_infer.discretize_mfd", "gaussx_infer.discretize_mfd_sequence",
+    "gaussx_infer.IntegratedWienerSDE", "gaussx_infer.linearize_sde", "gaussx_infer.LinearizedSDE", "gaussx_infer.MaternSDE", "gaussx_infer.PeriodicSDE",
+    "gaussx_infer.preconditioned_transition", "gaussx_infer.process_noise_covariance", "gaussx_infer.ProductSDE", "gaussx_infer.QuasiPeriodicSDE", "gaussx_infer.sde_autocovariance",
+    "gaussx_infer.sde_kl_divergence", "gaussx_infer.SDEKernel", "gaussx_infer.SDEParams", "gaussx_infer.SumSDE",
 ]
 
 [[entries]]
@@ -321,13 +323,13 @@ unit = "gaussian-processes"
 skill = "gaussians-and-recipes"
 covers = "conditionals, prediction caches, LOVE, Kronecker GPs, leave-one-out"
 names = [
-    "build_prediction_cache", "conditional_interpolate",
-    "kronecker_mll", "kronecker_posterior_predictive", "leave_one_out_cv", "LOOResult",
-    "love_cache", "love_residual", "love_variance", "love_variance_error_bound",
-    "LOVECache", "matheron_update", "oilmm_back_project", "oilmm_project",
-    "predict_mean", "predict_variance", "predictive_variance_sbpv",
-    "predictive_variance_spv", "PredictionCache", "rts_interpolate",
-    "sparse_conditional",
+    "gaussx_infer.build_prediction_cache", "gaussx_infer.conditional_interpolate",
+    "gaussx_infer.kronecker_mll", "gaussx_infer.kronecker_posterior_predictive", "gaussx_infer.leave_one_out_cv", "gaussx_infer.LOOResult",
+    "gaussx_infer.love_cache", "gaussx_infer.love_residual", "gaussx_infer.love_variance", "gaussx_infer.love_variance_error_bound",
+    "gaussx_infer.LOVECache", "gaussx_infer.matheron_update", "gaussx_infer.oilmm_back_project", "gaussx_infer.oilmm_project",
+    "gaussx_infer.predict_mean", "gaussx_infer.predict_variance", "gaussx_infer.predictive_variance_sbpv",
+    "gaussx_infer.predictive_variance_spv", "gaussx_infer.PredictionCache", "gaussx_infer.rts_interpolate",
+    "gaussx_infer.sparse_conditional",
 ]
 
 [[entries]]
@@ -338,9 +340,9 @@ unit = "gaussian-processes"
 skill = "gaussians-and-recipes"
 covers = "ELBOs, the collapsed bound, whitening"
 names = [
-    "collapsed_elbo", "gauss_kl", "svgp_variance_adjustment", "unwhiten",
-    "unwhiten_covariance", "variational_elbo_gaussian", "variational_elbo_mc",
-    "whiten_covariance", "whitened_svgp_predict",
+    "gaussx_infer.collapsed_elbo", "gaussx_infer.gauss_kl", "gaussx_infer.svgp_variance_adjustment", "gaussx_infer.unwhiten",
+    "gaussx_infer.unwhiten_covariance", "gaussx_infer.variational_elbo_gaussian", "gaussx_infer.variational_elbo_mc",
+    "gaussx_infer.whiten_covariance", "gaussx_infer.whitened_svgp_predict",
 ]
 
 [[entries]]
@@ -351,16 +353,16 @@ unit = "state-space"
 skill = "gaussians-and-recipes"
 covers = "sequential, parallel, mean-field and infinite-horizon filters and smoothers"
 names = [
-    "dare", "DAREResult", "EmissionModel", "expectations_to_ssm", "FilterState",
-    "fixed_point_init", "fixed_point_step", "FixedPointState",
-    "infinite_horizon_filter", "infinite_horizon_smoother", "kalman_filter",
-    "kalman_gain", "masked_moment_inputs", "meanfield_kalman_filter",
-    "meanfield_rts_smoother", "naturals_to_ssm", "pairwise_marginals",
-    "parallel_kalman_filter", "parallel_rts_smoother", "rts_sample", "rts_smoother",
-    "sqrt_backward_conditional", "sqrt_kalman_predict", "sqrt_kalman_update",
-    "sqrt_rts_step",
-    "ssm_to_expectations", "ssm_to_naturals", "udl_decomposition",
-    "udl_from_ssm_params", "udl_to_ssm_params", "UDLDecomposition",
+    "gaussx_infer.dare", "gaussx_infer.DAREResult", "gaussx_infer.EmissionModel", "gaussx_infer.expectations_to_ssm", "gaussx_infer.FilterState",
+    "gaussx_infer.fixed_point_init", "gaussx_infer.fixed_point_step", "gaussx_infer.FixedPointState",
+    "gaussx_infer.infinite_horizon_filter", "gaussx_infer.infinite_horizon_smoother", "gaussx_infer.kalman_filter",
+    "gaussx_infer.kalman_gain", "gaussx_infer.masked_moment_inputs", "gaussx_infer.meanfield_kalman_filter",
+    "gaussx_infer.meanfield_rts_smoother", "gaussx_infer.naturals_to_ssm", "gaussx_infer.pairwise_marginals",
+    "gaussx_infer.parallel_kalman_filter", "gaussx_infer.parallel_rts_smoother", "gaussx_infer.rts_sample", "gaussx_infer.rts_smoother",
+    "gaussx_infer.sqrt_backward_conditional", "gaussx_infer.sqrt_kalman_predict", "gaussx_infer.sqrt_kalman_update",
+    "gaussx_infer.sqrt_rts_step",
+    "gaussx_infer.ssm_to_expectations", "gaussx_infer.ssm_to_naturals", "gaussx_linalg.udl_decomposition",
+    "gaussx_infer.udl_from_ssm_params", "gaussx_infer.udl_to_ssm_params", "gaussx_linalg.UDLDecomposition",
 ]
 
 [[entries]]
@@ -371,11 +373,11 @@ unit = "state-space"
 skill = "gaussians-and-recipes"
 covers = "nonlinear Kalman, CVI site updates, SpInGP"
 names = [
-    "cavity_from_marginal", "cvi_update_sites", "GaussianSites",
-    "nonlinear_kalman_filter", "nonlinear_kalman_predict", "nonlinear_kalman_update",
-    "nonlinear_rts_smoother", "nonlinear_rts_step", "sigma_point_kalman_update",
-    "site_mean_var_from_natural", "site_natural_from_tilted", "sites_to_precision",
-    "spingp_log_likelihood", "spingp_posterior",
+    "gaussx_infer.cavity_from_marginal", "gaussx_infer.cvi_update_sites", "gaussx_infer.GaussianSites",
+    "gaussx_infer.nonlinear_kalman_filter", "gaussx_infer.nonlinear_kalman_predict", "gaussx_infer.nonlinear_kalman_update",
+    "gaussx_infer.nonlinear_rts_smoother", "gaussx_infer.nonlinear_rts_step", "gaussx_infer.sigma_point_kalman_update",
+    "gaussx_infer.site_mean_var_from_natural", "gaussx_infer.site_natural_from_tilted", "gaussx_infer.sites_to_precision",
+    "gaussx_infer.spingp_log_likelihood", "gaussx_infer.spingp_posterior",
 ]
 
 [[entries]]
@@ -386,11 +388,11 @@ unit = "quadrature"
 skill = "gaussians-and-recipes"
 covers = "expected log-likelihood, EP moments, moment matching"
 names = [
-    "AssumedDensityFilter",
-    "cost_expectation", "elbo", "ep_tilted_moments", "expected_log_likelihood",
-    "gradient_expectation", "log_likelihood_expectation",
-    "mean_expectation", "moment_match", "moment_transform", "MomentMatchResult",
-    "SLRResult", "statistical_linear_regression", "theta_design",
+    "gaussx_infer.AssumedDensityFilter",
+    "gaussx_infer.cost_expectation", "gaussx_infer.elbo", "gaussx_infer.ep_tilted_moments", "gaussx_infer.expected_log_likelihood",
+    "gaussx_infer.gradient_expectation", "gaussx_infer.log_likelihood_expectation",
+    "gaussx_infer.mean_expectation", "gaussx_infer.moment_match", "gaussx_infer.moment_transform", "gaussx_infer.MomentMatchResult",
+    "gaussx_infer.SLRResult", "gaussx_infer.statistical_linear_regression", "gaussx_infer.theta_design",
 ]
 
 [[entries]]
@@ -401,13 +403,13 @@ unit = "inference-and-ensembles"
 skill = "gaussians-and-recipes"
 covers = "BLR, damped natural updates, Gauss–Newton, Laplace"
 names = [
-    "blr_diag_update", "blr_full_update", "cavity_distribution",
-    "damped_natural_update", "gauss_newton_operator", "gauss_newton_precision",
-    "gaussian_expected_log_lik", "ggn_diagonal", "hutchinson_hessian_diag",
-    "laplace_model", "laplace_result", "LaplaceModel", "LaplaceResult",
-    "log_marginal_likelihood", "newton_update", "riemannian_psd_correction",
-    "site_evidence_correction", "site_log_evidence", "site_posterior",
-    "SitePosterior", "trace_correction", "vb_mean_correction",
+    "gaussx_infer.blr_diag_update", "gaussx_infer.blr_full_update", "gaussx_infer.cavity_distribution",
+    "gaussx_infer.damped_natural_update", "gaussx_linalg.gauss_newton_operator", "gaussx_linalg.gauss_newton_precision",
+    "gaussx_infer.gaussian_expected_log_lik", "gaussx_linalg.ggn_diagonal", "gaussx_linalg.hutchinson_hessian_diag",
+    "gaussx_infer.laplace_model", "gaussx_infer.laplace_result", "gaussx_infer.LaplaceModel", "gaussx_infer.LaplaceResult",
+    "gaussx_infer.log_marginal_likelihood", "gaussx_infer.newton_update", "gaussx_infer.riemannian_psd_correction",
+    "gaussx_infer.site_evidence_correction", "gaussx_infer.site_log_evidence", "gaussx_infer.site_posterior",
+    "gaussx_infer.SitePosterior", "gaussx_infer.trace_correction", "gaussx_infer.vb_mean_correction",
 ]
 
 [[entries]]
@@ -418,10 +420,10 @@ unit = "inference-and-ensembles"
 skill = "gaussians-and-recipes"
 covers = "analysis, ETKF, EKI, localisation, inflation"
 names = [
-    "discrepancy_step_size", "eki_step", "enkf_analysis", "ensemble_covariance",
-    "ensemble_cross_covariance", "ensemble_kalman_gain", "ensemble_rts_step",
-    "etkf_analysis", "etkf_transform", "euclidean_distance", "gaspari_cohn",
-    "gaussian_taper", "haversine_distance", "inflate_multiplicative", "inflate_rtpp",
-    "inflate_rtps", "ledoit_wolf_shrinkage", "localization_matrix",
-    "localized_kalman_gain", "soar_taper", "tikhonov_augment",
+    "gaussx_infer.discrepancy_step_size", "gaussx_infer.eki_step", "gaussx_infer.enkf_analysis", "gaussx_infer.ensemble_covariance",
+    "gaussx_infer.ensemble_cross_covariance", "gaussx_infer.ensemble_kalman_gain", "gaussx_infer.ensemble_rts_step",
+    "gaussx_infer.etkf_analysis", "gaussx_infer.etkf_transform", "gaussx_infer.euclidean_distance", "gaussx_infer.gaspari_cohn",
+    "gaussx_infer.gaussian_taper", "gaussx_infer.haversine_distance", "gaussx_infer.inflate_multiplicative", "gaussx_infer.inflate_rtpp",
+    "gaussx_infer.inflate_rtps", "gaussx_infer.ledoit_wolf_shrinkage", "gaussx_infer.localization_matrix",
+    "gaussx_infer.localized_kalman_gain", "gaussx_infer.soar_taper", "gaussx_infer.tikhonov_augment",
 ]

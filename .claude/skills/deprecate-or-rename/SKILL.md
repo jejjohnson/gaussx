@@ -20,7 +20,7 @@ or optimistix name).
 
 ## 2. Keep the old spelling working, with a warning
 
-Every warning goes through `gaussx._deprecation`, so it is a
+Every warning goes through `gaussx_linalg._deprecation`, so it is a
 `GaussxDeprecationWarning` attributed to the caller's line, and names the
 replacement **and** the removal version (the first `0.x.0` after the release
 that first ships the warning; check the open deprecations, which
@@ -28,7 +28,7 @@ that first ships the warning; check the open deprecations, which
 
 | What changes | How |
 |---|---|
-| A public function or class name | Rename it, export the new name, remove the old name from the imports and `__all__` in `src/gaussx/__init__.py`, and add a branch for the old name to `gaussx.__getattr__` that calls `warn_deprecated(...)` and returns the *same* object, so `isinstance` keeps working |
+| A public function or class name | Rename it, export the new name, remove the old name from the imports and `__all__` in `packages/<package>/src/<import name>/__init__.py`, and add a branch for the old name to `gaussx.__getattr__` that calls `warn_deprecated(...)` and returns the *same* object, so `isinstance` keeps working |
 | A class that must stay distinct (e.g. a subclass with its own behaviour), or a wrapper with a different signature | A thin subclass whose `__init__` calls `warn_deprecated(...)` |
 | A keyword argument | Accept the old keyword, `warn_deprecated(...)` when it is passed, map it onto the new one, and raise `TypeError` when both are given |
 | An option value or behaviour | `warn_deprecated("... is deprecated and will be removed in gaussx X.Y.0; use ...")` at the point of use |

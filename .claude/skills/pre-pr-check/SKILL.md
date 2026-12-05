@@ -13,14 +13,14 @@ honestly: what ran, what passed, what was skipped and why.
 ```bash
 uv run --group lint ruff check .          # entire repo: src, tests, scripts, docs/notebooks
 uv run --group lint ruff format --check .
-make typecheck                            # ty check src/gaussx
+make typecheck                            # ty check packages/*/src
 make test-fast                            # fast tier, x64 on (PR CI, without coverage)
 make test-no-x64                          # float32 lane (PR CI)
 ```
 
 While iterating, run the tests you touched (`uv run pytest -q tests/<area>`),
 but both lanes must pass before the commit. CI also gates coverage at
-`fail_under`: for a large change, `uv run pytest -n auto -m "not slow and not integration" --cov=src/gaussx`
+`fail_under`: for a large change, `uv run pytest -n auto -m "not slow and not integration" --cov`
 and check the total did not drop.
 
 The fast lane already includes the convention tests (dispatch table, API

@@ -11,9 +11,8 @@ the source for the offending markup directly.
 import re
 from pathlib import Path
 
+import _layout
 import pytest
-
-import gaussx
 
 
 # Patterns that mkdocstrings will not render (use $...$/$$...$$ for math,
@@ -33,12 +32,11 @@ RST_PATTERNS = {
     ),
 }
 
-PKG_DIR = Path(gaussx.__file__).parent
-SRC_FILES = sorted(PKG_DIR.rglob("*.py"))
+SRC_FILES = _layout.source_files()
 
 
 @pytest.mark.parametrize(
-    "path", SRC_FILES, ids=lambda p: str(p.relative_to(PKG_DIR.parent))
+    "path", SRC_FILES, ids=lambda p: str(p.relative_to(_layout.PACKAGES))
 )
 def test_no_rst_markup_in_source(path: Path) -> None:
     text = path.read_text(encoding="utf-8")

@@ -32,8 +32,20 @@ ROOT = Path(__file__).resolve().parents[1]
 #: this repository's packages: distribution -> (pyproject, import roots)
 PACKAGES: dict[str, tuple[str, tuple[str, ...]]] = {
     "gaussx": (
-        "pyproject.toml",
-        ("src/gaussx",),
+        "packages/gaussx/pyproject.toml",
+        ("packages/gaussx/src/gaussx",),
+    ),
+    "gaussx-sketch": (
+        "packages/gaussx-sketch/pyproject.toml",
+        ("packages/gaussx-sketch/src/gaussx_sketch",),
+    ),
+    "gaussx-linalg": (
+        "packages/gaussx-linalg/pyproject.toml",
+        ("packages/gaussx-linalg/src/gaussx_linalg",),
+    ),
+    "gaussx-infer": (
+        "packages/gaussx-infer/pyproject.toml",
+        ("packages/gaussx-infer/src/gaussx_infer",),
     ),
 }
 

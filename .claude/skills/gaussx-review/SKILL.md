@@ -22,7 +22,7 @@ description: Review a change or pull request in gaussx against the repo's own ru
    - strategy: the right abstract base, static options, `None` tolerances,
      raising at `max_steps`, a `STRATEGIES` entry in the contract suite;
    - public API: export, `docs/api` members, `docs/capabilities.md`
-     regenerated, naming rules, deprecations through `gaussx._deprecation`,
+     regenerated, naming rules, deprecations through `gaussx_linalg._deprecation`,
      docstring with equation, reference and a doctest that passes in float32.
 5. **Checklist** — the rest of `CODE_REVIEW.md`, skipping anything ruff, ty
    or the fast-lane convention tests already enforce.

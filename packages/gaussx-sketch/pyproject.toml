@@ -1,0 +1,39 @@
+[project]
+name = "gaussx-sketch"
+version = "0.9.0"
+description = "Random sketches and randomized factorisations for JAX."
+authors = [
+    {name="J. Emmanuel Johnson", email="jemanjohnson34@gmail.com"},
+]
+license = { text = "MIT" }
+readme = "README.md"
+keywords = ["jax", "linear-algebra", "randomized", "sketching", "lineax"]
+requires-python = ">=3.12"
+classifiers = [
+    "Topic :: Scientific/Engineering",
+    "Topic :: Software Development :: Libraries",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Natural Language :: English",
+    "License :: OSI Approved :: MIT License",
+    "Intended Audience :: Science/Research",
+    "Development Status :: 3 - Alpha",
+]
+dependencies = [
+    "jax>=0.10",
+    "jaxlib>=0.10",
+    "equinox>=0.13.8",
+    "lineax>=0.1.1",
+    "jaxtyping>=0.3",
+    "einx>=0.4.3",
+]
+
+[project.urls]
+Repository = "https://github.com/jejjohnson/gaussx"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gaussx_sketch"]

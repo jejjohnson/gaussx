@@ -14,7 +14,7 @@ import math
 import pytest
 
 from gaussx import haversine_distance
-from gaussx._ensemble._localization import EARTH_MEAN_RADIUS_M
+from gaussx_infer._ensemble._localization import EARTH_MEAN_RADIUS_M
 
 
 def test_haversine_default_radius_is_the_iugg_mean_radius() -> None:

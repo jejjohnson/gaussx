@@ -1,0 +1,609 @@
+"""Tests for integrator implementations."""
+
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import lineax as lx
+import pytest
+
+from gaussx_infer._quadrature._adf import AssumedDensityFilter
+from gaussx_infer._quadrature._cubature import CubatureIntegrator
+from gaussx_infer._quadrature._fifth_order import FifthOrderCubatureIntegrator
+from gaussx_infer._quadrature._gauss_hermite import GaussHermiteIntegrator
+from gaussx_infer._quadrature._monte_carlo import MonteCarloIntegrator
+from gaussx_infer._quadrature._taylor import TaylorIntegrator
+from gaussx_infer._quadrature._types import GaussianState
+from gaussx_infer._quadrature._unscented import UnscentedIntegrator
+from gaussx_linalg._testing import default_tolerances
+
+
+def _linear_fn(x):
+    """Linear function: f(x) = A @ x + b."""
+    A = jnp.array([[2.0, 1.0], [0.0, 3.0]])
+    b = jnp.array([1.0, -1.0])
+    return A @ x + b
+
+
+def _make_state():
+    """Create a simple 2D Gaussian state."""
+    mean = jnp.array([1.0, 2.0])
+    cov = lx.MatrixLinearOperator(
+        jnp.array([[1.0, 0.3], [0.3, 0.5]]),
+        lx.positive_semidefinite_tag,
+    )
+    return GaussianState(mean=mean, cov=cov)
+
+
+class TestTaylorIntegrator:
+    def test_linear_fn_exact_mean(self):
+        """Taylor should be exact for linear functions (mean)."""
+        state = _make_state()
+        integrator = TaylorIntegrator(order=1)
+        result = integrator.integrate(_linear_fn, state)
+
+        expected_mean = _linear_fn(state.mean)
+        assert jnp.allclose(result.state.mean, expected_mean, atol=1e-10)
+
+    def test_linear_fn_exact_cov(self):
+        """Taylor should be exact for linear functions (covariance)."""
+        state = _make_state()
+        integrator = TaylorIntegrator(order=1)
+        result = integrator.integrate(_linear_fn, state)
+
+        A = jnp.array([[2.0, 1.0], [0.0, 3.0]])
+        Sigma = state.cov.as_matrix()
+        expected_cov = A @ Sigma @ A.T
+        assert jnp.allclose(result.state.cov.as_matrix(), expected_cov, atol=1e-10)
+
+    def test_cross_covariance(self):
+        """Should compute input-output cross-covariance."""
+        state = _make_state()
+        integrator = TaylorIntegrator(order=1)
+        result = integrator.integrate(_linear_fn, state)
+
+        assert result.cross_cov is not None
+        A = jnp.array([[2.0, 1.0], [0.0, 3.0]])
+        Sigma = state.cov.as_matrix()
+        expected_cross = Sigma @ A.T
+        assert jnp.allclose(result.cross_cov, expected_cross, atol=1e-10)
+
+    def test_second_order(self):
+        """Second-order Taylor should handle quadratic corrections."""
+        state = _make_state()
+        integrator = TaylorIntegrator(order=2)
+
+        def quadratic_fn(x):
+            return jnp.array([x[0] ** 2, x[1]])
+
+        result = integrator.integrate(quadratic_fn, state)
+        # Mean should include Hessian correction for x[0]^2
+        # E[x^2] = mu^2 + sigma^2, correction = 0.5 * tr(H @ Sigma)
+        # H = [[2, 0], [0, 0]] for first output
+        correction = 0.5 * 2.0 * state.cov.as_matrix()[0, 0]
+        expected_mean_0 = state.mean[0] ** 2 + correction
+        assert jnp.allclose(result.state.mean[0], expected_mean_0, atol=1e-6)
+
+    def test_second_order_covariance(self):
+        """2nd-order Taylor includes Hessian covariance correction by default."""
+        state = GaussianState(
+            mean=jnp.array([1.0]),
+            cov=lx.MatrixLinearOperator(
+                jnp.array([[0.5]]),
+                lx.positive_semidefinite_tag,
+            ),
+        )
+        integrator = TaylorIntegrator(order=2)
+
+        def quadratic_fn(x):
+            return jnp.array([x[0] ** 2])
+
+        result = integrator.integrate(quadratic_fn, state)
+
+        expected_cov = jnp.array([[2.5]])
+        assert jnp.allclose(result.state.cov.as_matrix(), expected_cov, atol=1e-6)
+
+    def test_second_order_mean_only_same_cov_as_first(self):
+        """order=2 + correct_variance=False matches order=1 covariance."""
+        state = _make_state()
+
+        def quadratic_fn(x):
+            return jnp.array([x[0] ** 2, x[1]])
+
+        result_1st = TaylorIntegrator(order=1).integrate(quadratic_fn, state)
+        result_2nd = TaylorIntegrator(order=2, correct_variance=False).integrate(
+            quadratic_fn, state
+        )
+
+        assert jnp.allclose(
+            result_2nd.state.cov.as_matrix(),
+            result_1st.state.cov.as_matrix(),
+            atol=1e-10,
+        )
+
+    def test_second_order_default_larger_than_first(self):
+        """order=2 default gives larger variance than first-order."""
+        state = _make_state()
+
+        def quadratic_fn(x):
+            return jnp.array([x[0] ** 2, x[1]])
+
+        result_1st = TaylorIntegrator(order=1).integrate(quadratic_fn, state)
+        result_2nd = TaylorIntegrator(order=2).integrate(quadratic_fn, state)
+
+        # Diagonal variances should be >= first-order (correction is PSD)
+        diag_1st = jnp.diag(result_1st.state.cov.as_matrix())
+        diag_2nd = jnp.diag(result_2nd.state.cov.as_matrix())
+        assert jnp.all(diag_2nd >= diag_1st - 1e-10)
+
+    def test_jit(self):
+        """Should be JIT-compatible."""
+        state = _make_state()
+        integrator = TaylorIntegrator(order=1)
+
+        result1 = integrator.integrate(_linear_fn, state)
+        jitted = jax.jit(integrator.integrate, static_argnums=(0,))
+        result2 = jitted(_linear_fn, state)
+        assert jnp.allclose(result1.state.mean, result2.state.mean, atol=1e-10)
+
+
+class TestUnscentedIntegrator:
+    def test_linear_fn_exact_mean(self):
+        """Unscented should be exact for linear functions (mean)."""
+        state = _make_state()
+        integrator = UnscentedIntegrator(alpha=1.0, beta=0.0, kappa=0.0)
+        result = integrator.integrate(_linear_fn, state)
+
+        expected_mean = _linear_fn(state.mean)
+        assert jnp.allclose(result.state.mean, expected_mean, atol=1e-6)
+
+    def test_linear_fn_exact_cov(self):
+        """Unscented should be exact for linear functions (covariance)."""
+        state = _make_state()
+        integrator = UnscentedIntegrator(alpha=1.0, beta=0.0, kappa=0.0)
+        result = integrator.integrate(_linear_fn, state)
+
+        A = jnp.array([[2.0, 1.0], [0.0, 3.0]])
+        Sigma = state.cov.as_matrix()
+        expected_cov = A @ Sigma @ A.T
+        assert jnp.allclose(result.state.cov.as_matrix(), expected_cov, atol=1e-5)
+
+    def test_cross_covariance_shape(self):
+        """Cross-covariance should have correct shape."""
+        state = _make_state()
+        integrator = UnscentedIntegrator()
+        result = integrator.integrate(_linear_fn, state)
+        assert result.cross_cov.shape == (2, 2)
+
+    def test_output_shapes(self):
+        """Output dimension can differ from input."""
+        state = _make_state()
+        integrator = UnscentedIntegrator()
+
+        def expand_fn(x):
+            return jnp.array([x[0], x[1], x[0] + x[1]])
+
+        result = integrator.integrate(expand_fn, state)
+        assert result.state.mean.shape == (3,)
+        assert result.state.cov.as_matrix().shape == (3, 3)
+        assert result.cross_cov.shape == (2, 3)
+
+    def test_jit(self):
+        """Should be JIT-compatible."""
+        state = _make_state()
+        integrator = UnscentedIntegrator()
+        result1 = integrator.integrate(_linear_fn, state)
+        jitted = jax.jit(integrator.integrate, static_argnums=(0,))
+        result2 = jitted(_linear_fn, state)
+        assert jnp.allclose(result1.state.mean, result2.state.mean, atol=1e-10)
+
+
+class TestMonteCarloIntegrator:
+    def test_linear_fn_approx_mean(self):
+        """MC should approximate linear function mean well."""
+        state = _make_state()
+        integrator = MonteCarloIntegrator(n_samples=10000, key=jax.random.key(42))
+        result = integrator.integrate(_linear_fn, state)
+
+        expected_mean = _linear_fn(state.mean)
+        assert jnp.allclose(result.state.mean, expected_mean, atol=0.1)
+
+    def test_output_shapes(self):
+        """Should produce correct output shapes."""
+        state = _make_state()
+        integrator = MonteCarloIntegrator(n_samples=100, key=jax.random.key(0))
+        result = integrator.integrate(_linear_fn, state)
+
+        assert result.state.mean.shape == (2,)
+        assert result.state.cov.as_matrix().shape == (2, 2)
+        assert result.cross_cov.shape == (2, 2)
+
+    def test_cross_covariance(self):
+        """Cross-covariance should exist and be finite."""
+        state = _make_state()
+        integrator = MonteCarloIntegrator(n_samples=1000, key=jax.random.key(1))
+        result = integrator.integrate(_linear_fn, state)
+        assert result.cross_cov is not None
+        assert jnp.all(jnp.isfinite(result.cross_cov))
+
+    def test_jit(self):
+        """Should be JIT-compatible via eqx.filter_jit."""
+        state = _make_state()
+        integrator = MonteCarloIntegrator(n_samples=100, key=jax.random.key(0))
+        result1 = integrator.integrate(_linear_fn, state)
+
+        @eqx.filter_jit
+        def run(integ, s):
+            return integ.integrate(_linear_fn, s)
+
+        result2 = run(integrator, state)
+        assert jnp.allclose(result1.state.mean, result2.state.mean, atol=1e-10)
+
+
+class TestAssumedDensityFilter:
+    def test_basic_integration(self):
+        """ADF should produce valid output moments."""
+        state = _make_state()
+        integrator = AssumedDensityFilter(n_samples=5000, key=jax.random.key(42))
+        result = integrator.integrate(_linear_fn, state)
+
+        assert result.state.mean.shape == (2,)
+        assert jnp.all(jnp.isfinite(result.state.mean))
+        # Covariance should be PSD
+        eigvals = jnp.linalg.eigvalsh(result.state.cov.as_matrix())
+        assert jnp.all(eigvals > 0)
+
+    def test_diagnostics(self):
+        """integrate_with_diagnostics should return diagnostic dict."""
+        state = _make_state()
+        integrator = AssumedDensityFilter(n_samples=2000, key=jax.random.key(0))
+        _result, diagnostics = integrator.integrate_with_diagnostics(_linear_fn, state)
+
+        assert diagnostics is not None
+        assert "skewness" in diagnostics
+        assert "kurtosis" in diagnostics
+        assert "min_eigval" in diagnostics
+        assert "condition_number" in diagnostics
+
+    def test_linear_fn_gaussian_diagnostics(self):
+        """For linear functions, kurtosis should be close to 3 (Gaussian)."""
+        state = _make_state()
+        integrator = AssumedDensityFilter(n_samples=50000, key=jax.random.key(123))
+        _, diagnostics = integrator.integrate_with_diagnostics(_linear_fn, state)
+        # Gaussian kurtosis = 3
+        assert jnp.allclose(diagnostics["kurtosis"], 3.0, atol=0.3)
+
+    def test_adaptive_regularization(self):
+        """Adaptive regularization should scale with output variance."""
+        state = _make_state()
+        adf_adaptive = AssumedDensityFilter(
+            n_samples=1000,
+            regularization=1e-6,
+            adaptive_regularization=True,
+            key=jax.random.key(0),
+        )
+        adf_fixed = AssumedDensityFilter(
+            n_samples=1000,
+            regularization=1e-6,
+            adaptive_regularization=False,
+            key=jax.random.key(0),
+        )
+
+        result_adaptive = adf_adaptive.integrate(_linear_fn, state)
+        result_fixed = adf_fixed.integrate(_linear_fn, state)
+
+        # Both should produce valid results
+        assert jnp.all(jnp.isfinite(result_adaptive.state.mean))
+        assert jnp.all(jnp.isfinite(result_fixed.state.mean))
+
+    def test_jit(self):
+        """Should be JIT-compatible via eqx.filter_jit."""
+        state = _make_state()
+        integrator = AssumedDensityFilter(n_samples=100, key=jax.random.key(0))
+        result1 = integrator.integrate(_linear_fn, state)
+
+        @eqx.filter_jit
+        def run(integ, s):
+            return integ.integrate(_linear_fn, s)
+
+        result2 = run(integrator, state)
+        assert jnp.allclose(result1.state.mean, result2.state.mean, atol=1e-10)
+
+
+class TestMomentTransform:
+    """The public ``moment_transform`` wrapper around any integrator."""
+
+    def test_matches_integrate(self):
+        """Returns the same three moments as ``integrate``, densified."""
+        from gaussx_infer import moment_transform
+
+        state = _make_state()
+        integrator = UnscentedIntegrator(alpha=1.0)
+        result = integrator.integrate(_linear_fn, state)
+
+        mean, cov, cross = moment_transform(
+            _linear_fn,
+            state.mean,
+            state.cov.as_matrix(),
+            integrator=integrator,
+        )
+
+        assert jnp.allclose(mean, result.state.mean, atol=1e-12)
+        assert jnp.allclose(cov, result.state.cov.as_matrix(), atol=1e-12)
+        assert jnp.allclose(cross, result.cross_cov, atol=1e-12)
+
+    def test_exact_for_a_linear_map(self):
+        """For f(x) = Ax + b the triple is (A mu + b, A S A^T, S A^T)."""
+        from gaussx_infer import moment_transform
+
+        state = _make_state()
+        matrix = jnp.array([[2.0, 1.0], [0.0, 3.0]])
+        sigma = state.cov.as_matrix()
+
+        mean, cov, cross = moment_transform(
+            _linear_fn,
+            state.mean,
+            sigma,
+            integrator=UnscentedIntegrator(alpha=1.0),
+        )
+
+        assert jnp.allclose(mean, _linear_fn(state.mean), atol=1e-10)
+        assert jnp.allclose(cov, matrix @ sigma @ matrix.T, atol=1e-10)
+        assert jnp.allclose(cross, sigma @ matrix.T, atol=1e-10)
+
+    def test_defaults_to_unscented(self):
+        """The integrator argument is optional."""
+        from gaussx_infer import moment_transform
+
+        state = _make_state()
+        default = moment_transform(_linear_fn, state.mean, state.cov.as_matrix())
+        explicit = moment_transform(
+            _linear_fn,
+            state.mean,
+            state.cov.as_matrix(),
+            integrator=UnscentedIntegrator(),
+        )
+
+        assert jnp.allclose(default[0], explicit[0], atol=0.0)
+
+    def test_rejects_a_missing_cross_covariance(self):
+        """A None cross-covariance is an error, not a silent zero gain."""
+        import lineax as lx
+        import pytest
+
+        from gaussx_infer import (
+            AbstractIntegrator,
+            GaussianState,
+            PropagationResult,
+            moment_transform,
+        )
+
+        class _NoCrossCov(AbstractIntegrator):
+            def integrate(self, fn, state):
+                value = fn(state.mean)
+                cov = lx.MatrixLinearOperator(
+                    jnp.eye(value.shape[-1]), lx.positive_semidefinite_tag
+                )
+                return PropagationResult(
+                    state=GaussianState(mean=value, cov=cov), cross_cov=None
+                )
+
+        state = _make_state()
+        with pytest.raises(TypeError, match="cross_cov=None"):
+            moment_transform(
+                _linear_fn,
+                state.mean,
+                state.cov.as_matrix(),
+                integrator=_NoCrossCov(),
+            )
+
+
+def test_moment_transform_default_is_float32_safe():
+    """The public helper must not inherit the unsafe alpha=1e-3 default.
+
+    ``moment_transform`` is documented for building custom filter loops, so
+    it needs the same float32-safe rule the filter uses: ``alpha=1e-3``
+    recovers even affine moments through cancellation between weights of
+    order 1e6.
+    """
+    from gaussx_infer import moment_transform
+
+    state = _make_state()
+    mean, cov, cross = moment_transform(_linear_fn, state.mean, state.cov.as_matrix())
+    safe_mean, safe_cov, safe_cross = moment_transform(
+        _linear_fn,
+        state.mean,
+        state.cov.as_matrix(),
+        integrator=UnscentedIntegrator(alpha=1.0),
+    )
+    classic = moment_transform(
+        _linear_fn,
+        state.mean,
+        state.cov.as_matrix(),
+        integrator=UnscentedIntegrator(),
+    )
+
+    assert jnp.array_equal(mean, safe_mean)
+    assert jnp.array_equal(cov, safe_cov)
+    assert jnp.array_equal(cross, safe_cross)
+
+    # The classic rule is a numerically different route to the same limit.
+    matrix = jnp.array([[2.0, 1.0], [0.0, 3.0]])
+    exact = matrix @ state.cov.as_matrix() @ matrix.T
+    assert jnp.abs(safe_cov - exact).max() < jnp.abs(classic[1] - exact).max()
+
+
+class TestFloat32Preservation:
+    """A float32 belief must stay float32 through every integrator.
+
+    The suite runs under ``jax_enable_x64``, so a rule that builds its
+    points or weights without a dtype silently promotes the propagated
+    moments to float64. Regression coverage for gh-219.
+    """
+
+    @staticmethod
+    def _fn32(x):
+        """Affine map whose constants follow ``x``'s dtype.
+
+        ``_linear_fn`` hardcodes float64 literals under x64, which would
+        promote the output regardless of the rule under test.
+        """
+        A = jnp.array([[2.0, 1.0], [0.0, 3.0]], dtype=x.dtype)
+        b = jnp.array([1.0, -1.0], dtype=x.dtype)
+        return A @ x + b
+
+    def _state32(self):
+        mean = jnp.array([1.0, 2.0], dtype=jnp.float32)
+        cov = lx.MatrixLinearOperator(
+            jnp.array([[1.0, 0.3], [0.3, 0.5]], dtype=jnp.float32),
+            lx.positive_semidefinite_tag,
+        )
+        return GaussianState(mean=mean, cov=cov)
+
+    @pytest.mark.parametrize(
+        "integrator",
+        [
+            TaylorIntegrator(order=1),
+            TaylorIntegrator(order=2),
+            UnscentedIntegrator(alpha=1.0),
+            CubatureIntegrator(),
+            FifthOrderCubatureIntegrator(),
+            GaussHermiteIntegrator(order=3),
+            MonteCarloIntegrator(n_samples=32),
+            AssumedDensityFilter(n_samples=32),
+        ],
+        ids=lambda i: type(i).__name__,
+    )
+    def test_integrate_preserves_float32(self, integrator):
+        state = self._state32()
+        result = integrator.integrate(self._fn32, state)
+
+        assert result.state.mean.dtype == jnp.float32
+        assert result.state.cov.as_matrix().dtype == jnp.float32
+        if result.cross_cov is not None:
+            assert result.cross_cov.dtype == jnp.float32
+
+    @pytest.mark.parametrize(
+        "integrator",
+        [
+            UnscentedIntegrator(alpha=1.0),
+            CubatureIntegrator(),
+            FifthOrderCubatureIntegrator(),
+            GaussHermiteIntegrator(order=3),
+            MonteCarloIntegrator(n_samples=32),
+        ],
+        ids=lambda i: type(i).__name__,
+    )
+    def test_points_and_weights_preserve_float32(self, integrator):
+        chi, w_m, w_c = integrator.points_and_weights(self._state32())
+        assert chi.dtype == jnp.float32
+        assert w_m.dtype == jnp.float32
+        assert w_c.dtype == jnp.float32
+
+
+class TestUnscentedFloat32Alpha:
+    """gh-310: alpha=1e-3 loses ~6 digits to cancellation; alpha=1 does not."""
+
+    @staticmethod
+    def _sin_moments(alpha, dtype):
+        mu = jnp.array([0.3, -0.7], dtype)
+        C = jnp.array([[0.5, 0.1], [0.1, 0.3]], dtype)
+        state = GaussianState(
+            mean=mu, cov=lx.MatrixLinearOperator(C, lx.positive_semidefinite_tag)
+        )
+        scale = jnp.array([1.0, 2.0], dtype)
+        r = UnscentedIntegrator(alpha=alpha).integrate(
+            lambda x: jnp.sin(x) * scale, state
+        )
+        return r.state.mean, r.state.cov.as_matrix()
+
+    @pytest.mark.x64_only(reason="float64 run of the same rule is the reference")
+    def test_alpha_one_float32_matches_float64(self):
+        m32, S32 = self._sin_moments(1.0, jnp.float32)
+        m64, S64 = self._sin_moments(1.0, jnp.float64)
+        # Observed ~4e-8 / 2e-7 (float32 rounding); default alpha gives 4e-2.
+        assert jnp.allclose(m32, m64, atol=1e-5)
+        assert jnp.allclose(S32, S64, atol=1e-5)
+
+    def test_small_alpha_float32_warns(self):
+        with pytest.warns(UserWarning, match="alpha=0.001"):
+            self._sin_moments(1e-3, jnp.float32)
+
+    @pytest.mark.filterwarnings("error::UserWarning")
+    def test_alpha_one_float32_does_not_warn(self):
+        self._sin_moments(1.0, jnp.float32)
+
+    @pytest.mark.x64_only(reason="float64 input")
+    @pytest.mark.filterwarnings("error::UserWarning")
+    def test_default_alpha_float64_does_not_warn(self):
+        UnscentedIntegrator().points_and_weights(_make_state())
+
+
+def test_traced_alpha_does_not_break_sigma_points():
+    """Review follow-up: alpha may be traced (no warning check then)."""
+    from gaussx_infer._quadrature._quadrature import sigma_points
+
+    state = _make_state()
+    chi = jax.jit(lambda a: sigma_points(state.mean, state.cov, alpha=a)[0])(1.0)
+    assert chi.shape == (5, 2)
+
+
+@pytest.mark.filterwarnings("error::UserWarning")
+def test_no_warning_when_kappa_cancels_the_centre_weight():
+    """N=1, alpha=1e-3, kappa=999999 gives lambda = 0: zero centre weight."""
+    from gaussx_infer._quadrature._quadrature import sigma_points
+
+    mean = jnp.zeros(1, jnp.float32)
+    cov = lx.MatrixLinearOperator(
+        jnp.eye(1, dtype=jnp.float32), lx.positive_semidefinite_tag
+    )
+    _, w_m, _ = sigma_points(mean, cov, alpha=1e-3, kappa=999999.0)
+    assert abs(float(w_m[0])) < 1e-3
+
+
+# gh-375: covariance tag convention; ADF built on the Monte Carlo rule.
+
+_ALL_RULES = [
+    pytest.param(GaussHermiteIntegrator(order=5), id="gh"),
+    pytest.param(UnscentedIntegrator(alpha=1.0), id="unscented-1"),
+    pytest.param(UnscentedIntegrator(alpha=0.5), id="unscented-0.5"),
+    pytest.param(CubatureIntegrator(), id="cubature"),
+    pytest.param(FifthOrderCubatureIntegrator(), id="fifth"),
+    pytest.param(TaylorIntegrator(), id="taylor"),
+    pytest.param(MonteCarloIntegrator(n_samples=20), id="mc"),
+    pytest.param(AssumedDensityFilter(n_samples=20), id="adf"),
+]
+
+
+@pytest.mark.parametrize("integrator", _ALL_RULES)
+def test_output_cov_tag_follows_guarantees_psd(integrator):
+    state = _make_state()
+    cov = integrator.integrate(jnp.sin, state).state.cov
+    assert lx.is_symmetric(cov)
+    assert lx.is_positive_semidefinite(cov) == integrator.guarantees_psd(2)
+
+
+def test_adf_points_are_monte_carlo_points():
+    state = _make_state()
+    adf = AssumedDensityFilter(n_samples=16, key=jax.random.key(3))
+    mc = MonteCarloIntegrator(n_samples=16, key=jax.random.key(3))
+    for a, b in zip(
+        adf.points_and_weights(state), mc.points_and_weights(state), strict=True
+    ):
+        assert jnp.array_equal(a, b)
+    with pytest.raises(ValueError, match="n_samples >= 2"):
+        AssumedDensityFilter(n_samples=1).integrate(jnp.sin, state)
+
+
+def test_adf_moments_are_mc_moments_plus_regularisation():
+    state = _make_state()
+    adf = AssumedDensityFilter(
+        n_samples=64, key=jax.random.key(3), adaptive_regularization=False
+    )
+    mc = MonteCarloIntegrator(n_samples=64, key=jax.random.key(3), regularization=1e-6)
+    a, b = adf.integrate(jnp.sin, state), mc.integrate(jnp.sin, state)
+    rtol, atol = default_tolerances(a.state.mean)
+    assert jnp.allclose(a.state.mean, b.state.mean, rtol=rtol, atol=atol)
+    assert jnp.allclose(
+        a.state.cov.as_matrix(), b.state.cov.as_matrix(), rtol=rtol, atol=atol
+    )
+    assert jnp.allclose(a.cross_cov, b.cross_cov, rtol=rtol, atol=atol)

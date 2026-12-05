@@ -105,7 +105,7 @@ what they cannot see.
   eagerly (`ValueError` / `TypeError`); conditions on traced values use
   `eqx.error_if` (or lineax's `throw=True`), never a silent wrong answer.
 - **The einx convention:** axis-naming array ops go through
-  `gaussx._einx`; exempt operator methods and full reductions are fine.
+  `gaussx_linalg._einx`; exempt operator methods and full reductions are fine.
 
 ### 5. Numerical correctness
 
@@ -125,13 +125,13 @@ what they cannot see.
 
 ### 6. Public API and documentation
 
-- New public names: exported from `src/gaussx/__init__.py` and `__all__`,
+- New public names: exported from `packages/<package>/src/<import name>/__init__.py` and `__all__`,
   listed on their layer's `docs/api/*.md` page, `docs/capabilities.md`
   regenerated.
 - Naming follows `docs/api/index.md` (US spelling, CamelCase only for
   classes, result-container suffixes, `solve_*` vs `*_solve`,
   KL(first ‖ second)).
-- Renames and removals go through `gaussx._deprecation` with a removal
+- Renames and removals go through `gaussx_linalg._deprecation` with a removal
   version, and the PR uses the `deprecate:` type (or a `deprecate(...)` line
   in a `BEGIN_COMMIT_OVERRIDE` block).
 - Docstrings: Google style, jaxtyping shapes, the equation (Unicode or
@@ -145,7 +145,7 @@ what they cannot see.
 
 - New behaviour is tested against a dense reference, a hand-computed value
   or a published one, for both a structured and a plain dense input.
-- Inputs come from `gaussx._testing` in the active default float; float64-only
+- Inputs come from `gaussx_linalg._testing` in the active default float; float64-only
   tests carry `x64_only(reason=...)`; the test file is covered by
   `NO_X64_TESTS` (Makefile; `tests/operators`, `tests/primitives` and
   `tests/linalg` are listed whole) when it should run in the float32 lane.
@@ -253,7 +253,7 @@ cov = jnp.einsum("ni,nj->ij", X, X)
 y = x[:, None] * w
 
 # ✅ The index pattern written out
-cov = einsum(X, X, "n i, n j -> i j")  # gaussx._einx
+cov = einsum(X, X, "n i, n j -> i j")  # gaussx_linalg._einx
 y = einx.multiply("n, n k -> n k", x, w)
 ```
 

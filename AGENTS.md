@@ -16,8 +16,18 @@ pyrox (`pyrox-gp`, `pyrox-lgm`), finitevolX and spectraldiffx build on it, so
 **gaussx is a library of primitives**: new code composes what is here, and
 anything genuinely new lands where the next person will find and reuse it.
 
-It is one package (`src/gaussx/`). Every subpackage is private; the public
-API is `gaussx.__all__`, re-exported from `src/gaussx/__init__.py`. The
+It is a uv workspace of three packages under `packages/`, each importing only
+the ones before it: `gaussx-sketch` (import `gaussx_sketch`: `_sketching/`,
+`_randomized/`), `gaussx-linalg` (`gaussx_linalg`: Layers 0 to 1.5) and
+`gaussx-infer` (`gaussx_infer`: Layers 2 and 3). A module belongs to
+`gaussx-infer` if it computes with a probability law, to `gaussx-sketch` if it
+is randomized and reaches a matrix only through products with it, and to
+`gaussx-linalg` otherwise; `tests/test_package_cut.py` checks the imports. A
+fourth package, `gaussx`, holds no code: it re-exports the three, so
+`import gaussx` gives every name. Every subpackage is private; the public API
+of a package is its `__all__`, in `packages/<package>/src/<import name>/__init__.py`. Tests
+follow the module they test (`packages/<package>/tests/`); the checks on the
+whole repository stay in `tests/`. The
 layers ([`docs/architecture.md`](docs/architecture.md) has the long form):
 
 | Layer | Subpackages | Owns |
@@ -46,7 +56,7 @@ under `jit`, `grad` or `vmap`, or in someone else's pipeline.
 | **equinox** | Immutable `eqx.Module` pytrees, `eqx.error_if`, `filter_*` transforms | Operators, strategies, states and results are `eqx.Module`s, never dataclasses (a dataclass is not a pytree). Hashable metadata is a static field. Runtime failures under `jit` go through `eqx.error_if`. |
 | **matfree** | Lanczos, Arnoldi, SLQ, Hutchinson, matrix functions | Never hand-roll a Krylov decomposition or stochastic trace / diagonal estimator. |
 | **optimistix** | Fixed points and roots with implicit-differentiation adjoints (`dare`) | Use it instead of a hand-written `while_loop` when gradients must flow through an iteration. |
-| **einx** | Every array operation that names axes | Contractions, transposes, reshapes, axis reductions and inserted-axis broadcasts go through `gaussx._einx` (rules below). |
+| **einx** | Every array operation that names axes | Contractions, transposes, reshapes, axis reductions and inserted-axis broadcasts go through `gaussx_linalg._einx` (rules below). |
 | **jaxtyping** | Shape annotations (`Float[Array, "n n"]`) | Annotate every public array argument and return. |
 | **jax** | `jit`, `grad`, `vmap`, x64, PRNG | Pure functions, explicit keys, the input dtype preserved, no Python control flow on traced values. |
 
@@ -83,18 +93,18 @@ whether it exists:
 | Stochastic logdet / trace / diagonal | `SLQLogdet`, `BBMMSolver`, `inv_quad_logdet`, `trace_and_diag`; below them, `matfree.stochtrace` / `matfree.funm` |
 | Lanczos, Arnoldi, bidiagonalisation | `matfree.decomp` (`tridiag_sym`, `hessenberg`, `bidiag`) |
 | Gaussian log-density, entropy, KL, conditioning, sampling | `gaussian_log_prob`, `gaussian_entropy`, `gaussian_kl`, `conditional`, `sample_mvn`; for a structured precision, `GaussianMRF` |
-| Natural ↔ mean / expectation parameter conversions | `gaussx._gaussians` conversions (`mean_cov_to_natural`, `natural_to_mean_cov`, …) |
+| Natural ↔ mean / expectation parameter conversions | `gaussx_infer._gaussians` conversions (`mean_cov_to_natural`, `natural_to_mean_cov`, …) |
 | A Kalman filter / RTS smoother, SDE → state space | `kalman_filter`, `rts_smoother`, `parallel_kalman_filter`, `MaternSDE` and the other `SDEKernel`s, `discretize_mfd` |
 | Gauss-Hermite / unscented / cubature expectations | `GaussHermiteIntegrator`, `UnscentedIntegrator`, `CubatureIntegrator`, `expected_log_likelihood` |
 | GP predictive mean / variance, ELBOs, whitening | `predict_mean`, `predict_variance`, `collapsed_elbo`, `variational_elbo_gaussian`, `whiten_covariance`, `love_cache` |
 | EnKF / ETKF / localisation / inflation | `enkf_analysis`, `etkf_analysis`, `etkf_transform`, `localization_matrix`, `inflate_*` |
 | A Newton / fixed-point iteration you need gradients through | `optimistix.root_find` / `fixed_point` |
-| `jnp.einsum`, `.reshape`, `.T` on arrays, `x[:, None]`, `axis=` reductions | `gaussx._einx` (`einsum`, `rearrange`, `reduce`, `repeat`) and `einx.add` / `einx.multiply` / … |
-| Random PD test matrices, dense references, moment checks (tests) | `gaussx._testing` (`random_pd_operator`, `random_kronecker_pd`, `dense_solve`, `assert_sample_moments`, …) |
-| A deprecation warning | `gaussx._deprecation.warn_deprecated` |
-| Default iterative tolerances | `gaussx._strategies._tolerances` (`resolve_tolerance`) |
-| Routing a `solver=` argument | `gaussx._strategies._dispatch` (`dispatch_solve`, `dispatch_logdet`) |
-| Registering a new operator with lineax | `gaussx._operators._utils.register_lineax_structure_functions` |
+| `jnp.einsum`, `.reshape`, `.T` on arrays, `x[:, None]`, `axis=` reductions | `gaussx_linalg._einx` (`einsum`, `rearrange`, `reduce`, `repeat`) and `einx.add` / `einx.multiply` / … |
+| Random PD test matrices, dense references, moment checks (tests) | `gaussx_linalg._testing` (`random_pd_operator`, `random_kronecker_pd`, `dense_solve`, `assert_sample_moments`, …) |
+| A deprecation warning | `gaussx_linalg._deprecation.warn_deprecated` |
+| Default iterative tolerances | `gaussx_linalg._strategies._tolerances` (`resolve_tolerance`) |
+| Routing a `solver=` argument | `gaussx_linalg._strategies._dispatch` (`dispatch_solve`, `dispatch_logdet`) |
+| Registering a new operator with lineax | `gaussx_linalg._operators._utils.register_lineax_structure_functions` |
 
 A direct `jnp.linalg` call is fine on a small dense matrix that has no
 structure to exploit (a dense fallback, a per-block factor); it is a defect
@@ -117,7 +127,7 @@ that enforces it.
   `is_diagonal`, `is_positive_semidefinite`, `is_negative_semidefinite`,
   `is_tridiagonal`, `is_lower_triangular`, `is_upper_triangular`,
   `has_unit_diagonal`), the matching gaussx `is_*` predicate for its
-  structure tag (`gaussx._tags`), and the structure functions via
+  structure tag (`gaussx_linalg._tags`), and the structure functions via
   `register_lineax_structure_functions` (gh-410); most operators register
   in `_operators/__init__.py` (adding a class to `_ALL_TRIDIAG_DEFAULTS`
   there also registers its structure functions), a few in their own module
@@ -177,7 +187,7 @@ that enforces it.
   `_sparse/_vjp.py`) is tested against finite differences or a dense
   gradient.
 - **The einx convention.** Contractions and matrix products of arrays
-  (`gaussx._einx.einsum`), transposes, permutations, flatten / unflatten
+  (`gaussx_linalg._einx.einsum`), transposes, permutations, flatten / unflatten
   (`rearrange`), axis reductions (`reduce`, not `jnp.sum(x, axis=...)`), and
   broadcasts that insert an axis (`einx.add` / `subtract` / `multiply` /
   `divide`, or `repeat`, not `x[:, None]`). Exempt: lineax operator methods
@@ -190,7 +200,7 @@ that enforces it.
 
 ### The public API
 
-- **Export** a new public name from `src/gaussx/__init__.py` (`import X as X`
+- **Export** a new public name from `packages/<package>/src/<import name>/__init__.py` (`import X as X`
   and an entry in `__all__`), list it in the `members:` block of its layer's
   page in `docs/api/` (`tests/test_docs_api_coverage.py`), and run
   `make capabilities`.
@@ -284,7 +294,7 @@ make test-slow            # slow + integration tiers
 make test                 # everything, in parallel
 make lint                 # ruff check .   (entire repo)
 make format               # ruff format . && ruff check --fix .
-make typecheck            # ty check src/gaussx
+make typecheck            # ty check packages/*/src
 make capabilities         # regenerate docs/capabilities.md
 make skill-shelf          # regenerate the generated parts of the plugin's skills
 make docs                 # build the docs site into public/ and check every link
@@ -312,18 +322,18 @@ at the declared floors; a failure opens a `ci-failure` issue.
 - **`@pytest.mark.integration`:** end-to-end workflows and optional external backends (such as CHOLMOD), usually also `slow`.
 
 Most runtime is XLA compiling each eagerly run operation, so a test's cost is
-the number of distinct programs it compiles. `tests/conftest.py` turns on
+the number of distinct programs it compiles. `conftest.py` turns on
 JAX's persistent compilation cache; judge a test's tier with a warm cache
 (`--durations`). `pytest-timeout` fails any test after 120 s; raise it for
 one test with `@pytest.mark.timeout(...)`.
 
 ### The float32 lane
 
-`tests/conftest.py` enables x64 for the suite, so CI also runs the
+`conftest.py` enables x64 for the suite, so CI also runs the
 `NO_X64_TESTS` subset (Makefile) with `GAUSSX_TEST_X64=0`, where float64 does
 not exist.
 
-- Build test inputs in the active default float: the `gaussx._testing`
+- Build test inputs in the active default float: the `gaussx_linalg._testing`
   `random_*` helpers do when `dtype` is `None`.
 - Parametrise dtypes as `[jnp.float32, pytest.param(jnp.float64,
   marks=pytest.mark.x64_only(reason="float64 case"))]`.
@@ -341,7 +351,7 @@ that take `getkey` without using it (keep it empty).
 - **Incidental randomness** (any model would do): `getkey` or `jr.key(0)`;
   a tolerance tuned on one draw must survive a short `EQX_GETKEY_SEED` sweep.
 - **Sampling behaviour under test:** bound the estimator by its own sampling
-  distribution (`gaussx._testing.assert_sample_moments`, 7σ by default), not
+  distribution (`gaussx_linalg._testing.assert_sample_moments`, 7σ by default), not
   a flat `atol` (gh-220).
 
 Either way, say in a comment where the bound came from.

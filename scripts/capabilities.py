@@ -42,7 +42,7 @@ INDEX = ROOT / "docs" / "capabilities.md"
 # download. Link to the deployed page instead (docs/README.md).
 _API_URL = "https://jejjohnson.github.io/gaussx/reference/"
 DOCS_API = ROOT / "docs" / "api"
-SRC = ROOT / "src"
+SRC = ROOT / "packages"
 
 # Upstream libraries whose public API is listed, and whose names gaussx must
 # not shadow with a different object. matfree has no top-level API: its
@@ -90,15 +90,16 @@ ALLOWED_SHADOWS: dict[str, str] = {
 # Private modules whose helpers the rest of the package builds on. Listed by
 # path and read with ``ast`` (nothing imported).
 TOOLKITS = [
-    "gaussx/_einx.py",
-    "gaussx/_testing.py",
-    "gaussx/_deprecation.py",
-    "gaussx/_operators/_utils.py",
-    "gaussx/_strategies/_dispatch.py",
-    "gaussx/_strategies/_tolerances.py",
-    "gaussx/_strategies/_lineax.py",
-    "gaussx/_gaussians/_utils.py",
-    "gaussx/_ssm/_utils.py",
+    "gaussx-linalg/src/gaussx_linalg/_einx.py",
+    "gaussx-sketch/src/gaussx_sketch/_testing.py",
+    "gaussx-linalg/src/gaussx_linalg/_testing.py",
+    "gaussx-linalg/src/gaussx_linalg/_deprecation.py",
+    "gaussx-linalg/src/gaussx_linalg/_operators/_utils.py",
+    "gaussx-linalg/src/gaussx_linalg/_strategies/_dispatch.py",
+    "gaussx-linalg/src/gaussx_linalg/_strategies/_tolerances.py",
+    "gaussx-linalg/src/gaussx_linalg/_strategies/_lineax.py",
+    "gaussx-infer/src/gaussx_infer/_gaussians/_utils.py",
+    "gaussx-infer/src/gaussx_infer/_ssm/_utils.py",
 ]
 
 _INLINE_MEMBERS = re.compile(r"members:\s*\[([^\]]*)\]")
@@ -199,7 +200,9 @@ def _origin(obj: object) -> str:
 
 def _summary(name: str, obj: object, *, home: str) -> str:
     module = _origin(obj)
-    if module.split(".")[0] != home:
+    top = module.split(".")[0]
+    # gaussx re-exports its three packages: their names are gaussx's own.
+    if top != home and not (home == "gaussx" and top.startswith("gaussx_")):
         return f"Re-exported from `{module.split('.')[0]}`."
     if callable(obj):
         return _first_line(inspect.getdoc(obj) or "")
@@ -209,8 +212,23 @@ def _summary(name: str, obj: object, *, home: str) -> str:
     return _first_line(doc)
 
 
+def _package_of() -> dict[str, str]:
+    """Public name -> the distribution that defines it (gh-927)."""
+    import gaussx_infer
+    import gaussx_linalg
+    import gaussx_sketch
+
+    return {
+        name: module.__name__.replace("_", "-")
+        for module in (gaussx_sketch, gaussx_linalg, gaussx_infer)
+        for name in module.__all__
+    }
+
+
 def _gaussx_part() -> tuple[list[str], int]:
     import gaussx
+
+    package = _package_of()
 
     out: list[str] = []
     seen: set[str] = set()
@@ -220,28 +238,29 @@ def _gaussx_part() -> tuple[list[str], int]:
         for heading, names in sections:
             if heading:
                 out += [f"### {heading}", ""]
-            out += ["| Name | Kind | What it does |", "|---|---|---|"]
+            out += ["| Name | Package | Kind | What it does |", "|---|---|---|---|"]
             for name in names:
                 if name in seen or name not in gaussx.__all__:
                     continue
                 seen.add(name)
                 obj = getattr(gaussx, name)
                 summary = _summary(name, obj, home="gaussx")
-                out.append(f"| `{name}` | {_kind(obj)} | {summary} |")
+                out.append(
+                    f"| `{name}` | `{package[name]}` | {_kind(obj)} | {summary} |"
+                )
             out.append("")
     missing = sorted(set(gaussx.__all__) - seen)
     if missing:
         out += [
             "## Not yet in the API reference",
             "",
-            "| Name | Kind | What it does |",
-            "|---|---|---|",
+            "| Name | Package | Kind | What it does |",
+            "|---|---|---|---|",
         ]
         for name in missing:
             obj = getattr(gaussx, name)
-            out.append(
-                f"| `{name}` | {_kind(obj)} | {_summary(name, obj, home='gaussx')} |"
-            )
+            summary = _summary(name, obj, home="gaussx")
+            out.append(f"| `{name}` | `{package[name]}` | {_kind(obj)} | {summary} |")
         out.append("")
     return out, len(seen) + len(missing)
 
@@ -304,7 +323,8 @@ def _toolkit_part() -> list[str]:
             if isinstance(node, ast.FunctionDef | ast.ClassDef)
             and not node.name.startswith("__")
         ]
-        module = ".".join(Path(rel).with_suffix("").parts)
+        # packages/<name>/src/<module path>: the module path starts at part 2
+        module = ".".join(Path(rel).with_suffix("").parts[2:])
         helpers = ", ".join(f"`{n}`" for n in names)
         out.append(f"| `{module}` | {purpose} | {helpers} |")
     out.append("")
@@ -347,6 +367,12 @@ def render() -> str:
         "if what you need is here, compose it; if it is almost here, extend it",
         "where it lives. Regenerate with `make capabilities` after changing a",
         "public API (`tests/test_capabilities.py` checks it is current).",
+        "",
+        "gaussx is three packages, each importing only the ones before it:",
+        "`gaussx-sketch` (import `gaussx_sketch`), `gaussx-linalg`",
+        "(`gaussx_linalg`) and `gaussx-infer` (`gaussx_infer`). The Package",
+        "column says which one defines a name; `import gaussx` gives all of",
+        "them.",
         "",
         *gaussx_part,
         UPSTREAM_MARKER,

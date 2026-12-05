@@ -135,7 +135,7 @@ instance, has no block-tridiagonal path and falls back there. In the table
 below, **dense** means the operator has no branch in that primitive and takes
 the fallback in the last row, and **lazy** means `inv` wraps it in an
 `InverseOperator` whose matvec is a solve. `tests/test_docs_dispatch_table.py`
-checks every row against the `isinstance` chains in `src/gaussx/_primitives/`,
+checks every row against the `isinstance` chains in `packages/gaussx-linalg/src/gaussx_linalg/_primitives/`,
 so a new branch without a row, or a **dense** / **lazy** cell that gains a
 branch, fails the test suite.
 
@@ -447,23 +447,45 @@ Two API constraints worth knowing up front:
 
 ## Package layout
 
-Every subpackage is private (`_`-prefixed); the public API is re-exported
-through `src/gaussx/__init__.py`, which is the single source of truth for
+gaussx is a uv workspace of three packages, each importing only the ones
+before it, and a fourth that re-exports them:
+
+| Package | Import name | Holds |
+|---|---|---|
+| `gaussx-sketch` | `gaussx_sketch` | random sketches and randomized factorisations |
+| `gaussx-linalg` | `gaussx_linalg` | operators, primitives, strategies, preconditioners, sparse Cholesky, builders of structured matrices |
+| `gaussx-infer` | `gaussx_infer` | Gaussian densities and GMRFs, quadrature and likelihoods, GP and state-space recipes, ensemble, Laplace and site updates |
+| `gaussx` | `gaussx` | nothing of its own: `import gaussx` gives every name of the three |
+
+A module belongs to `gaussx-infer` if it computes with a probability law: a
+density, a likelihood, an expectation under one, an update of a belief, or
+draws defined by one. Everything else is mathematics: `gaussx-sketch` if it is
+randomized and reaches a matrix only through products with it, `gaussx-linalg`
+otherwise. `tests/test_package_cut.py` checks that the imports point one way.
+
+Every subpackage is private (`_`-prefixed); the public API of a package is the
+`__all__` of its `__init__.py`, which is the single source of truth for
 what is supported.
 
 ```
-src/gaussx/
-├── __init__.py             # Public API (`gaussx.__all__`)
+packages/gaussx-sketch/src/gaussx_sketch/
+├── __init__.py             # Public API (`gaussx_sketch.__all__`)
+├── _einx.py                # einx wrappers: rearrange, reduce, repeat, einsum
+├── _testing.py             # Test helpers that need no operator
+├── _sketching/             # Outside the stack — random subspace embeddings
+└── _randomized/            # Outside the stack — randomized SVD / eigh,
+                            #   Nyström, RP-Cholesky
+
+packages/gaussx-linalg/src/gaussx_linalg/
+├── __init__.py             # Public API (`gaussx_linalg.__all__`)
 ├── _tags.py                # Structural tags + is_* predicates
 ├── _einx.py                # einx wrappers: rearrange, reduce, repeat, einsum
 ├── _solve_frontend.py      # linear_solve + as_linear_operator
 ├── _testing.py             # Test utilities (random PD matrices, assertions)
-│
 ├── _primitives/            # Layer 0 — solve, logdet, cholesky, diag, trace,
 │                           #   sqrt, inv, eig, svd, root, frobenius, submatrix
 ├── _linalg/                # Layer 0 — Woodbury, Schur, safe_cholesky,
 │                           #   tridiagonal, Lyapunov, symmetrize
-│
 ├── _operators/             # Layer 1 — Kronecker, KroneckerSum, SumOfKroneckers,
 │                           #   BlockDiag, BlockTriDiag, LowRankUpdate, SVD
 │                           #   low-rank, Toeplitz, interpolated/masked operators,
@@ -472,16 +494,17 @@ src/gaussx/
 │                           #   SparseOperator
 ├── _builders/              # Layer 1 — GMRF precision builders (RW, AR(1),
 │                           #   Besag/BYM2, SPDE Matérn)
-│
 ├── _strategies/            # Layer 1.5 — Dense, Auto, CG, PreconditionedCG,
 │                           #   MINRES, LSMR, BBMM, Composed, SLQ logdets
-├── _preconditioners/       # Layer 1.5 — Jacobi, Nyström, PartialCholesky,
-│                           #   Operator (bring-your-own M⁻¹)
-│
+└── _preconditioners/       # Layer 1.5 — Jacobi, Nyström, PartialCholesky,
+                            #   Operator (bring-your-own M⁻¹)
+
+packages/gaussx-infer/src/gaussx_infer/
+├── __init__.py             # Public API (`gaussx_infer.__all__`)
+├── _einx.py                # einx wrappers: rearrange, reduce, repeat, einsum
 ├── _gaussians/             # Layer 2 — log-prob/entropy/KL, conditional,
 │                           #   Joseph, sampling, GMRF fields, quantiles;
 │                           #   natural ↔ expectation, Fisher, partition
-│
 ├── _gp/                    # Layer 3 — conditioning, ELBOs, whitening, LOVE,
 │                           #   LOO, Matheron, OILMM, Kronecker GP, caches
 ├── _ssm/                   # Layer 3 — SDE kernels, Kalman/RTS (sequential,
@@ -489,11 +512,10 @@ src/gaussx/
 ├── _quadrature/            # Layer 3 — integrators, likelihoods, expectations,
 │                           #   Ψ-statistics, uncertain-input GP prediction, ADF
 ├── _approximate/           # Layer 3 — Laplace, sites, BLR, natural gradient
-├── _ensemble/              # Layer 3 — EnKF, ETKF, EKI, inflation, localization
-│
-├── _sketching/             # Outside the stack — random subspace embeddings
-└── _randomized/            # Outside the stack — randomized SVD / eigh,
-                            #   Nyström, RP-Cholesky
+└── _ensemble/              # Layer 3 — EnKF, ETKF, EKI, inflation, localization
+
+packages/gaussx/src/gaussx/
+└── __init__.py             # `from gaussx_sketch import *` and the other two
 ```
 
 Layer 3 lives in *named* subpackages (`_gp/`, `_ssm/`, …) rather than a single

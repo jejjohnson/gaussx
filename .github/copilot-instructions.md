@@ -8,7 +8,7 @@ rules).
 
 The essentials, in case you only read this file:
 
-- One package, `src/gaussx/`: private subpackages by layer (`_primitives`,
+- Three packages under `packages/` (`gaussx-sketch`, `gaussx-linalg`, `gaussx-infer`) and the re-export `gaussx`: private subpackages by layer (`_primitives`,
   `_operators`, `_strategies`, `_gaussians`, `_gp`, `_ssm`, …), public
   API in `gaussx.__all__`. Search [`docs/capabilities.md`](../docs/capabilities.md)
   before writing a helper.

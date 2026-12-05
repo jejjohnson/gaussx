@@ -18,8 +18,15 @@ from pathlib import Path
 
 import pytest
 
-import gaussx
 
+# The three packages that hold code; ``gaussx`` only re-exports them. CI also
+# runs this file with gaussx-sketch alone, and with gaussx-linalg without
+# gaussx-infer (gh-927), so only the installed ones are walked.
+_PACKAGES = tuple(
+    name
+    for name in ("gaussx_sketch", "gaussx_linalg", "gaussx_infer")
+    if importlib.util.find_spec(name) is not None
+)
 
 _FLAGS = doctest.ELLIPSIS | doctest.NORMALIZE_WHITESPACE
 
@@ -46,7 +53,13 @@ _MUST_HAVE_EXAMPLES = [
 def _module_names() -> list[str]:
     """Modules whose source has a ``>>>`` (read as text, not imported)."""
     names = []
-    for info in pkgutil.walk_packages(gaussx.__path__, "gaussx."):
+    packages = [importlib.import_module(name) for name in _PACKAGES]
+    infos = [
+        info
+        for package in packages
+        for info in pkgutil.walk_packages(package.__path__, package.__name__ + ".")
+    ]
+    for info in infos:
         spec = importlib.util.find_spec(info.name)
         origin = spec.origin if spec else None
         if origin and origin.endswith(".py") and ">>>" in Path(origin).read_text():
@@ -71,4 +84,5 @@ def test_docstring_examples(module_name):
 
 @pytest.mark.parametrize("name", _MUST_HAVE_EXAMPLES)
 def test_headline_api_has_an_example(name):
-    assert ">>>" in (getattr(gaussx, name).__doc__ or "")
+    gaussx_linalg = pytest.importorskip("gaussx_linalg")
+    assert ">>>" in (getattr(gaussx_linalg, name).__doc__ or "")

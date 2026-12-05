@@ -22,13 +22,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Ceilings, as counted on the PR that introduced this test. Only ever lower them.
 CEILINGS = {
-    "src/gaussx": {
+    "packages/*/src": {
         "method .reshape/.ravel": 32,
         "axis= keyword": 39,
         "None-index broadcast": 59,
         "jnp.swapaxes/expand_dims": 13,
     },
-    "tests": {
+    "tests packages/*/tests": {
         "method .reshape/.ravel": 49,
         "axis= keyword": 60,
         "None-index broadcast": 127,
@@ -70,10 +70,10 @@ def _count(path: Path) -> Counter[str]:
 
 @pytest.mark.parametrize("tree", sorted(CEILINGS))
 def test_no_new_non_einx_array_ops(tree):
-    path = ROOT / tree
-    if not path.is_dir():
+    paths = [path for pattern in tree.split() for path in ROOT.glob(pattern)]
+    if not paths:
         pytest.skip(f"{tree} is not present")
-    counts = _count(path)
+    counts = sum((_count(path) for path in paths), Counter())
     over = {
         kind: (counts[kind], ceiling)
         for kind, ceiling in CEILINGS[tree].items()
@@ -81,6 +81,6 @@ def test_no_new_non_einx_array_ops(tree):
     }
     assert not over, (
         f"{tree} adds non-einx array operations (count, ceiling): {over}. Use "
-        "the gaussx._einx wrappers (rearrange / reduce / repeat / einsum) or "
+        "the gaussx_linalg._einx wrappers (rearrange / reduce / repeat / einsum) or "
         "einx.add / subtract / multiply / divide instead; see AGENTS.md."
     )

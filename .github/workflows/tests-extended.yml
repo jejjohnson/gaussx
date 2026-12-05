@@ -67,7 +67,7 @@ jobs:
       SUITE: ${{ inputs.suite || (github.event_name == 'schedule' && 'full') || 'heavy' }}
     steps:
       - uses: actions/checkout@v7
-      # Persistent JAX compilation cache (tests/conftest.py writes it here).
+      # Persistent JAX compilation cache (conftest.py writes it here).
       # Compiled XLA programs do not depend on the Python version, so all
       # jobs share one cache: restore the newest for this lockfile, else any;
       # every job saves its own (run- and job-scoped key).

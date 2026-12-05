@@ -76,7 +76,7 @@ deprecated APIs are removed on a schedule rather than ad hoc:
 1. **Every deprecation names its removal version** in the warning message and
    in the docstring, together with its replacement (for example, "SumKronecker
    is deprecated and will be removed in gaussx 0.7.0; use SumOfKroneckers").
-   Warnings go through `gaussx._deprecation.warn_deprecated`, so they are a
+   Warnings go through `gaussx_linalg._deprecation.warn_deprecated`, so they are a
    `GaussxDeprecationWarning`, a `DeprecationWarning` subclass, attributed to
    the caller's line.
 2. **Window.** A deprecation is removed in the first minor release (`0.x.0`)

@@ -1,6 +1,6 @@
 ---
 name: add-solver-strategy
-description: Add a solver strategy (how a solve or log-determinant is computed — CG variants, Krylov, stochastic logdet, sketch-and-solve) or a preconditioner to gaussx (Layer 1.5), keeping the strategy contract (grad, vmap, float32, max_steps) and the preconditioner-efficacy test. Use when asked to add, port or wrap an iterative solver, logdet estimator or preconditioner in src/gaussx/_strategies or src/gaussx/_preconditioners.
+description: Add a solver strategy (how a solve or log-determinant is computed — CG variants, Krylov, stochastic logdet, sketch-and-solve) or a preconditioner to gaussx (Layer 1.5), keeping the strategy contract (grad, vmap, float32, max_steps) and the preconditioner-efficacy test. Use when asked to add, port or wrap an iterative solver, logdet estimator or preconditioner in packages/gaussx-linalg/src/gaussx_linalg/_strategies or packages/gaussx-linalg/src/gaussx_linalg/_preconditioners.
 ---
 
 # Add a solver strategy or preconditioner
@@ -23,7 +23,7 @@ Read contract 2 ("Solver strategies") in `AGENTS.md`. A strategy changes
 - Mixing an existing solve with an existing logdet is `ComposedSolver`, not
   a new class.
 
-## 2. A strategy (`src/gaussx/_strategies/_<name>.py`)
+## 2. A strategy (`packages/gaussx-linalg/src/gaussx_linalg/_strategies/_<name>.py`)
 
 - Subclass `AbstractSolveStrategy` (solve only), `AbstractLogdetStrategy`
   (logdet only, taking an optional `key`) or `AbstractSolverStrategy`
@@ -46,10 +46,10 @@ Read contract 2 ("Solver strategies") in `AGENTS.md`. A strategy changes
   derive a documented default or raise.
 - Gradients: lineax's implicit adjoint usually gives them for free; a custom
   rule needs a test against the dense gradient.
-- Export from `_strategies/__init__.py` and `src/gaussx/__init__.py`, list
+- Export from `_strategies/__init__.py` and `packages/<package>/src/<import name>/__init__.py`, list
   it on `docs/api/solvers.md`, `make capabilities`.
 
-## 3. A preconditioner (`src/gaussx/_preconditioners/_<name>.py`)
+## 3. A preconditioner (`packages/gaussx-linalg/src/gaussx_linalg/_preconditioners/_<name>.py`)
 
 - Subclass `AbstractPreconditioner` and implement `as_operator(operator)`,
   returning a lineax operator that applies `M⁻¹` (PSD-tagged when it is).
@@ -62,7 +62,7 @@ Read contract 2 ("Solver strategies") in `AGENTS.md`. A strategy changes
 ## 4. Tests
 
 - Unit tests in `tests/strategies/test_<name>.py` against `DenseSolver` /
-  `gaussx._testing.dense_solve` / `dense_logdet`, on a dense PSD operator and
+  `gaussx_linalg._testing.dense_solve` / `dense_logdet`, on a dense PSD operator and
   a structured one; stochastic logdets bounded by their own variance, with
   the bound's provenance in a comment.
 - **The contract suite** (`tests/strategies/test_strategy_contract.py`): add

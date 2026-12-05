@@ -5,7 +5,7 @@ from __future__ import annotations
 import jax.numpy as jnp
 import lineax as lx
 
-from gaussx._tags import (
+from gaussx_linalg._tags import (
     block_diagonal_tag,
     diagonal_tag,
     is_block_diagonal,
