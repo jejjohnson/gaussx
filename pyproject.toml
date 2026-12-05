@@ -60,7 +60,7 @@ gaussx = { workspace = true }
 gaussx-sketch = { workspace = true }
 gaussx-linalg = { workspace = true }
 gaussx-infer = { workspace = true }
-geophysix = { git = "https://github.com/jejjohnson/geophysix.git", tag = "v0.0.3" }
+geophysix = { git = "https://github.com/jejjohnson/geophysix.git", tag = "v0.0.12" }
 
 [build-system]
 requires = ["hatchling"]
