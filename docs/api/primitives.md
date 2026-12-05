@@ -147,32 +147,13 @@ building block for low-rank posterior sampling and BBMM-style solvers.
 
 ## Quantiles
 
-`mixture_quantile` inverts a CDF $F$ at levels $\tau$ by solving
-$F(y) - \tau = 0$ on a bracket $[y_\text{lo}, y_\text{hi}]$ — the standard remedy for a mixture
-$F_\text{mix} = \frac{1}{E}\sum_e F_e$, which has no closed-form inverse.
-It runs [optimistix](https://docs.kidger.site/optimistix/)'s `root_find`
-with `Chandrupatla`, a bracketing solver that mixes inverse quadratic
-interpolation with bisection (Chandrupatla, 1997), so it needs no
-derivatives, and differentiates through the implicit adjoint
-$\partial y_\tau / \partial \boldsymbol{\theta} = -\partial_{\boldsymbol{\theta}} F / p(y_\tau)$.
-`mixture_quantile_gaussian_approx` is the cheap moment-matched Gaussian
-alternative for Gaussian ensembles (Lakshminarayanan et al., 2017).
-
-```python
-import jax.numpy as jnp
-from jax.scipy.stats import norm
-import gaussx
-
-means = jnp.array([-1.0, 1.0])  # two-component mixture
-cdf = lambda x: 0.5 * (norm.cdf(x - means[0]) + norm.cdf(x - means[1]))
-gaussx.mixture_quantile(cdf, jnp.array([0.025, 0.5, 0.975]), -10.0, 10.0)
-```
+`mixture_quantile_gaussian_approx` gives the quantiles of the Gaussian matched to the mean and variance of an ensemble of Gaussians, $\mu_\text{mix} + \sigma_\text{mix} \Phi^{-1}(\tau)$ (Lakshminarayanan et al., 2017). It uses no root finder. The exact quantile of a mixture, the root of $F_\text{mix}(y) - \tau$ on a bracket, is `gauss_flows_maps.monotone.monotone_inverse`, with its `Chandrupatla` solver; gaussx held a copy of both until 0.10.
 
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [mixture_quantile, mixture_quantile_gaussian_approx, Chandrupatla]
+      members: [mixture_quantile_gaussian_approx]
 
 ## Support types
 
