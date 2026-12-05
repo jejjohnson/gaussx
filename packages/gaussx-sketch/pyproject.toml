@@ -1,6 +1,6 @@
 [project]
 name = "gaussx-sketch"
-version = "0.9.0"
+version = "0.10.0"
 description = "Random sketches and randomized factorisations for JAX."
 authors = [
     {name="J. Emmanuel Johnson", email="jemanjohnson34@gmail.com"},

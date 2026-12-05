@@ -630,7 +630,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.34" }]
 
 [[package]]
 name = "gaussx-sketch"
-version = "0.9.0"
+version = "0.10.0"
 source = { editable = "packages/gaussx-sketch" }
 dependencies = [
     { name = "einx" },
