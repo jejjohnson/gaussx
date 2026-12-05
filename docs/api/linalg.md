@@ -120,6 +120,16 @@ for separable operators such as tensor-product spectral Laplacians.
       show_root_toc_entry: false
       members: [EigenDecomposition, kronecker_sum_solve]
 
+## Hessian operator
+
+`hessian_operator(f, θ⋆)` is the Hessian $\nabla^2 f(\boldsymbol{\theta}^\star)$ of a scalar function as a lazy symmetric operator on the structure of $\boldsymbol{\theta}^\star$. Each matvec is the forward-over-reverse product $\mathbf{H} \mathbf{v} = \mathrm{jvp}(\nabla f, \boldsymbol{\theta}^\star, \mathbf{v})$, so no $N \times N$ matrix is formed; by default the forward pass of $\nabla f$ is linearised once and reused by every matvec. It keeps the second-order terms that `gauss_newton_operator` drops, for Newton-CG, Laplace approximations of objectives that are not least squares, and curvature diagnostics, and its `mv` is the `hvp_fn` that `hutchinson_hessian_diag` takes. Pass `tags=lx.positive_semidefinite_tag` where $f$ is known to be convex.
+
+::: gaussx
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [hessian_operator]
+
 ## Stable distances & Lyapunov
 
 ::: gaussx
