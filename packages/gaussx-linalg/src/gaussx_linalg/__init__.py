@@ -1,6 +1,6 @@
 """Structured linear algebra for JAX: operators, primitives and solver strategies."""
 
-__version__ = "0.11.0"  # x-release-please-version
+__version__ = "0.11.1"  # x-release-please-version
 
 # The dispatch core (_linalg, _primitives, _operators, _strategies) has import
 # cycles and loads only when _linalg is entered first, so it is imported before
