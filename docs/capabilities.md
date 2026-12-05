@@ -343,6 +343,12 @@ them.
 | `EigenDecomposition` | `gaussx-linalg` | class | Precomputed eigendecomposition A = V diag(γ) V⁻¹ of a square matrix. |
 | `kronecker_sum_solve` | `gaussx-linalg` | function | Solve a shifted Kronecker-sum system in tensor (unvectorised) form. |
 
+### Hessian operator
+
+| Name | Package | Kind | What it does |
+|---|---|---|---|
+| `hessian_operator` | `gaussx-linalg` | function | Matrix-free Hessian ∇²f(θ⋆) of a scalar function at a point. |
+
 ### Stable distances & Lyapunov
 
 | Name | Package | Kind | What it does |
@@ -731,7 +737,6 @@ them.
 | `damped_natural_update` | `gaussx-infer` | function | Damped update in natural-parameter space. |
 | `gauss_newton_operator` | `gaussx-linalg` | function | Matrix-free Gauss-Newton precision of a residual function. |
 | `gauss_newton_precision` | `gaussx-linalg` | function | Gauss-Newton precision J_rᵀ J_r, optionally plus a prior precision. |
-| `hessian_operator` | `gaussx-linalg` | function | Matrix-free Hessian ∇²f(θ⋆) of a scalar function at a point. |
 | `ggn_diagonal` | `gaussx-linalg` | function | Diagonal of the generalized Gauss-Newton matrix J_hᵀ J_h. |
 | `hutchinson_hessian_diag` | `gaussx-linalg` | function | Stochastic Hessian diagonal by Hutchinson with Rademacher probes. |
 | `riemannian_psd_correction` | `gaussx-infer` | function | Riemannian gradient correction for PSD precision updates. |
