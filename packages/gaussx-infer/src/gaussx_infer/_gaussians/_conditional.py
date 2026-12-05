@@ -6,20 +6,26 @@ and Σ follow the index sets: μ_A, μ_B, Σ_AA, Σ_AB, Σ_BB and Σ_BA = Σ_AB�
 
 `linear_gaussian_update` conditions instead on a linear observation
 y = H x + ε, with prior 𝒩(x_b, B) and noise ε ~ 𝒩(0, R), keeping H, B and R as
-operators.
+operators. `condition_linear` does the same for few observations, exact ones
+(R = 0) included, and returns the posterior covariance as a rank-M
+`LowRankUpdate` of the prior.
 """
 
 from __future__ import annotations
 
 import equinox as eqx
+import jax
 import jax.numpy as jnp
 import lineax as lx
 import numpy as np
 from jax.core import Tracer
 from jaxtyping import Array, Float, Int
 
+from gaussx_infer._einx import rearrange
+from gaussx_infer._gaussians._state import GaussianState
 from gaussx_linalg._linalg._linalg import solve_matrix
 from gaussx_linalg._linalg._symmetrize import symmetrize
+from gaussx_linalg._operators._low_rank_update import LowRankUpdate
 from gaussx_linalg._primitives._submatrix import submatrix
 from gaussx_linalg._solve_frontend import as_linear_operator
 from gaussx_linalg._strategies._base import (
@@ -318,3 +324,130 @@ def _check_shapes(obs_idx, obs_values: Float[Array, " M"]) -> None:
         raise ValueError("obs_idx must be a 1D array.")
     if obs_values.shape != obs_idx.shape:
         raise ValueError("obs_values must have the same shape as obs_idx.")
+
+
+def condition_linear(
+    state: GaussianState,
+    H: lx.AbstractLinearOperator,
+    y: Float[Array, " M"],
+    *,
+    noise: lx.AbstractLinearOperator | None = None,
+) -> GaussianState:
+    """Condition a Gaussian on linear observations H x = y, matrix-free.
+
+        S = H Σ Hᵀ + R = L Lᵀ,   U = Σ Hᵀ L⁻ᵀ
+        μ' = μ + U L⁻¹ (y − H μ)
+        Σ' = Σ − Σ Hᵀ S⁻¹ H Σ = Σ − U Uᵀ
+
+    The prior is x ~ 𝒩(μ, Σ) with x ∈ ℝ^D_x, and the observation is
+    y = H x + ε with ε ~ 𝒩(0, R) for M observations; ``noise=None`` is
+    exact conditioning, R = 0. Σ is applied M times and never formed, so a
+    structured or lazy prior stays matrix-free; the only factorisation is the
+    Cholesky factor L of the M × M matrix S. The posterior covariance is the
+    rank-M `LowRankUpdate` Σ − U Uᵀ with shared factors, tagged PSD.
+
+    `linear_gaussian_update` is the lazy alternative for many observations,
+    when the M × M matrix S is itself too large to form; it needs R > 0.
+
+    Algorithm:
+        1. Apply Hᵀ and then Σ to the M unit vectors of observation space,
+           giving the rows of H Σ, shape (M, D_x).
+        2. Form S = H Σ Hᵀ + R, shape (M, M), and its Cholesky factor L,
+           raising if S is not positive definite.
+        3. U = Σ Hᵀ L⁻ᵀ by one triangular solve; μ' = μ + U L⁻¹ (y − H μ).
+        4. Return Σ' = Σ − U Uᵀ as a `LowRankUpdate` of the prior covariance.
+
+    Args:
+        state: The prior 𝒩(μ, Σ): mean μ of shape (D_x,) and covariance Σ, a
+            D_x × D_x operator.
+        H: The observation operator H, M × D_x.
+        y: The observations y, shape (M,).
+        noise: The noise covariance R, M × M; ``None`` conditions exactly.
+
+    Returns:
+        The posterior 𝒩(μ', Σ'), its covariance a PSD-tagged `LowRankUpdate`
+        of rank M on the prior covariance.
+
+    Raises:
+        EquinoxRuntimeError: If S is not positive definite, as when exact
+            observations are redundant (H has dependent rows and R = 0).
+
+    Examples:
+        Observing the sum of two independent unit-variance entries:
+
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
+        >>> import gaussx_infer
+        >>> prior = gaussx_infer.GaussianState(
+        ...     mean=jnp.zeros(2), cov=lx.DiagonalLinearOperator(jnp.ones(2))
+        ... )
+        >>> H = lx.MatrixLinearOperator(jnp.array([[1.0, 1.0]]))
+        >>> posterior = gaussx_infer.condition_linear(prior, H, jnp.array([2.0]))
+        >>> [round(float(v), 4) for v in posterior.mean]
+        [1.0, 1.0]
+        >>> [round(float(v), 4) for v in jnp.diag(posterior.cov.as_matrix())]
+        [0.5, 0.5]
+
+        With noise R = 1 the observation counts for less:
+
+        >>> R = lx.DiagonalLinearOperator(jnp.ones(1))
+        >>> noisy = gaussx_infer.condition_linear(prior, H, jnp.array([2.0]), noise=R)
+        >>> [round(float(v), 4) for v in noisy.mean]
+        [0.6667, 0.6667]
+
+        The covariance is a rank-1 update of the prior:
+
+        >>> type(posterior.cov).__name__, posterior.cov.rank
+        ('LowRankUpdate', 1)
+    """
+    mean = state.mean
+    prior_cov = state.cov
+    dtype = mean.dtype
+    num_obs = H.out_size()
+
+    # --- H Σ, row by row ---
+    unit_vectors = jnp.eye(num_obs, dtype=dtype)
+    # rows Hᵀ eⱼ, shape (M, D_x)
+    obs_rows = jax.vmap(H.transpose().mv)(unit_vectors)
+    # rows Σ Hᵀ eⱼ, shape (M, D_x)
+    cov_obs_rows = jax.vmap(prior_cov.mv)(obs_rows)
+
+    # --- S = H Σ Hᵀ + R and its Cholesky factor ---
+    # rows H Σ Hᵀ eⱼ, shape (M, M); S is symmetric
+    innovation_cov = jax.vmap(H.mv)(cov_obs_rows)
+    if noise is not None:
+        # a direct dense R: S is M × M and dense already
+        innovation_cov = innovation_cov + noise.as_matrix()
+    innovation_cov = symmetrize(innovation_cov)
+    # S = L Lᵀ, a small dense M × M factorisation
+    factor = jnp.linalg.cholesky(innovation_cov)
+    factor = eqx.error_if(
+        factor,
+        ~jnp.all(jnp.isfinite(factor)),
+        "condition_linear: S = H Σ Hᵀ + R is not positive definite; exact "
+        "observations must be linearly independent (or pass noise=R).",
+    )
+
+    # --- U = Σ Hᵀ L⁻ᵀ ---
+    # L⁻¹ H Σ, shape (M, D_x)
+    whitened_rows = jax.scipy.linalg.solve_triangular(factor, cov_obs_rows, lower=True)
+    # U, shape (D_x, M)
+    low_rank_factor = rearrange(whitened_rows, "m d -> d m")
+
+    # --- mean ---
+    # L⁻¹ (y − H μ)
+    whitened_innovation = jax.scipy.linalg.solve_triangular(
+        factor, jnp.asarray(y, dtype) - H.mv(mean), lower=True
+    )
+    # μ' = μ + U L⁻¹ (y − H μ)
+    posterior_mean = mean + low_rank_factor @ whitened_innovation
+
+    # --- covariance ---
+    # Σ' = Σ − U Uᵀ
+    posterior_cov = LowRankUpdate(
+        prior_cov,
+        low_rank_factor,
+        -jnp.ones(num_obs, dtype=dtype),
+        tags=lx.positive_semidefinite_tag,
+    )
+    return GaussianState(mean=posterior_mean, cov=posterior_cov)

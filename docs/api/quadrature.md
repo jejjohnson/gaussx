@@ -9,14 +9,14 @@ the model.
 
 ## State & integrators
 
-`GaussianState` pairs a mean with a covariance *operator*; integrators
+[`GaussianState`](distributions.md) pairs a mean with a covariance *operator*; integrators
 propagate functions of it.
 
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [GaussianState, PropagationResult, AbstractIntegrator, moment_transform, GaussHermiteIntegrator, UnscentedIntegrator, CubatureIntegrator, FifthOrderCubatureIntegrator, TaylorIntegrator, MonteCarloIntegrator, AssumedDensityFilter]
+      members: [PropagationResult, AbstractIntegrator, moment_transform, GaussHermiteIntegrator, UnscentedIntegrator, CubatureIntegrator, FifthOrderCubatureIntegrator, TaylorIntegrator, MonteCarloIntegrator, AssumedDensityFilter]
 
 The integrators are also what selects the filter in
 [`nonlinear_kalman_filter`](ssm.md) — EKF, UKF, CKF, GHKF and the
