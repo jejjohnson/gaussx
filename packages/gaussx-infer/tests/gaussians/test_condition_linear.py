@@ -96,6 +96,16 @@ def test_redundant_exact_observations_raise() -> None:
         _condition(mean, cov, H, y, None, noise=False)
 
 
+def test_contradictory_repeated_observations_raise_despite_a_finite_factor() -> None:
+    # S = [[2, 2], [2, 2]]: Cholesky leaves a finite round-off pivot, not a NaN
+    prior = gaussx_infer.GaussianState(
+        mean=jnp.zeros(2), cov=lx.DiagonalLinearOperator(jnp.ones(2))
+    )
+    H = lx.MatrixLinearOperator(jnp.ones((2, 2)))
+    with pytest.raises(eqx.EquinoxRuntimeError, match="not positive definite"):
+        gaussx_infer.condition_linear(prior, H, jnp.array([0.0, 1.0]))
+
+
 def test_jit_and_grad_through_the_observations_and_the_mean() -> None:
     mean, cov, H, y, R = _problem(jr.key(4), noise=True)
 
