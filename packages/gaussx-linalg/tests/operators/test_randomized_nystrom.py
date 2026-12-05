@@ -23,6 +23,7 @@ def _low_rank_psd(n, r):
     return einx.dot("i r, j r -> i j", W, W)
 
 
+@pytest.mark.x64_only(reason="recovery to 1e-8 needs float64")
 @pytest.mark.parametrize(("rank", "oversample"), [(5, 0), (8, 0), (5, 3)])
 def test_exact_for_a_low_rank_psd_matrix(rank, oversample):
     # A rank-5 PSD matrix is recovered exactly once the sketch has l >= 5
@@ -46,6 +47,7 @@ def test_matrix_free_operator_matches_dense():
     assert tree_allclose(free.as_matrix(), dense.as_matrix(), rtol=1e-10)
 
 
+@pytest.mark.x64_only(reason="orthonormality to 1e-10 needs float64")
 def test_returns_an_orthonormal_psd_low_rank_update():
     A = random_pd_matrix(jr.key(0), 30)
     approx = randomized_nystrom(lx.MatrixLinearOperator(A, _PSD), 10, key=jr.key(1))

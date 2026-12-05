@@ -45,6 +45,7 @@ def test_svd_method_randomized_dispatch():
     assert jnp.allclose(s, jnp.linalg.svd(A, compute_uv=False)[:5], rtol=1e-10)
 
 
+@pytest.mark.x64_only(reason="a float64 spectrum, compared to 1e-10")
 def test_eig_method_randomized_dispatch():
     lam = 2.0 ** -jnp.arange(30, dtype=jnp.float64)
     op = lx.MatrixLinearOperator(_sym(lam), lx.symmetric_tag)

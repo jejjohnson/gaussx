@@ -146,6 +146,7 @@ test-fast: ## ⚡ Run fast unit tests (skips slow + integration; matches PR CI)
 NO_X64_TESTS := packages/gaussx-linalg/tests/primitives \
 	packages/gaussx-linalg/tests/operators \
 	packages/gaussx-linalg/tests/linalg \
+	packages/gaussx-infer/tests/structured \
 	packages/gaussx-linalg/tests/strategies/test_preconditioner_protocol.py \
 	packages/gaussx-linalg/tests/strategies/test_preconditioner_shift.py \
 	packages/gaussx-linalg/tests/strategies/test_compose_solver.py \
