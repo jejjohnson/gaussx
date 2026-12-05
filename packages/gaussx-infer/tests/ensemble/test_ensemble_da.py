@@ -15,13 +15,9 @@ from gaussx_infer import (
     enkf_analysis,
     ensemble_kalman_gain,
     etkf_transform,
-    euclidean_distance,
-    gaspari_cohn,
-    haversine_distance,
     inflate_multiplicative,
     inflate_rtpp,
     inflate_rtps,
-    localization_matrix,
     localized_kalman_gain,
 )
 from gaussx_infer._einx import einsum, rearrange, reduce
@@ -37,87 +33,29 @@ from gaussx_linalg._testing import (
 
 
 # ---------------------------------------------------------------------------
-# Gaspari-Cohn taper
+# Localized gain
 # ---------------------------------------------------------------------------
 
 
-def test_gaspari_cohn_endpoints():
-    r = jnp.array([0.0, 1.0, 2.0, 2.5])
-    rho = gaspari_cohn(r, c=2.0)  # support radius 2 -> zero at |r| >= 2
-    assert jnp.isclose(rho[0], 1.0)
-    assert rho[2] == 0.0
-    assert rho[3] == 0.0
-    # monotone non-increasing on the support, all in [0, 1]
-    assert jnp.all(rho >= 0.0) and jnp.all(rho <= 1.0)
-    assert jnp.all(jnp.diff(rho) <= 1e-6)
+def _gaspari_cohn(r, c):
+    """The Gaspari-Cohn taper, written out: gaussx holds no taper of its own.
 
-
-def test_gaspari_cohn_continuous_at_knots():
-    c = 2.0
-    # knots are at z = 1 (|r| = c/2) and z = 2 (|r| = c)
-    eps = 1e-4
-    for r0 in (c / 2, c):
-        lo = gaspari_cohn(jnp.array(r0 - eps), c)
-        hi = gaspari_cohn(jnp.array(r0 + eps), c)
-        assert jnp.abs(lo - hi) < 1e-2
-
-
-@pytest.mark.slow
-def test_gaspari_cohn_gradient_finite_at_zero():
-    g = jax.grad(lambda x: gaspari_cohn(x, 2.0))(0.0)
-    assert jnp.isfinite(g)
-    # also finite across the support including the knots
-    grads = jax.vmap(jax.grad(lambda x: gaspari_cohn(x, 2.0)))(
-        jnp.linspace(0.0, 3.0, 50)
+    A test fixture only. kernellib has the public one, and gaussx sits below
+    kernellib, so the tests cannot import it.
+    """
+    z = 2.0 * jnp.abs(r) / c
+    safe_z = jnp.where(z > 0.0, z, 1.0)
+    near = -0.25 * z**5 + 0.5 * z**4 + 0.625 * z**3 - (5.0 / 3.0) * z**2 + 1.0
+    mid = (
+        (1.0 / 12.0) * z**5
+        - 0.5 * z**4
+        + 0.625 * z**3
+        + (5.0 / 3.0) * z**2
+        - 5.0 * z
+        + 4.0
+        - 2.0 / (3.0 * safe_z)
     )
-    assert jnp.all(jnp.isfinite(grads))
-
-
-def test_gaspari_cohn_reference_value():
-    # midpoint z = 1 (|r| = c/2) evaluates to 25/120 = 0.2083... in both branches
-    val = gaspari_cohn(jnp.array(1.0), c=2.0)
-    assert jnp.isclose(val, 5.0 / 24.0, atol=1e-6)
-
-
-# ---------------------------------------------------------------------------
-# Distance metrics
-# ---------------------------------------------------------------------------
-
-
-def test_euclidean_distance_values():
-    a = jnp.array([[0.0, 0.0]])
-    b = jnp.array([[3.0, 4.0], [0.0, 0.0]])
-    d = euclidean_distance(a, b)
-    assert d.shape == (1, 2)
-    assert jnp.isclose(d[0, 0], 5.0, atol=1e-5)
-    assert jnp.isclose(d[0, 1], 0.0, atol=1e-6)
-
-
-def test_euclidean_distance_gradient_safe_at_zero():
-    pt = jnp.array([[1.0, 2.0]])
-    g = jax.grad(lambda x: euclidean_distance(x, x)[0, 0])(pt)
-    assert jnp.all(jnp.isfinite(g))
-
-
-def test_haversine_quarter_circle():
-    # equator points 90 deg apart -> quarter great circle = pi/2 * radius
-    a = jnp.array([[0.0, 0.0]])
-    b = jnp.array([[0.0, jnp.pi / 2]])
-    d = haversine_distance(a, b, radius=1.0)
-    assert jnp.isclose(d[0, 0], jnp.pi / 2, atol=1e-6)
-
-
-# ---------------------------------------------------------------------------
-# Localization matrix + localized gain
-# ---------------------------------------------------------------------------
-
-
-def test_localization_matrix_self_diagonal(getkey):
-    coords = jr.normal(getkey(), (6, 2))
-    rho = localization_matrix(coords, coords, c=10.0)
-    assert rho.shape == (6, 6)
-    # zero distance -> taper 1 on the diagonal
-    assert tree_allclose(jnp.diag(rho), jnp.ones(6), atol=1e-6)
+    return jnp.where(z <= 1.0, near, jnp.where(z < 2.0, mid, 0.0))
 
 
 @pytest.mark.slow
@@ -1179,119 +1117,6 @@ def test_low_rank_needs_fewer_observations_than_members():
 
 
 # ----------------------------------------------------------------
-# Gaussian and SOAR tapers (gh-692)
-# ----------------------------------------------------------------
-
-
-_TAPERS = [gaussx_infer.gaussian_taper, gaussx_infer.soar_taper]
-
-
-def test_tapers_match_their_closed_forms():
-    distances = jnp.array([0.0, 0.5, 1.0, 3.0, 10.0])
-    scaled = distances / 2.0
-    rtol, atol = default_tolerances(distances)
-    assert tree_allclose(
-        gaussx_infer.gaussian_taper(distances, 2.0),
-        jnp.exp(-0.5 * scaled**2),
-        rtol=rtol,
-        atol=atol,
-    )
-    assert tree_allclose(
-        gaussx_infer.soar_taper(distances, 2.0),
-        (1.0 + scaled) * jnp.exp(-scaled),
-        rtol=rtol,
-        atol=atol,
-    )
-
-
-@pytest.mark.parametrize("taper", _TAPERS)
-def test_taper_is_one_at_zero_and_decreases(taper):
-    distances = jnp.linspace(0.0, 20.0, 41)
-    values = taper(distances, 2.0)
-    assert values[0] == 1.0
-    assert jnp.all(jnp.diff(values) <= 0.0)
-    assert jnp.all(values >= 0.0)
-    # An even function of r, as a distance need not be signed.
-    assert tree_allclose(taper(-distances, 2.0), values)
-
-
-@pytest.mark.parametrize("taper", _TAPERS)
-def test_taper_matrix_is_positive_semidefinite(taper):
-    """The Schur product theorem needs this; a smallest eigenvalue of about −ε."""
-    coords = jr.normal(jr.key(0), (40, 3))
-    taper_matrix = taper(gaussx_infer.euclidean_distance(coords, coords), 1.5)
-    tolerance = 100 * jnp.finfo(coords.dtype).eps * 40
-    assert jnp.min(jnp.linalg.eigvalsh(taper_matrix)) >= -tolerance
-
-
-@pytest.mark.parametrize("taper", _TAPERS)
-def test_taper_gradient_is_finite_at_zero_distance(taper):
-    slope = jax.grad(lambda r: taper(r, 2.0))(jnp.array(0.0))
-    assert jnp.isfinite(slope)
-    # Through the distance itself, including the diagonal of a self-distance.
-    coords = jr.normal(jr.key(1), (5, 2))
-
-    def total(points):
-        return jnp.sum(taper(gaussx_infer.euclidean_distance(points, points), 1.0))
-
-    assert jnp.all(jnp.isfinite(jax.grad(total)(coords)))
-
-
-@pytest.mark.parametrize("taper", _TAPERS)
-def test_taper_gradient_in_the_length_scale_matches_central_differences(taper):
-    distances = jnp.array([0.5, 1.0, 2.0])
-
-    def total(length_scale):
-        return jnp.sum(taper(distances, length_scale))
-
-    step = jnp.sqrt(jnp.finfo(distances.dtype).eps)
-    central = (total(2.0 + step) - total(2.0 - step)) / (2.0 * step)
-    assert jnp.allclose(jax.grad(total)(jnp.array(2.0)), central, rtol=1e-3)
-
-
-@pytest.mark.parametrize("taper", _TAPERS)
-def test_taper_is_zero_at_an_infinite_distance_with_a_finite_gradient(taper):
-    assert taper(jnp.array(jnp.inf), 2.0) == 0.0
-    slope = jax.grad(lambda r: taper(r, 2.0))(jnp.array(jnp.inf))
-    assert jnp.isfinite(slope)
-    # A masked pair must not disturb the gradient in L of the pairs that remain.
-    distances = jnp.array([1.0, jnp.inf])
-
-    def total(length_scale):
-        return jnp.sum(taper(distances, length_scale))
-
-    def finite_only(length_scale):
-        return taper(distances[0], length_scale)
-
-    gradient = jax.grad(total)(jnp.array(2.0))
-    assert jnp.isfinite(gradient)
-    assert jnp.allclose(gradient, jax.grad(finite_only)(jnp.array(2.0)))
-
-
-@pytest.mark.parametrize("taper", _TAPERS)
-@pytest.mark.parametrize(
-    ("distance", "length_scale"), [(1e30, 1e-10), (1e20, 1.0), (jnp.inf, 2.0)]
-)
-def test_taper_is_zero_with_zero_slopes_beyond_the_floating_point_range(
-    taper, distance, length_scale
-):
-    distance = jnp.array(distance, dtype=jnp.float32)
-    length_scale = jnp.array(length_scale, dtype=jnp.float32)
-    assert taper(distance, length_scale) == 0.0
-    slopes = jax.grad(taper, argnums=(0, 1))(distance, length_scale)
-    assert all(slope == 0.0 for slope in slopes)
-
-
-@pytest.mark.parametrize("taper", _TAPERS)
-def test_taper_keeps_the_input_dtype_and_runs_under_transforms(taper):
-    distances = jnp.array([0.0, 1.0], jnp.float32)
-    assert taper(distances, 2.0).dtype == jnp.float32
-    looped = jnp.stack([taper(row, 2.0) for row in jnp.ones((2, 3))])
-    assert tree_allclose(jax.vmap(lambda r: taper(r, 2.0))(jnp.ones((2, 3))), looped)
-    assert tree_allclose(jax.jit(lambda r: taper(r, 2.0))(jnp.ones(3)), looped[0])
-
-
-# ----------------------------------------------------------------
 # Ledoit-Wolf shrinkage (gh-693)
 # ----------------------------------------------------------------
 
@@ -1685,7 +1510,7 @@ def test_ensemble_space_route_stays_finite_when_rounding_undershoots_the_prior()
     offsets = einx.subtract("obs, state -> obs state", obs_grid, state_grid)
     obs_map = jnp.exp(-0.5 * (offsets / 1.5) ** 2)
     distances = jnp.abs(rearrange(offsets, "obs state -> state obs"))
-    rho = gaussx_infer.gaspari_cohn(distances, 4.0).astype(dtype)
+    rho = _gaspari_cohn(distances, 4.0).astype(dtype)
     noise = lx.DiagonalLinearOperator(jnp.logspace(-8.0, 0.0, 30).astype(dtype))
     particles = jr.normal(jr.key(0), (8, 12)).astype(dtype)
     obs_particles = particles @ obs_map.astype(dtype).T

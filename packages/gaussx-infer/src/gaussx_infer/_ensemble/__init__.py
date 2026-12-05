@@ -29,13 +29,7 @@ from gaussx_infer._ensemble._inflation import (
     inflate_rtps,
 )
 from gaussx_infer._ensemble._localization import (
-    euclidean_distance,
-    gaspari_cohn,
-    gaussian_taper,
-    haversine_distance,
-    localization_matrix,
     localized_kalman_gain,
-    soar_taper,
 )
 
 
@@ -49,16 +43,10 @@ __all__ = [
     "ensemble_rts_step",
     "etkf_analysis",
     "etkf_transform",
-    "euclidean_distance",
-    "gaspari_cohn",
-    "gaussian_taper",
-    "haversine_distance",
     "inflate_multiplicative",
     "inflate_rtpp",
     "inflate_rtps",
     "ledoit_wolf_shrinkage",
-    "localization_matrix",
     "localized_kalman_gain",
-    "soar_taper",
     "tikhonov_augment",
 ]

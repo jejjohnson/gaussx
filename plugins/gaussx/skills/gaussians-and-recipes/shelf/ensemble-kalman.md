@@ -19,15 +19,11 @@ Ensembles have shape `(J, N)` with members on the first axis, and `obs_noise` is
 | `etkf_analysis(particles, obs_particles, y, obs_noise, *, inflation=1.0, solver=None, low_rank=True, obs_weights=None)` | The ETKF analysis ensemble, without forming the `(J, J)` transform. |
 | `ensemble_rts_step(smoothed_next, analysis, forecast_next, *, rcond=None)` | One backward step of the ensemble Rauch-Tung-Striebel smoother; returns the smoothed ensemble. |
 | `ledoit_wolf_shrinkage(particles, *, bessel=True)` | The Ledoit-Wolf shrunk ensemble covariance as a `LowRankUpdate` over a diagonal, and the shrinkage `λ`. |
-| `gaussian_taper(r, length_scale)`, `soar_taper(r, length_scale)` | The Gaussian and second-order auto-regressive localization tapers of a distance. |
 | `eki_step(particles, obs_particles, observation, obs_noise, *, dt=1.0, step=None, key=None, perturbed_obs=None, deterministic=False, ...)` | One ensemble Kalman inversion update with tempering `dt`; equals `enkf_analysis` at `dt=1`. |
 | `discrepancy_step_size(obs_particles, observation, obs_noise, *, remaining, bessel=True)` | The adaptive EKI tempering step from the data-misfit rule. |
 | `tikhonov_augment(particles, obs_particles, observation, obs_noise, prior_mean, prior_cov)` | The augmented `(obs_particles, observation, obs_noise)` that puts a Gaussian prior into an EKI step. |
 | `ensemble_covariance(particles, *, bessel=False)` | The empirical covariance as a low-rank `LowRankUpdate`. |
 | `ensemble_cross_covariance(particles_theta, particles_G, *, bessel=False)` | The empirical cross-covariance, shape `(N, M)`. |
-| `localization_matrix(coords_a, coords_b, c, metric=euclidean_distance)` | A pairwise Gaspari-Cohn taper with entries in `[0, 1]`. |
-| `gaspari_cohn(r, c)` | The fifth-order compactly supported taper function. |
-| `euclidean_distance(coords_a, coords_b)`, `haversine_distance(coords_a, coords_b, radius=6371008.771415059)` | Pairwise distances in a plane and on a sphere. |
 | `inflate_multiplicative(ensemble, factor)` | Scales the perturbations about the mean by `factor`. |
 | `inflate_rtpp(posterior, prior, alpha)`, `inflate_rtps(posterior, prior, beta, eps=1e-12)` | Relaxation of the analysis perturbations or spread toward the prior; both keep the posterior mean. |
 
@@ -58,7 +54,8 @@ assert jnp.allclose(mean_a, X.mean(0) + K @ (y - G.mean(0)), atol=1e-3)
 assert jnp.allclose((T @ Xp).mean(0), 0.0, atol=1e-4)
 
 coords = jnp.arange(N, dtype=float)[:, None]
-rho_xy = gaussx.localization_matrix(coords, jnp.array([[0.0], [2.0]]), 1.5)  # (N, M)
+distances = jnp.abs(coords - jnp.array([[0.0, 2.0]]))  # (N, M)
+rho_xy = jnp.maximum(0.0, 1.0 - distances / 1.5) ** 2  # zero beyond 1.5
 Kloc = gaussx.localized_kalman_gain(X, G, R, rho_xy, jnp.ones((2, 2)))
 assert Kloc.shape == (N, 2)
 assert jnp.allclose(
@@ -70,8 +67,7 @@ assert jnp.allclose(
 
 - Give `enkf_analysis` exactly one of `key` (it draws exact perturbations from `obs_noise`) or `perturbed_obs` of shape `(J, M)`; there is no deterministic flag, and the deterministic alternative is `etkf_transform`.
 - Apply the ETKF output as `x_bar + w_mean @ Xp` for the mean and `transform @ Xp` for the anomalies, where `Xp` is the forecast state perturbations of shape `(J, N)`.
-- Pass `localization=` (and `obs_localization=`) to `enkf_analysis` or `eki_step` to switch to the localised gain, building the tapers with `localization_matrix`.
-- Use `haversine_distance` as the `metric` of `localization_matrix` for latitude-longitude coordinates.
+- Pass `localization=` (and `obs_localization=`) to `enkf_analysis` or `eki_step` to switch to the localised gain, passing taper matrices of shapes `(N, M)` and `(M, M)`; gaussx has no tapers or distances, so build them with `kernellib.localization_matrix` and kernellib's `gaspari_cohn`, `gaussian_taper` or `soar_taper`.
 - The gain and analysis functions accept `solver=` from skill `gaussx:solvers-and-preconditioners`; a matrix-free strategy such as `CGSolver` wants `dense_innovation=False`.
 - `dense_innovation=None` picks the dense `(M, M)` innovation when `J >= M` and the Woodbury route otherwise; the Woodbury route needs a positive definite `obs_noise`, so pass `dense_innovation=True` for a singular one.
 - `bessel` defaults to `True` in the gains, `enkf_analysis` and `eki_step`, but to `False` in `ensemble_covariance` and `ensemble_cross_covariance`; a gain built by hand from those two differs unless you pass `bessel=True`.

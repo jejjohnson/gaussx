@@ -239,7 +239,7 @@ obs_noise = lx.DiagonalLinearOperator(0.2 * jnp.ones(4))
 
 obs_particles = particles[:, jnp.searchsorted(grid, sites)]  # (J, M)
 distances = jnp.abs(grid[:, None] - sites[None, :])  # (N, M)
-rho = gaussx.gaspari_cohn(distances, 3.0)  # zero beyond the 3.0 radius
+rho = jnp.maximum(0.0, 1.0 - distances / 3.0) ** 2  # zero beyond the 3.0 radius
 
 w_mean, W = jax.vmap(
     lambda row: gaussx.etkf_transform(obs_particles, y, obs_noise, obs_weights=row)
@@ -292,19 +292,14 @@ of scope: these are array-in / array-out steps.
 ## Localization & inflation
 
 The standard fixes for small-ensemble rank deficiency: Schur-product
-localization with a taper (Gaspari-Cohn by default) and multiplicative /
-RTPP / RTPS inflation.
+localization with a taper and multiplicative / RTPP / RTPS inflation. The
+taper matrices are arguments: gaussx holds no correlation functions or
+distances, and `kernellib.localization_matrix` with kernellib's tapers
+(`gaspari_cohn`, `gaussian_taper`, `soar_taper`) builds them.
 
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [localization_matrix, localized_kalman_gain, gaspari_cohn, gaussian_taper, soar_taper, inflate_multiplicative, inflate_rtpp, inflate_rtps]
+      members: [localized_kalman_gain, inflate_multiplicative, inflate_rtpp, inflate_rtps]
 
-## Distances
-
-::: gaussx
-    options:
-      show_root_heading: false
-      show_root_toc_entry: false
-      members: [euclidean_distance, haversine_distance]

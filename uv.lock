@@ -575,7 +575,6 @@ dev = [
     { name = "gaussx-infer" },
     { name = "gaussx-linalg" },
     { name = "gaussx-sketch" },
-    { name = "geophysix" },
     { name = "jupytext" },
     { name = "pre-commit" },
     { name = "pytest" },
@@ -608,7 +607,6 @@ dev = [
     { name = "gaussx-infer", editable = "packages/gaussx-infer" },
     { name = "gaussx-linalg", editable = "packages/gaussx-linalg" },
     { name = "gaussx-sketch", editable = "packages/gaussx-sketch" },
-    { name = "geophysix", git = "https://github.com/jejjohnson/geophysix.git?tag=v0.0.3" },
     { name = "jupytext", specifier = ">=1.19.1" },
     { name = "pre-commit", specifier = ">=3.7" },
     { name = "pytest", specifier = ">=8.0" },
@@ -649,14 +647,6 @@ requires-dist = [
     { name = "jaxlib", specifier = ">=0.10" },
     { name = "jaxtyping", specifier = ">=0.3" },
     { name = "lineax", specifier = ">=0.1.1" },
-]
-
-[[package]]
-name = "geophysix"
-version = "0.0.3"
-source = { git = "https://github.com/jejjohnson/geophysix.git?tag=v0.0.3#65b1faab906a4b2abfc743eacac4f21745c00d67" }
-dependencies = [
-    { name = "numpy" },
 ]
 
 [[package]]
