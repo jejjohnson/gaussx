@@ -13,7 +13,7 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
-from gaussx._distributions._gaussian import _LOG_2PI
+from gaussx._gaussians._gaussian import _LOG_2PI
 
 
 def variational_elbo_gaussian(

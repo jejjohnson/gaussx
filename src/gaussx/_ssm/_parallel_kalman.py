@@ -45,8 +45,8 @@ import jax.scipy.linalg
 import lineax as lx
 from jaxtyping import Array, Bool, Float
 
-from gaussx._distributions._gaussian import _LOG_2PI
 from gaussx._einx import einsum, rearrange, reduce, repeat
+from gaussx._gaussians._gaussian import _LOG_2PI
 from gaussx._linalg._symmetrize import symmetrize
 from gaussx._primitives._logdet import cholesky_logdet
 from gaussx._ssm._kalman import (

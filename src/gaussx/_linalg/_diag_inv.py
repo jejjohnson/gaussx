@@ -196,7 +196,7 @@ def diag_inv(
     n = operator.in_size()
 
     if method == "auto":
-        structured = _diag_inv_structured(
+        structured = diag_inv_structured(
             operator, pinv=pinv, num_probes=num_probes, key=key, solver=solver
         )
         if structured is not None:
@@ -232,21 +232,29 @@ def diag_inv(
     raise ValueError(msg)
 
 
-def _diag_inv_structured(
+def diag_inv_structured(
     operator: lx.AbstractLinearOperator,
     *,
-    pinv: bool,
-    num_probes: int,
-    key: jax.Array | None,
-    solver: AbstractSolveStrategy | None,
+    pinv: bool = False,
+    num_probes: int = 30,
+    key: jax.Array | None = None,
+    solver: AbstractSolveStrategy | None = None,
 ) -> Float[Array, " N"] | None:
-    """The exact structured path for diag(A⁻¹), or ``None`` if none applies.
+    """Exact diag(A⁻¹) from the structure of A, or ``None`` if A has none.
 
-    Also used by `pyrox_gauss.MultivariateNormalPrecision` for its marginal variances.
+        diag(A⁻¹)_i = [A⁻¹]_ii
+
+    The structured paths of `diag_inv` (a diagonal, block-diagonal, symmetric
+    low-rank, block-tridiagonal, Kronecker, Kronecker-sum or shifted-Kronecker
+    operator, a sparse operator with a `SparseCholeskySolver`, and a scalar
+    multiple or the negative of any of them), without its fallback. `diag_inv`
+    factors or probes an operator that has none of these; this function returns
+    ``None`` for it, so the caller chooses what to do instead.
 
     Args:
         operator: The operator A.
-        pinv: Return the diagonal of A⁺ instead.
+        pinv: Return the diagonal of the pseudo-inverse A⁺ instead (the
+            eigenvalue-based paths only).
         num_probes: Passed on to the recursive calls on blocks and factors.
         key: Passed on to the recursive calls.
         solver: Solve strategy; a `SparseCholeskySolver` enables the sparse
@@ -254,9 +262,25 @@ def _diag_inv_structured(
 
     Returns:
         diag(A⁻¹) (or diag(A⁺)), or ``None`` when no structured path applies.
+
+    Examples:
+        A diagonal operator has a structured path:
+
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
+        >>> import gaussx
+        >>> diagonal = lx.DiagonalLinearOperator(jnp.array([2.0, 4.0]))
+        >>> gaussx.diag_inv_structured(diagonal).tolist()
+        [0.5, 0.25]
+
+        A dense matrix has none:
+
+        >>> dense = lx.MatrixLinearOperator(jnp.array([[2.0, 1.0], [1.0, 3.0]]))
+        >>> gaussx.diag_inv_structured(dense) is None
+        True
     """
     if isinstance(operator, lx.TaggedLinearOperator):
-        return _diag_inv_structured(
+        return diag_inv_structured(
             operator.operator,
             pinv=pinv,
             num_probes=num_probes,
@@ -265,7 +289,7 @@ def _diag_inv_structured(
         )
     if isinstance(operator, lx.MulLinearOperator | lx.DivLinearOperator):
         # diag((c A)⁻¹) = diag(A⁻¹) / c, also for the pseudo-inverse (gh-365).
-        inner = _diag_inv_structured(
+        inner = diag_inv_structured(
             operator.operator,
             pinv=pinv,
             num_probes=num_probes,
@@ -287,7 +311,7 @@ def _diag_inv_structured(
         # diag((c A)⁻¹) = diag(A⁻¹) / c
         return inner / operator.scalar
     if isinstance(operator, lx.NegLinearOperator):
-        inner = _diag_inv_structured(
+        inner = diag_inv_structured(
             operator.operator,
             pinv=pinv,
             num_probes=num_probes,
@@ -589,3 +613,7 @@ def _xdiag_sampler(template: Float[Array, " N"], num_probes: int):
     if 2 * math.log2(max(num_probes, 1)) - n <= _SIGN_DEPENDENCE_LOG2:
         return matfree.stochtrace.sampler_signs(template, num=num_probes)
     return matfree.stochtrace.sampler_normal(template, num=num_probes)
+
+
+# The name before it was public; pyrox-gauss imported it (gh-924).
+_diag_inv_structured = diag_inv_structured

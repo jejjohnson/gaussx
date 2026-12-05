@@ -1,0 +1,283 @@
+"""UDL factorisation Λ = U D Uᵀ of a block-tridiagonal matrix Λ.
+
+U is unit upper block-bidiagonal and D block-diagonal: the banded analogue of
+an L D Lᵀ decomposition, computed last block first.
+"""
+
+from __future__ import annotations
+
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import jax.scipy.linalg as jsl
+from jaxtyping import Array, Float
+
+from gaussx._einx import einsum, rearrange
+from gaussx._operators._block_tridiag import BlockTriDiag
+
+
+def _cho_solve(chol: Float[Array, "d d"], rhs: Array) -> Array:
+    """Solve A v = b from the lower Cholesky factor L_A of A.
+
+    Args:
+        chol: Lower Cholesky factor L_A, with L_A L_Aᵀ = A.
+        rhs: Right-hand side b, a vector or a matrix.
+
+    Returns:
+        The solution v = A⁻¹ b.
+    """
+    # v = (L_A L_Aᵀ)⁻¹ b
+    return jsl.cho_solve((chol, True), rhs)
+
+
+def _cho_inv(chol: Float[Array, "d d"]) -> Float[Array, "d d"]:
+    """Inverse A⁻¹ from the lower Cholesky factor L_A of A.
+
+    Args:
+        chol: Lower Cholesky factor L_A.
+
+    Returns:
+        The dense inverse A⁻¹.
+    """
+    identity = jnp.eye(chol.shape[0], dtype=chol.dtype)
+    # A⁻¹ = (L_A L_Aᵀ)⁻¹ I
+    return _cho_solve(chol, identity)
+
+
+class UDLDecomposition(eqx.Module):
+    """Banded factorisation Λ_x = U D Uᵀ of a block-tridiagonal precision.
+
+        D_T−1 = [Λ_x]_T−1,T−1
+        U_tᵀ = D_t+1⁻¹ [Λ_x]_t+1,t
+        D_t = [Λ_x]_t,t − [Λ_x]_t+1,tᵀ D_t+1⁻¹ [Λ_x]_t+1,t
+
+    for blocks t = 0, …, T − 1 of size D_x. U is unit upper
+    block-bidiagonal with super-diagonal blocks U_t, D = blockdiag(D_0, …,
+    D_T−1), and [Λ_x]_t,t and [Λ_x]_t+1,t are the diagonal and sub-diagonal
+    blocks of Λ_x; the recurrence runs backward through Schur complements.
+
+    This is not the Cholesky factor of Λ_x. For a Gauss-Markov chain
+    x_t+1 = F_t x_t + η_t+1 with η_t+1 ~ 𝒩(0, Σ_η,t+1) and
+    x₀ ~ 𝒩(μ_x,0, Σ_x,0), the blocks are exactly U_tᵀ = −F_t, D_t = Σ_η,t⁻¹
+    for t ≥ 1 and D_0 = Σ_x,0⁻¹, so one pass turns a precision-form
+    posterior into a state-space model that can be sampled (see
+    `udl_to_ssm_params`). Here F_t maps x_t to x_t+1, so it is the array
+    ``A[t]``; `kalman_filter` indexes the same matrix by the state it
+    arrives at.
+
+    Every method costs O(T D_x³) (or O(T D_x²) for `solve`) and never forms
+    the dense T D_x × T D_x matrix.
+
+    Attributes:
+        U_sub: Sub-diagonal blocks U_tᵀ = D_t+1⁻¹ [Λ_x]_t+1,t of Uᵀ.
+        D_diag: Block-diagonal factors D_t.
+        chol_D: Lower Cholesky factors L_D,t of each D_t, cached for
+            `solve` and `logdet`.
+
+    Examples:
+        Factorise a small chain precision, then solve and take the
+        log-determinant through the factors:
+
+        >>> import jax.numpy as jnp
+        >>> import gaussx
+        >>> diag = jnp.broadcast_to(2.0 * jnp.eye(2), (4, 2, 2))
+        >>> sub = jnp.broadcast_to(-0.5 * jnp.eye(2), (3, 2, 2))
+        >>> precision = gaussx.BlockTriDiag(diag, sub)
+        >>> udl = gaussx.udl_decomposition(precision)
+        >>> udl.num_blocks, udl.block_size
+        (4, 2)
+        >>> dense = precision.as_matrix()
+        >>> rhs = jnp.arange(8.0)
+        >>> bool(jnp.allclose(dense @ udl.solve(rhs), rhs, atol=1e-4))
+        True
+        >>> bool(jnp.allclose(udl.logdet(), jnp.linalg.slogdet(dense)[1]))
+        True
+
+        Reassembling the factors gives back Λ_x:
+
+        >>> rebuilt = udl.as_block_tridiag().as_matrix()
+        >>> bool(jnp.allclose(rebuilt, dense, atol=1e-5))
+        True
+    """
+
+    U_sub: Float[Array, "Tm1 d d"]
+    D_diag: Float[Array, "T d d"]
+    chol_D: Float[Array, "T d d"]
+
+    @property
+    def num_blocks(self) -> int:
+        """Number of blocks T."""
+        return self.D_diag.shape[0]
+
+    @property
+    def block_size(self) -> int:
+        """Block size D_x."""
+        return self.D_diag.shape[1]
+
+    def solve(self, rhs: Float[Array, " Td"]) -> Float[Array, " Td"]:
+        """Solve Λ_x v = b through the factors in O(T D_x²).
+
+            U a = b,   D c = a,   Uᵀ v = c
+
+        Algorithm:
+            1. Backward sweep: a_T−1 = b_T−1, a_t = b_t − U_t a_t+1.
+            2. Block-diagonal solve c_t = D_t⁻¹ a_t with the cached
+               Cholesky factors.
+            3. Forward sweep: v_0 = c_0, v_t = c_t − U_t−1ᵀ v_t−1.
+
+        Args:
+            rhs: Right-hand side b, stacked over the T blocks.
+
+        Returns:
+            The solution v = Λ_x⁻¹ b, stacked like ``rhs``.
+        """
+        num_blocks, block_size = self.num_blocks, self.block_size
+        rhs_blocks = rearrange(
+            rhs, "(block state) -> block state", block=num_blocks, state=block_size
+        )
+
+        # --- backward sweep ---
+        def _backward(upper_solution_next, inputs):
+            rhs_t, upper_t_transpose = inputs
+            # U_t a_t+1
+            coupling = einsum(
+                upper_t_transpose, upper_solution_next, "next state, next -> state"
+            )
+            # a_t = b_t − U_t a_t+1
+            upper_solution_t = rhs_t - coupling
+            return upper_solution_t, upper_solution_t
+
+        _, upper_solution_rest = jax.lax.scan(
+            _backward, rhs_blocks[-1], (rhs_blocks[:-1], self.U_sub), reverse=True
+        )
+        upper_solution = jnp.concatenate([upper_solution_rest, rhs_blocks[-1:]])
+
+        # --- block-diagonal solve ---
+        # c_t = D_t⁻¹ a_t
+        diagonal_solution = jax.vmap(_cho_solve)(self.chol_D, upper_solution)
+
+        # --- forward sweep ---
+        def _forward(solution_prev, inputs):
+            diagonal_solution_t, upper_prev_transpose = inputs
+            # v_t = c_t − U_t−1ᵀ v_t−1
+            solution_t = diagonal_solution_t - upper_prev_transpose @ solution_prev
+            return solution_t, solution_t
+
+        _, solution_rest = jax.lax.scan(
+            _forward, diagonal_solution[0], (diagonal_solution[1:], self.U_sub)
+        )
+        solution = jnp.concatenate([diagonal_solution[:1], solution_rest])
+        return rearrange(solution, "block state -> (block state)")
+
+    def logdet(self) -> Float[Array, ""]:
+        """Log-determinant of Λ_x from the cached factors.
+
+            log det Λ_x = ∑_t log det D_t = 2 ∑_t ∑_d log [L_D,t]_dd
+
+        Returns:
+            The scalar log det Λ_x.
+        """
+        # log [L_D,t]_dd
+        log_diag = jnp.log(jnp.diagonal(self.chol_D, axis1=-2, axis2=-1))
+        # log det Λ_x = 2 ∑_t ∑_d log [L_D,t]_dd
+        return 2.0 * jnp.sum(log_diag)
+
+    def as_block_tridiag(self) -> BlockTriDiag:
+        """Reassemble Λ_x = U D Uᵀ as a `BlockTriDiag`.
+
+            [Λ_x]_t+1,t = D_t+1 U_tᵀ
+            [Λ_x]_t,t = D_t + U_t D_t+1 U_tᵀ
+
+        which inverts the recurrence of the factorisation.
+
+        Returns:
+            The block-tridiagonal precision Λ_x.
+        """
+        if self.U_sub.shape[0] == 0:
+            # One block: Λ_x = D_0 (einx cannot contract the empty axis).
+            return BlockTriDiag(self.D_diag, self.U_sub)
+        # [Λ_x]_t+1,t = D_t+1 U_tᵀ
+        sub_blocks = einsum(
+            self.D_diag[1:],
+            self.U_sub,
+            "block row mid, block mid col -> block row col",
+        )
+        # U_t D_t+1 U_tᵀ
+        future = einsum(
+            self.U_sub,
+            sub_blocks,
+            "block mid row, block mid col -> block row col",
+        )
+        # [Λ_x]_t,t = D_t + U_t D_t+1 U_tᵀ, for t < T − 1
+        diag_blocks = self.D_diag.at[:-1].add(future)
+        return BlockTriDiag(diag_blocks, sub_blocks)
+
+
+def udl_decomposition(precision: BlockTriDiag) -> UDLDecomposition:
+    """Factorise a symmetric block-tridiagonal precision as Λ_x = U D Uᵀ.
+
+        D_T−1 = [Λ_x]_T−1,T−1
+        U_tᵀ = D_t+1⁻¹ [Λ_x]_t+1,t
+        D_t = [Λ_x]_t,t − [Λ_x]_t+1,tᵀ D_t+1⁻¹ [Λ_x]_t+1,t
+
+    Runs the backward Schur-complement recurrence as a `jax.lax.scan` from
+    the last block to the first, at O(T D_x³) time and O(T D_x²) memory.
+    Each D_t is Cholesky-factored on the fly, so the input must be positive
+    definite.
+
+    Algorithm:
+        1. Factor the last diagonal block, D_T−1 = [Λ_x]_T−1,T−1.
+        2. For t = T − 2, …, 0, solve for U_tᵀ against D_t+1, form the
+           Schur complement D_t and factor it.
+
+    Args:
+        precision: Symmetric positive-definite precision Λ_x with T
+            diagonal blocks of size D_x.
+
+    Returns:
+        The `UDLDecomposition` of ``precision``.
+
+    Examples:
+        >>> import jax.numpy as jnp
+        >>> import gaussx
+        >>> diag = jnp.broadcast_to(2.0 * jnp.eye(2), (4, 2, 2))
+        >>> sub = jnp.broadcast_to(-0.5 * jnp.eye(2), (3, 2, 2))
+        >>> udl = gaussx.udl_decomposition(gaussx.BlockTriDiag(diag, sub))
+        >>> udl.U_sub.shape, udl.D_diag.shape
+        ((3, 2, 2), (4, 2, 2))
+
+        The last factor block is the last diagonal block of Λ_x:
+
+        >>> bool(jnp.allclose(udl.D_diag[-1], diag[-1]))
+        True
+    """
+    last_factor = precision.diagonal[-1]
+    # L_D,T−1 L_D,T−1ᵀ = D_T−1
+    last_chol = jnp.linalg.cholesky(last_factor)
+
+    def _step(carry, inputs):
+        _, chol_next = carry
+        diag_block, sub_block = inputs
+        # U_tᵀ = D_t+1⁻¹ [Λ_x]_t+1,t
+        upper_transpose = _cho_solve(chol_next, sub_block)
+        # [Λ_x]_t+1,tᵀ D_t+1⁻¹ [Λ_x]_t+1,t
+        schur_correction = einsum(
+            sub_block, upper_transpose, "next row, next col -> row col"
+        )
+        # D_t = [Λ_x]_t,t − [Λ_x]_t+1,tᵀ D_t+1⁻¹ [Λ_x]_t+1,t
+        factor = diag_block - schur_correction
+        # L_D,t L_D,tᵀ = D_t
+        chol = jnp.linalg.cholesky(factor)
+        return (factor, chol), (upper_transpose, factor, chol)
+
+    _, (upper_transposes, factor_rest, chol_rest) = jax.lax.scan(
+        _step,
+        (last_factor, last_chol),
+        (precision.diagonal[:-1], precision.sub_diagonal),
+        reverse=True,
+    )
+    factors = jnp.concatenate(
+        [factor_rest, rearrange(last_factor, "row col -> 1 row col")]
+    )
+    chols = jnp.concatenate([chol_rest, rearrange(last_chol, "row col -> 1 row col")])
+    return UDLDecomposition(U_sub=upper_transposes, D_diag=factors, chol_D=chols)

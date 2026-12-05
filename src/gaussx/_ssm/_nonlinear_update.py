@@ -18,9 +18,9 @@ import jax.scipy.linalg as jsla
 import lineax as lx
 from jaxtyping import Array, Bool, Float
 
-from gaussx._distributions._gaussian import _LOG_2PI
-from gaussx._distributions._joseph import joseph_update
 from gaussx._einx import einsum, rearrange
+from gaussx._gaussians._gaussian import _LOG_2PI
+from gaussx._gaussians._joseph import joseph_update
 from gaussx._linalg._linalg import solve_rows
 from gaussx._linalg._symmetrize import symmetrize
 from gaussx._quadrature._assembly import assemble_propagation_result

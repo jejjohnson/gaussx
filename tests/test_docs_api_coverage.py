@@ -53,11 +53,12 @@ def _public_api() -> set[str]:
 # The page each layer is documented on, keyed by the defining module's
 # package (``obj.__module__``, truncated to two components).
 _PAGE_OF_PACKAGE = {
-    "gaussx._distributions": "distributions.md",
-    "gaussx._expfam": "distributions.md",
-    "gaussx._gmrf": "gmrf.md",
+    "gaussx._deprecation": "primitives.md",
+    "gaussx._gaussians": "distributions.md",
+    "gaussx._builders": "gmrf.md",
     "gaussx._gp": "gp.md",
-    "gaussx._inference": "inference.md",
+    "gaussx._approximate": "inference.md",
+    "gaussx._ensemble": "inference.md",
     "gaussx._linalg": "linalg.md",
     "gaussx._operators": "operators.md",
     "gaussx._preconditioners": "solvers.md",
@@ -89,6 +90,25 @@ _PAGE_EXCEPTIONS = {
     # Defined in _operators because it returns a LowRankUpdate, documented with
     # nystrom_factors, which computes it (gh-923).
     "randomized_nystrom": "randomized.md",
+    # Matrix code that left the Gaussian folders (gh-925). Each stays on the page
+    # of the method it serves until the pages are divided by package (gh-927).
+    "project": "distributions.md",
+    "quadratic_form": "distributions.md",
+    "add_jitter": "distributions.md",
+    "gauss_newton_operator": "inference.md",
+    "gauss_newton_precision": "inference.md",
+    "ggn_diagonal": "inference.md",
+    "hutchinson_hessian_diag": "inference.md",
+    "UDLDecomposition": "ssm.md",
+    "udl_decomposition": "ssm.md",
+    # They interpolate the smoothed states of a state-space model, so they are
+    # defined in _ssm; the page that explains them is the GP one (gh-926).
+    "conditional_interpolate": "gp.md",
+    "rts_interpolate": "gp.md",
+    # The quantiles moved the other way, into _gaussians.
+    "mixture_quantile": "primitives.md",
+    "mixture_quantile_gaussian_approx": "primitives.md",
+    "Chandrupatla": "primitives.md",
 }
 
 

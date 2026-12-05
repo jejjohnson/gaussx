@@ -15,6 +15,7 @@ These functions use a cheaper route than the dense formula; the general verbs ar
 | `conditional_variance(K_XX_diag, K_XZ, A_X, S_u=None)` | The diagonal of the Schur complement, plus `diag(A_X S_u A_Xᵀ)` when `S_u` is given. Negative base variances are clamped to zero. |
 | `diag_conditional_variance(K_XX_diag, K_XZ, A_X)` | `diag(K_XX − A_X K_ZX)`, the same without the variational term. |
 | `diag_inv(op, *, method="auto", ...)` | `diag(A⁻¹)`, the marginal variances of a precision, without forming the inverse. Structured operators take an exact path. |
+| `diag_inv_structured(op, *, pinv=False, ...)` | The exact structured paths of `diag_inv` alone; returns `None` for an operator that has none. |
 | `selected_inverse(op)` | The band of `Q⁻¹` for a symmetric positive-definite `BlockTriDiag`, as a `BlockTriDiag`. |
 | `discrete_lyapunov_solve(G, Q)` | Solves `P − G P Gᵀ = Q` through the eigendecomposition of `G`. |
 | `EigenDecomposition.from_matrix(A, symmetric=None)` | A precomputed `A = V diag(λ) V⁻¹`; `.solve_shifted(b, shift)` solves `(A − σI) x = b` for any shift. |

@@ -152,20 +152,22 @@ NO_X64_TESTS := tests/primitives \
 	tests/strategies/test_fitc_preconditioner.py \
 	tests/strategies/test_preconditioned_slq.py \
 	tests/strategies/test_logdet_control_variate.py \
-	tests/inference/test_natural_gradient.py \
-	tests/inference/test_site_posterior.py \
-	tests/inference/test_site_evidence.py \
+	tests/approximate/test_natural_gradient.py \
+	tests/linalg/test_gauss_newton.py \
+	tests/linalg/test_quadratic.py \
+	tests/approximate/test_site_posterior.py \
+	tests/approximate/test_site_evidence.py \
 	tests/gp/test_predictive_variance.py \
 	tests/quadrature/test_callable_likelihood.py \
-	tests/distributions/test_conditional.py \
-	tests/distributions/test_information.py \
-	tests/distributions/test_gaussian.py \
-	tests/distributions/test_gaussian_bbmm.py \
-	tests/distributions/test_kl_divergence.py \
-	tests/distributions/test_sample_mvn.py \
-	tests/distributions/test_sample_dtype.py \
-	tests/inference/test_ensemble_da.py \
-	tests/inference/test_ensemble_smoother.py \
+	tests/gaussians/test_conditional.py \
+	tests/gaussians/test_information.py \
+	tests/gaussians/test_gaussian.py \
+	tests/gaussians/test_gaussian_bbmm.py \
+	tests/gaussians/test_kl_divergence.py \
+	tests/gaussians/test_sample_mvn.py \
+	tests/gaussians/test_sample_dtype.py \
+	tests/ensemble/test_ensemble_da.py \
+	tests/ensemble/test_ensemble_smoother.py \
 	tests/ssm/test_sigma_point_update.py \
 	tests/ssm/test_kalman.py \
 	tests/ssm/test_rts_sample.py \

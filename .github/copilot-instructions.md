@@ -9,7 +9,7 @@ rules).
 The essentials, in case you only read this file:
 
 - One package, `src/gaussx/`: private subpackages by layer (`_primitives`,
-  `_operators`, `_strategies`, `_distributions`, `_gp`, `_ssm`, …), public
+  `_operators`, `_strategies`, `_gaussians`, `_gp`, `_ssm`, …), public
   API in `gaussx.__all__`. Search [`docs/capabilities.md`](../docs/capabilities.md)
   before writing a helper.
 - Keep the three contracts in `AGENTS.md`:

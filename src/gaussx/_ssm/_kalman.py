@@ -12,8 +12,8 @@ import jax.numpy as jnp
 import lineax as lx
 from jaxtyping import Array, Bool, Float
 
-from gaussx._distributions._gaussian import _LOG_2PI
 from gaussx._einx import einsum, repeat
+from gaussx._gaussians._gaussian import _LOG_2PI
 from gaussx._linalg._linalg import sandwich, solve_rows
 from gaussx._linalg._symmetrize import symmetrize
 from gaussx._ssm._utils import (

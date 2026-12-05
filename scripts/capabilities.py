@@ -97,7 +97,7 @@ TOOLKITS = [
     "gaussx/_strategies/_dispatch.py",
     "gaussx/_strategies/_tolerances.py",
     "gaussx/_strategies/_lineax.py",
-    "gaussx/_distributions/_utils.py",
+    "gaussx/_gaussians/_utils.py",
     "gaussx/_ssm/_utils.py",
 ]
 

@@ -32,6 +32,7 @@ from gaussx._ssm._infinite_horizon_kalman import (
     infinite_horizon_filter,
     infinite_horizon_smoother,
 )
+from gaussx._ssm._interpolation import conditional_interpolate, rts_interpolate
 from gaussx._ssm._kalman import (
     FilterState,
     kalman_filter,
@@ -82,8 +83,6 @@ from gaussx._ssm._ssm_natural import (
     ssm_to_naturals,
 )
 from gaussx._ssm._udl import (
-    UDLDecomposition,
-    udl_decomposition,
     udl_from_ssm_params,
     udl_to_ssm_params,
 )
@@ -107,8 +106,8 @@ __all__ = [
     "SDEKernel",
     "SDEParams",
     "SumSDE",
-    "UDLDecomposition",
     "cavity_from_marginal",
+    "conditional_interpolate",
     "cvi_update_sites",
     "dare",
     "discretize_mfd",
@@ -135,6 +134,7 @@ __all__ = [
     "parallel_rts_smoother",
     "preconditioned_transition",
     "process_noise_covariance",
+    "rts_interpolate",
     "rts_sample",
     "rts_smoother",
     "sde_autocovariance",
@@ -151,7 +151,6 @@ __all__ = [
     "sqrt_rts_step",
     "ssm_to_expectations",
     "ssm_to_naturals",
-    "udl_decomposition",
     "udl_from_ssm_params",
     "udl_to_ssm_params",
 ]

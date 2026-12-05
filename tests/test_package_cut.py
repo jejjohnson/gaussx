@@ -2,8 +2,11 @@
 
 The two folders are to become the package ``gaussx-sketch``, the lowest of the
 three packages gaussx is split into, so they may import third-party libraries,
-``gaussx._einx`` and each other, and nothing else of gaussx. The check covers
-imports at module scope and inside functions.
+``gaussx._einx`` and each other, and nothing else of gaussx. The folders that
+compute with a probability law (``INFER_FOLDERS``) become ``gaussx-infer``, the
+highest package, and everything else becomes ``gaussx-linalg``, which may not
+import them (gh-925). The checks cover imports at module scope and inside
+functions.
 
 matfree stays out as well: ``import gaussx._randomized`` runs
 ``gaussx/__init__.py``, which loads everything, so the import statements are
@@ -24,6 +27,24 @@ if not SRC.is_dir():
     pytest.skip("src/ is not present", allow_module_level=True)
 
 SKETCH_FOLDERS = ("_sketching", "_randomized")
+# Folders that compute with a probability law; they become ``gaussx-infer``.
+INFER_FOLDERS = (
+    "_approximate",
+    "_ensemble",
+    "_gaussians",
+    "_gp",
+    "_quadrature",
+    "_ssm",
+)
+# The Gaussian folders each one may import: the edges point one way (gh-926).
+INFER_EDGES = {
+    "_gaussians": set(),
+    "_quadrature": {"_gaussians"},
+    "_gp": {"_gaussians"},
+    "_ssm": {"_gaussians", "_quadrature"},
+    "_ensemble": set(),
+    "_approximate": {"_gaussians", "_quadrature", "_gp"},
+}
 ALLOWED = ("gaussx._einx", "gaussx._sketching", "gaussx._randomized")
 THIRD_PARTY = {"einx", "equinox", "jax", "jaxtyping", "lineax"}
 
@@ -84,6 +105,46 @@ def test_the_sketch_folders_import_only_their_declared_libraries(folder: str) ->
         for name in _top_level_imports(path) - permitted
     }
     assert not offenders, "\n".join(sorted(offenders))
+
+
+def _package(module: str) -> str:
+    """The package a ``gaussx.`` module goes to: sketch, infer or linalg."""
+    folder = module.split(".")[1] if "." in module else ""
+    if folder in SKETCH_FOLDERS:
+        return "sketch"
+    if folder in INFER_FOLDERS:
+        return "infer"
+    return "linalg"
+
+
+def test_the_linear_algebra_imports_no_gaussian_module() -> None:
+    """Everything outside the sketch and Gaussian folders becomes ``gaussx-linalg``."""
+    offenders = []
+    for path in sorted(SRC.rglob("*.py")):
+        relative = path.relative_to(SRC)
+        if relative.as_posix() == "__init__.py":
+            # The re-export list of the whole package.
+            continue
+        if _package(f"gaussx.{relative.parts[0]}") != "linalg":
+            continue
+        offenders += [
+            f"{relative}:{line} imports {module}"
+            for line, module in _gaussx_imports(path)
+            if _package(module) == "infer"
+        ]
+    assert not offenders, "\n".join(offenders)
+
+
+@pytest.mark.parametrize("folder", INFER_FOLDERS)
+def test_the_gaussian_folders_import_each_other_one_way(folder: str) -> None:
+    permitted = INFER_EDGES[folder] | {folder}
+    offenders = [
+        f"{path.relative_to(SRC)}:{line} imports {module}"
+        for path in sorted((SRC / folder).rglob("*.py"))
+        for line, module in _gaussx_imports(path)
+        if _package(module) == "infer" and module.split(".")[1] not in permitted
+    ]
+    assert not offenders, "\n".join(offenders)
 
 
 def test_the_check_sees_an_import_inside_a_function(tmp_path: Path) -> None:

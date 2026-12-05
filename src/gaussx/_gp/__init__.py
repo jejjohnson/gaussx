@@ -23,7 +23,6 @@ from gaussx._gp._base_conditional import sparse_conditional
 from gaussx._gp._collapsed_elbo import collapsed_elbo
 from gaussx._gp._elbo import variational_elbo_gaussian, variational_elbo_mc
 from gaussx._gp._gauss_kl import gauss_kl
-from gaussx._gp._interpolation import conditional_interpolate, rts_interpolate
 from gaussx._gp._kronecker_gp import (
     kronecker_mll,
     kronecker_posterior_predictive,
@@ -59,7 +58,6 @@ __all__ = [
     "PredictionCache",
     "build_prediction_cache",
     "collapsed_elbo",
-    "conditional_interpolate",
     "gauss_kl",
     "kronecker_mll",
     "kronecker_posterior_predictive",
@@ -75,7 +73,6 @@ __all__ = [
     "predict_variance",
     "predictive_variance_sbpv",
     "predictive_variance_spv",
-    "rts_interpolate",
     "sparse_conditional",
     "svgp_variance_adjustment",
     "unwhiten",

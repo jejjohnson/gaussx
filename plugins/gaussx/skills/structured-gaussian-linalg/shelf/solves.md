@@ -34,6 +34,7 @@ Each verb takes any `lineax` operator and picks a rule from its structure, so bu
 | `mixture_quantile(cdf_fn, q, lower, upper)`, `Chandrupatla(rtol, atol)` | Inverts a CDF by bracketed root finding; `Chandrupatla` is the default root finder. |
 | `mixture_quantile_gaussian_approx(means, stds, q)` | Quantiles of the Gaussian matched to an ensemble's mean and variance. |
 | `DenseFallbackWarning` | The warning a structured verb raises when it has to build the dense matrix. |
+| `GaussxDeprecationWarning` | The warning category of a deprecated gaussx name, a `DeprecationWarning` subclass to filter on. |
 
 ## Use it
 

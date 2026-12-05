@@ -31,7 +31,7 @@ def test_moved_name_says_where_it_went(name: str) -> None:
 @pytest.mark.parametrize("name", MOVED)
 def test_moved_name_is_not_public(name: str) -> None:
     assert name not in gaussx.__all__
-    assert not hasattr(gaussx._distributions, name)
+    assert not hasattr(gaussx._gaussians, name)
 
 
 def test_unknown_name_keeps_the_plain_message() -> None:

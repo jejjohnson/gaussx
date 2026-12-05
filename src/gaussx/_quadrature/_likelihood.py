@@ -10,7 +10,7 @@ import jax.numpy as jnp
 import lineax as lx
 from jaxtyping import Array, Float
 
-from gaussx._distributions._gaussian import _LOG_2PI, gaussian_log_prob
+from gaussx._gaussians._gaussian import _LOG_2PI, gaussian_log_prob
 from gaussx._primitives._trace import trace
 
 
