@@ -128,7 +128,7 @@ covers = "`solve`, `logdet`, `cholesky`, `sqrt`, `inv`, `diag`, `trace`, `eig`, 
 names = [
     "gaussx_linalg.cholesky", "gaussx_linalg.cholesky_logdet", "gaussx_linalg.DenseFallbackWarning", "gaussx_linalg.diag",
     "gaussx_linalg.GaussxDeprecationWarning",
-    "gaussx_linalg.eig", "gaussx_linalg.eigh_generalized", "gaussx_linalg.eigvals", "gaussx_linalg.estimate_spectral_bounds", "gaussx_linalg.frobenius_norm",
+    "gaussx_linalg.eig", "gaussx_linalg.eig_with_info", "gaussx_linalg.EigInfo", "gaussx_linalg.eigh_generalized", "gaussx_linalg.eigvals", "gaussx_linalg.estimate_spectral_bounds", "gaussx_linalg.frobenius_norm",
     "gaussx_linalg.inv", "gaussx_linalg.inv_quad_logdet", "gaussx_linalg.logdet",
     "gaussx_infer.mixture_quantile_gaussian_approx", "gaussx_linalg.pseudo_logdet", "gaussx_linalg.root_decomposition",
     "gaussx_linalg.root_inv_decomposition", "gaussx_linalg.RootDecomposition", "gaussx_linalg.solve", "gaussx_linalg.sqrt", "gaussx_linalg.sqrt_inv_matmul",
@@ -404,7 +404,7 @@ skill = "gaussians-and-recipes"
 covers = "BLR, damped natural updates, Gauss–Newton, Laplace"
 names = [
     "gaussx_infer.blr_diag_update", "gaussx_infer.blr_full_update", "gaussx_infer.cavity_distribution",
-    "gaussx_infer.damped_natural_update", "gaussx_linalg.gauss_newton_operator", "gaussx_linalg.gauss_newton_precision",
+    "gaussx_infer.damped_natural_update", "gaussx_linalg.gauss_newton_operator", "gaussx_linalg.gauss_newton_precision", "gaussx_linalg.hessian_operator",
     "gaussx_infer.gaussian_expected_log_lik", "gaussx_linalg.ggn_diagonal", "gaussx_linalg.hutchinson_hessian_diag",
     "gaussx_infer.laplace_model", "gaussx_infer.laplace_result", "gaussx_infer.LaplaceModel", "gaussx_infer.LaplaceResult",
     "gaussx_infer.log_marginal_likelihood", "gaussx_infer.newton_update", "gaussx_infer.riemannian_psd_correction",

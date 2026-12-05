@@ -21,6 +21,7 @@ from gaussx_linalg._linalg._gauss_newton import (
     gauss_newton_operator,
     gauss_newton_precision,
 )
+from gaussx_linalg._linalg._hessian import hessian_operator
 from gaussx_linalg._linalg._linalg import (
     cov_transform,
     diag_conditional_variance,
@@ -59,6 +60,7 @@ __all__ = [
     "discrete_lyapunov_solve",
     "gauss_newton_operator",
     "gauss_newton_precision",
+    "hessian_operator",
     "kronecker_sum_solve",
     "project",
     "quadratic_form",

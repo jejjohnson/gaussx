@@ -54,6 +54,7 @@ from gaussx_linalg._linalg._gauss_newton import (
     gauss_newton_operator as gauss_newton_operator,
     gauss_newton_precision as gauss_newton_precision,
 )
+from gaussx_linalg._linalg._hessian import hessian_operator as hessian_operator
 from gaussx_linalg._linalg._project import project as project
 from gaussx_linalg._linalg._quadratic import (
     add_jitter as add_jitter,
@@ -115,6 +116,7 @@ from gaussx_linalg._preconditioners import (
 )
 from gaussx_linalg._primitives import (
     DenseFallbackWarning as DenseFallbackWarning,
+    EigInfo as EigInfo,
     EstimateInfo as EstimateInfo,
     RootDecomposition as RootDecomposition,
     SumOfKroneckersSqrt as SumOfKroneckersSqrt,
@@ -123,6 +125,7 @@ from gaussx_linalg._primitives import (
     diag as diag,
     diag_with_info as diag_with_info,
     eig as eig,
+    eig_with_info as eig_with_info,
     eigh_generalized as eigh_generalized,
     eigvals as eigvals,
     estimate_spectral_bounds as estimate_spectral_bounds,
@@ -234,6 +237,7 @@ __all__ = [
     "DenseSolver",
     "DiagonalSplit",
     "DiagonalizedOperator",
+    "EigInfo",
     "EigenDecomposition",
     "EstimateInfo",
     "FITCPreconditioner",
@@ -301,6 +305,7 @@ __all__ = [
     "diagonal_tag",
     "discrete_lyapunov_solve",
     "eig",
+    "eig_with_info",
     "eigh_generalized",
     "eigvals",
     "estimate_spectral_bounds",
@@ -312,6 +317,7 @@ __all__ = [
     "ggn_diagonal",
     "grid_coupling_indices",
     "grid_data",
+    "hessian_operator",
     "hutchinson_hessian_diag",
     "iid_precision",
     "interpolation_operator",
