@@ -61,6 +61,7 @@ from gaussx_infer._gaussians import (
 )
 from gaussx_infer._gaussians._conditional import (
     LinearGaussianPosterior as LinearGaussianPosterior,
+    condition_linear as condition_linear,
     conditional as conditional,
     linear_gaussian_update as linear_gaussian_update,
 )
@@ -286,6 +287,7 @@ __all__ = [
     "cavity_distribution",
     "cavity_from_marginal",
     "collapsed_elbo",
+    "condition_linear",
     "conditional",
     "conditional_interpolate",
     "cost_expectation",

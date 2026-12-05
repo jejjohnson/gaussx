@@ -16,6 +16,7 @@ Each is a plain function of `(loc, cov_operator)`; no distribution object is nee
 | `kl_standard_normal(m, S, *, solver=None, key=None)` | `KL(N(m, S) ‖ N(0, I))`, the prior term of a variational bound, with no inversion. |
 | `quadratic_form(operator, x, *, solver=None)` | `xᵀ A⁻¹ x` from one solve. |
 | `conditional(loc, cov, obs_idx, obs_values, *, solver=None)` | `p(x_A \| x_B = b)` from a joint. Returns `(mean, cov_operator)` over the unobserved indices. |
+| `condition_linear(state, H, y, *, noise=None)` | Conditions a `GaussianState` on a few linear observations `H x = y` (exact when `noise=None`); the posterior covariance is a rank-M `LowRankUpdate` of the prior, so the prior is never formed. |
 | `linear_gaussian_update(prior_mean, prior_cov, obs_operator, obs_cov, obs, *, solver=None)` | The matrix-free posterior of a linear-Gaussian observation, as a `LinearGaussianPosterior(mean, cov)` whose covariance is a lazy operator. |
 | `information_diagnostics(jacobian, noise_cov, prior_cov)` | The averaging kernel, degrees of freedom for signal, information content, posterior covariance and retrieval-noise covariance of a linear retrieval, as an `InformationDiagnostics` of dense arrays. |
 | `sample_mvn(mean, covariance, *, key, num_samples=1)` | Draws from `𝒩(mean, K)` with a factor chosen from the structure of `K`. Shape `(num_samples, *batch, N)`. |
