@@ -18,8 +18,11 @@ fresh orthogonal vector instead, and that block of T_m decouples from e₁.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
+from typing import cast
 
+import einx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -50,11 +53,14 @@ class KrylovFunction(lx.AbstractLinearOperator):
     in tens of steps and one with a singularity near the spectrum (γ^(−ν)
     near 0) needs more. A start vector in an invariant subspace of A (the
     Krylov space stops growing) gives the exact f(A) v. Gradients with
-    respect to A's parameters flow through ordinary autodiff of the Lanczos
-    loop, which stores the N × m basis at each of the m steps. The result is
-    written as V_m f(T_m) V_mᵀ v with the basis built from a constant copy
-    of v, so it is linear in v and its derivative with respect to v is the
-    projected V_m f(T_m) V_mᵀ (f(A) itself at m = N), finite at v = 0.
+    respect to A's parameters, v and the array leaves of ``fn`` flow through
+    ordinary autodiff of the Lanczos loop, which stores the N × m basis at
+    each of the m steps, and through a Daleckii-Krein rule for f(T_m), which
+    stays finite when Ritz values coincide. The result is written as
+    V_m f(T_m) V_mᵀ v, the same value as ‖v‖₂ V_m f(T_m) e₁ but with no
+    ‖v‖, so its derivative is finite at v = 0. A parameter of f that should
+    be differentiated must be an array leaf of ``fn`` (an `equinox.Module`
+    or a `jax.tree_util.Partial`), not a value a lambda closes over.
     `as_matrix` applies `mv` to the N unit vectors.
 
     Args:
@@ -106,20 +112,16 @@ class KrylovFunction(lx.AbstractLinearOperator):
         self.tags = _to_frozenset(tags) | {lx.symmetric_tag}
 
     def mv(self, vector: Float[Array, " N"]) -> Float[Array, " N"]:
-        # V_m (N × m) with V_m e₁ = v / ‖v‖, and T_m = V_mᵀ A V_m. The basis is
-        # built from a constant copy of v, so the result below is linear in v
-        # and its derivative is finite at v = 0; the key only draws restart
-        # vectors after a breakdown, so a fixed one is fine
+        # V_m (N × m) with V_m e₁ = v / ‖v‖, and T_m = V_mᵀ A V_m; the key only
+        # draws restart vectors after a breakdown, so a fixed one is fine
         basis, projection, _ = lanczos_projection(
-            self.base.mv, jax.lax.stop_gradient(vector), self.lanczos_order, jr.key(0)
+            self.base.mv, vector, self.lanczos_order, jr.key(0)
         )
-        # T_m = S diag(θ) Sᵀ
-        ritz_values, small_vectors = jnp.linalg.eigh(projection)
         # V_mᵀ v = ‖v‖₂ e₁ (the other columns are orthogonal to v)
         projected = einsum(basis, vector, "n m, n -> m")
-        # f(T_m) V_mᵀ v = S diag(f(θ)) Sᵀ V_mᵀ v
-        weights = self.fn(ritz_values) * einsum(small_vectors, projected, "m k, m -> k")
-        coefficients = einsum(small_vectors, weights, "m k, k -> m")
+        params, static = eqx.partition(self.fn, eqx.is_inexact_array)
+        # f(T_m) V_mᵀ v
+        coefficients = _symmetric_function_apply(static, projection, params, projected)
         # f(A) v ≈ V_m f(T_m) V_mᵀ v = ‖v‖₂ V_m f(T_m) e₁
         return einsum(basis, coefficients, "n m, m -> n")
 
@@ -139,6 +141,97 @@ class KrylovFunction(lx.AbstractLinearOperator):
 
     def out_structure(self):
         return self.base.out_structure()
+
+
+def _rebuild(params: object, static: object) -> Callable[[Array], Array]:
+    """f from its inexact-array leaves and the rest (``eqx.combine``)."""
+    return cast("Callable[[Array], Array]", eqx.combine(params, static))
+
+
+@functools.partial(jax.custom_jvp, nondiff_argnums=(0,))
+def _symmetric_function_apply(
+    static: object,
+    matrix: Float[Array, "m m"],
+    params: object,
+    rhs: Float[Array, " m"],
+) -> Float[Array, " m"]:
+    """f(T) b for a small symmetric T, with f rebuilt from its leaves.
+
+        T = S diag(θ) Sᵀ,   f(T) b = S diag(f(θ)) Sᵀ b
+
+    Args:
+        static: The non-array part of f (from ``eqx.partition``).
+        matrix: The symmetric T (m × m).
+        params: The inexact-array leaves of f.
+        rhs: The vector b (m,).
+
+    Returns:
+        f(T) b (m,).
+    """
+    fn = _rebuild(params, static)
+    # T = S diag(θ) Sᵀ
+    values, vectors = jnp.linalg.eigh(matrix)
+    # Sᵀ b
+    coordinates = einsum(vectors, rhs, "m k, m -> k")
+    # S diag(f(θ)) Sᵀ b
+    return einsum(vectors, fn(values) * coordinates, "m k, k -> m")
+
+
+@_symmetric_function_apply.defjvp
+def _symmetric_function_apply_jvp(
+    static: object, primals: tuple, tangents: tuple
+) -> tuple[Array, Array]:
+    """Daleckii-Krein: d f(T)[E] = S (Φ ∘ (Sᵀ E S)) Sᵀ, finite for repeated θ.
+
+        Φ_ij = (f(θ_i) − f(θ_j)) / (θ_i − θ_j),   or f′(θ_i) when θ_i = θ_j
+
+    Differentiating ``eigh`` instead divides by θ_i − θ_j and gives NaN when
+    two Ritz values coincide, although f(T) is smooth there. The tangent is
+    linear in (E, the tangent of f's leaves, the tangent of b), so reverse
+    mode transposes it.
+
+    Args:
+        static: The non-array part of f.
+        primals: ``(matrix, params, rhs)``.
+        tangents: Their tangents.
+
+    Returns:
+        Tuple ``(f(T) b, its tangent)``.
+    """
+    matrix, params, rhs = primals
+    matrix_dot, params_dot, rhs_dot = tangents
+    # T = S diag(θ) Sᵀ
+    values, vectors = jnp.linalg.eigh(matrix)
+
+    def apply(leaves: object) -> Array:
+        return _rebuild(leaves, static)(values)
+
+    # f(θ) and its change with f's own parameters
+    fn_values, fn_values_dot = jax.jvp(apply, (params,), (params_dot,))
+    # f′(θ), elementwise
+    _, slopes = jax.jvp(_rebuild(params, static), (values,), (jnp.ones_like(values),))
+    # θ_i − θ_j, and which pairs count as one eigenvalue
+    gaps = einx.subtract("i, j -> i j", values, values)
+    scale = jnp.maximum(jnp.max(jnp.abs(values)), jnp.ones((), values.dtype))
+    tolerance = jnp.sqrt(jnp.asarray(jnp.finfo(values.dtype).eps, values.dtype)) * scale
+    close = jnp.abs(gaps) <= tolerance
+    # Φ_ij, the divided differences of f, with f′ on (near-)coincident pairs
+    rises = einx.subtract("i, j -> i j", fn_values, fn_values)
+    mean_slopes = einx.add("i, j -> i j", slopes, slopes) / 2
+    safe_gaps = jnp.where(close, jnp.ones_like(gaps), gaps)
+    divided = jnp.where(close, mean_slopes, rises / safe_gaps)
+    # c = Sᵀ b
+    coordinates = einsum(vectors, rhs, "m k, m -> k")
+    # Sᵀ E S
+    rotated = einsum(vectors, matrix_dot, vectors, "a i, a b, b j -> i j")
+    # (Φ ∘ Sᵀ E S) c + df(θ) ∘ c + f(θ) ∘ Sᵀ ḃ
+    inner = (
+        einsum(divided * rotated, coordinates, "i j, j -> i")
+        + fn_values_dot * coordinates
+        + fn_values * einsum(vectors, rhs_dot, "m k, m -> k")
+    )
+    primal = einsum(vectors, fn_values * coordinates, "m k, k -> m")
+    return primal, einsum(vectors, inner, "m k, k -> m")
 
 
 # ---------------------------------------------------------------------------

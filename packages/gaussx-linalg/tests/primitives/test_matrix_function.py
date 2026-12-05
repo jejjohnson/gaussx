@@ -7,6 +7,7 @@ fixed order, and the structured routes are checked never to densify A.
 
 from __future__ import annotations
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
@@ -127,6 +128,57 @@ def test_jacobian_in_v_at_full_order_is_f_of_a(at_zero):
     jacobian = jax.jacfwd(krylov.mv)(vector)
     reference = _dense_function(matrix, jnp.exp)
     assert jnp.allclose(jacobian, reference, rtol=1e-4, atol=1e-4)
+
+
+def test_jacobian_in_v_keeps_the_basis_dependence():
+    """f = 1 at order 1 returns v exactly, so the Jacobian is I, not q qᵀ."""
+    operator = lx.MatrixLinearOperator(
+        jnp.diag(jnp.array([1.0, 2.0], dtype=_float())), lx.symmetric_tag
+    )
+    krylov = gaussx_linalg.KrylovFunction(operator, jnp.ones_like, lanczos_order=1)
+    jacobian = jax.jacfwd(krylov.mv)(jnp.ones(2, dtype=_float()))
+    assert jnp.allclose(jacobian, jnp.eye(2), atol=1e-5)
+
+
+def test_gradient_with_repeated_ritz_values_is_finite():
+    """A(θ) = θ I at θ = 0: T = 0 has a double eigenvalue; d/dθ exp(θ) v = v."""
+    vector = jnp.array([1.0, 0.0], dtype=_float())
+
+    def heat(theta):
+        operator = lx.MatrixLinearOperator(
+            theta * jnp.eye(2, dtype=_float()), lx.symmetric_tag
+        )
+        krylov = gaussx_linalg.KrylovFunction(operator, jnp.exp, lanczos_order=2)
+        return krylov.mv(vector)
+
+    derivative = jax.jacfwd(heat)(jnp.zeros((), dtype=_float()))
+    assert jnp.allclose(derivative, vector, atol=1e-5)
+    gradient = jax.grad(lambda theta: heat(theta)[0])(jnp.zeros((), dtype=_float()))
+    assert jnp.allclose(gradient, 1.0, atol=1e-5)
+
+
+class _Heat(eqx.Module):
+    time: jax.Array
+
+    def __call__(self, gamma):
+        return jnp.exp(-self.time * gamma)
+
+
+def test_gradient_with_respect_to_a_parameter_of_f():
+    """d/dt vᵀ exp(−t A) v = −vᵀ A exp(−t A) v, through f's array leaf."""
+    matrix = _spd(6)
+    operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)
+    vector = jr.normal(jr.key(5), (6,), dtype=matrix.dtype)
+
+    def quadratic_form(time):
+        krylov = gaussx_linalg.KrylovFunction(operator, _Heat(time), lanczos_order=6)
+        return vector @ krylov.mv(vector)
+
+    time = jnp.asarray(0.3, dtype=matrix.dtype)
+    gradient = jax.grad(quadratic_form)(time)
+    heat = _dense_function(matrix, lambda g: jnp.exp(-time * g))
+    expected = -(vector @ matrix @ heat @ vector)
+    assert jnp.allclose(gradient, expected, rtol=1e-4)
 
 
 def test_lanczos_order_default_and_clamp():
