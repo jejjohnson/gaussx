@@ -69,9 +69,8 @@ def lanczos_projection(
     def orthogonalise(basis: Array, vector: Array) -> Array:
         # v − Q Qᵀ v, twice
         for _ in range(2):
-            vector = vector - einsum(
-                "n m, m -> n", basis, einsum("n m, n -> m", basis, vector)
-            )
+            coefficients = einsum(basis, vector, "n m, n -> m")
+            vector = vector - einsum(basis, coefficients, "n m, m -> n")
         return vector
 
     def normalise(vector: Array) -> Array:
@@ -90,7 +89,7 @@ def lanczos_projection(
         basis = basis.at[:, index].set(vector)
         applied = matvec(vector)
         # column i of Qᵀ A Q (rows beyond i are zero)
-        upper = upper.at[:, index].set(einsum("n m, n -> m", basis, applied))
+        upper = upper.at[:, index].set(einsum(basis, applied, "n m, n -> m"))
         scale = jnp.maximum(scale, jnp.linalg.norm(applied))
         return basis, upper, orthogonalise(basis, applied), scale
 
@@ -124,4 +123,4 @@ def lanczos_eigh(
     basis, projection, _ = lanczos_projection(matvec, start_vector, depth, key)
     ritz_values, small_vectors = jnp.linalg.eigh(projection)
     # U = Q S
-    return ritz_values, einsum("n m, m k -> n k", basis, small_vectors)
+    return ritz_values, einsum(basis, small_vectors, "n m, m k -> n k")
