@@ -17,13 +17,16 @@ project:
   id: gaussx-docs
   title: gaussx
   description: >-
-    Structured linear algebra, Gaussian distributions, and exponential family
-    primitives for JAX.
+    Structured linear algebra and Gaussian inference for JAX, in three
+    packages: gaussx-sketch, gaussx-linalg and gaussx-infer.
   github: https://github.com/jejjohnson/gaussx
   authors:
     - name: J. Emmanuel Johnson
   references:
     api: http://127.0.0.1:8910/
+  # README sections included in index.md write inline maths as GitHub does.
+  plugins:
+    - github-math.mjs
   exclude:
     - README.md
     - api/**
@@ -31,6 +34,8 @@ project:
     - file: index.md
     - title: Getting started
       children:
+        - file: quickstart.md
+          title: Quickstart
         - file: vision.md
           title: Vision
         - file: architecture.md

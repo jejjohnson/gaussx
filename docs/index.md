@@ -7,7 +7,7 @@
 :end-before: <!-- --8<-- [end:intro] -->
 ```
 
-**New here?** Start with the [Vision](vision.md) to understand why gaussx exists, then read the [Architecture](architecture.md) to see how it's organized.
+**New here?** Run the [Quickstart](quickstart.md), which computes one Gaussian-process likelihood five ways, then read the [Vision](vision.md) for why gaussx exists and the [Architecture](architecture.md) for how it is organised.
 
 ```{include} ../README.md
 :start-after: <!-- --8<-- [start:install] -->
@@ -20,18 +20,8 @@
 ```
 
 ```{include} ../README.md
-:start-after: <!-- --8<-- [start:gp-example] -->
-:end-before: <!-- --8<-- [end:gp-example] -->
-```
-
-```{include} ../README.md
 :start-after: <!-- --8<-- [start:inside] -->
 :end-before: <!-- --8<-- [end:inside] -->
-```
-
-```{include} ../README.md
-:start-after: <!-- --8<-- [start:api-notes] -->
-:end-before: <!-- --8<-- [end:api-notes] -->
 ```
 
 ## Examples
