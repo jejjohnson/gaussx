@@ -30,6 +30,7 @@ Every operator is a `lineax.AbstractLinearOperator`, so `op.mv(x)`, `op.as_matri
 | `DiagonalizedOperator(eigenvalues, forward, inverse, ...)` | `A x = V⁻¹(Λ ⊙ V x)` from a transform pair. |
 | `as_diagonalized(op)` | `op` as one `DiagonalizedOperator`, or `None`. |
 | `SpectralFunction(base, fn)` | `f(B)` for a symmetric `B` with a factored eigenbasis. |
+| `KrylovFunction(base, fn, *, lanczos_order=None)` | `f(B)` for any symmetric `B`, applied to a vector by Lanczos. |
 | `MaskedOperator(base, row_mask, col_mask)` | A row and column masked view, for missing observations. |
 | `InterpolatedOperator(base_operator, interp_indices, interp_values)` | Structured kernel interpolation, `K ≈ W K_uu Wᵀ`. |
 | `create_grid`, `grid_data` | The grid for an `InterpolatedOperator`. |

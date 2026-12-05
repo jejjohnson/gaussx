@@ -41,6 +41,7 @@ from gaussx_linalg._operators._kronecker_sum import (
     KroneckerSumSqrt,
     kronecker_sum_sample,
 )
+from gaussx_linalg._operators._krylov_function import KrylovFunction
 from gaussx_linalg._operators._lazy_algebra import (
     product_operator,
     scaled_operator,
@@ -483,6 +484,7 @@ for _cls in _TRI_DEFAULTS:
 register_lineax_structure_functions(
     *_ALL_TRIDIAG_DEFAULTS, ToeplitzCholesky, _ToeplitzCholeskyTranspose
 )
+register_lineax_structure_functions(KrylovFunction)
 for _cls in (SparseOperator, SpectralFunction):
     lx.conj.register(_cls)(lineax_conj)
 
@@ -511,6 +513,7 @@ __all__ = [
     "Kronecker",
     "KroneckerSum",
     "KroneckerSumSqrt",
+    "KrylovFunction",
     "LowRankUpdate",
     "LowerBlockTriDiag",
     "MaskedOperator",

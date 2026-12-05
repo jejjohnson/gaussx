@@ -156,6 +156,7 @@ branch, fails the test suite.
 | `MaskedOperator` | with a capacitance: capacitance solve; else dense | dense | dense | dense | dense | lazy |
 | `Toeplitz` | dense | dense | dense | $t_0$ (constant diagonal) | dense | lazy |
 | `InterpolatedOperator` | dense | dense | dense | dense | dense | lazy |
+| `KrylovFunction` (from `matrix_function`) | dense | dense | dense | dense | dense | lazy |
 | `InverseOperator` (from `inv`) | one matvec with $\mathbf{A}$ | dense | dense | dense | dense | returns $\mathbf{A}$ |
 | `Tagged` | unwrap + recurse | unwrap + recurse | unwrap + recurse | unwrap + recurse | unwrap + recurse | lazy |
 | `Mul` / `Div` / `Neg` | unwrap + recurse, fix up the scalar | unwrap + recurse, add $\pm n \log\lvert c\rvert$ | $\sqrt{c}$ folded into the factor; `-A` raises | unwrap + recurse, scale | $\sqrt{c}$ folded into the root; `-A` raises | unwrap + recurse, scale by $1/c$ |
@@ -171,6 +172,7 @@ Several of the dense cells have an opt-in matrix-free escape hatch backed by
   between both estimates.
 - `sqrt(A, lanczos_order=k)` returns a lazy `SqrtOperator` that routes its
   matvecs through Lanczos instead of an eigendecomposition.
+- `matrix_function(fn, A)` returns $f(\mathbf{A})$ for a symmetric $\mathbf{A}$: `DiagonalLinearOperator` for a diagonal, per block for a `BlockDiag`, a `SpectralFunction` for a `KroneckerSum`, a symmetric `Kronecker` or a `DiagonalizedOperator`, and otherwise a lazy `KrylovFunction` whose matvecs run Lanczos.
 
 For `logdet`, the matrix-free route is a Layer 1.5 concern rather than a
 primitive flag: pass `SLQLogdet()` (or a `ComposedSolver`) as the `solver=`.
