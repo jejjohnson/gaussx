@@ -1,6 +1,6 @@
 """Random sketches and randomized factorisations for JAX."""
 
-__version__ = "0.9.0"  # x-release-please-version
+__version__ = "0.10.0"  # x-release-please-version
 
 from gaussx_sketch._randomized import (
     CUR as CUR,
