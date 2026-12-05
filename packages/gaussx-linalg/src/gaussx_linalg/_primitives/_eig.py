@@ -21,8 +21,6 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
-import matfree.decomp
-import matfree.eig
 import numpy as np
 from jax.core import Tracer
 from jax.scipy.linalg import block_diag as _block_diag, cho_solve, solve_triangular
@@ -32,6 +30,7 @@ from gaussx_linalg._einx import einsum, rearrange
 from gaussx_linalg._operators._block_diag import BlockDiag
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
+from gaussx_linalg._primitives._lanczos import lanczos_eigh
 from gaussx_sketch._randomized._svd import randomized_eigh
 
 
@@ -55,7 +54,9 @@ def eig(
     descending). Any other operator gets a partial eigendecomposition of a
     symmetric operator without materialising A, by ``method``:
 
-    - ``"lanczos"`` (default): matfree Lanczos.
+    - ``"lanczos"`` (default): Lanczos with full reorthogonalisation,
+      restarted with a fresh orthogonal vector when the Krylov space
+      becomes invariant, so a depth of N gives the exact eigenpairs.
     - ``"randomized"``: `randomized_eigh` with its defaults
       (``oversample=10``, ``n_power_iter=2``, ``which="largest"``); call it
       directly to tune them. Use ``n_power_iter >= 2`` for slowly decaying
@@ -232,7 +233,7 @@ def eigvals(
 
     When ``rank`` is given, returns the top K eigenvalues: exactly and
     truncated for an operator with a structured decomposition (as in
-    `eig`), via matfree Lanczos without materialising A otherwise.
+    `eig`), via Lanczos without materialising A otherwise.
 
     Algorithm:
         1. Peel tags off A; a PSD or NSD tag marks a real symmetric A.
@@ -513,7 +514,7 @@ def _eig_partial(
     rank: int,
     key: jax.Array | None,
 ) -> tuple[Array, Array]:
-    """Partial eigendecomposition of a symmetric A by matfree Lanczos.
+    """Partial eigendecomposition of a symmetric A by Lanczos.
 
         A Q ≈ Q diag(γ),   Q of size N × K
 
@@ -532,16 +533,10 @@ def _eig_partial(
 
     size = operator.in_size()
     rank = min(rank, size)
-    start_vector = jr.normal(key, (size,), dtype=operator.in_structure().dtype)
-
-    tridiag = matfree.decomp.tridiag_sym(rank, reortho="full")
-    eigh_fn = matfree.eig.eigh_partial(tridiag)
-
-    # matfree returns the eigenvectors as rows, Qᵀ of size K × N
-    eigenvalues, eigenvectors_rows = eigh_fn(operator.mv, start_vector)
-    # jnp, not einx: einx cannot resolve an empty basis (``rank=0``, K = 0).
-    # Q = (Qᵀ)ᵀ
-    return eigenvalues, eigenvectors_rows.T
+    start_key, restart_key = jr.split(key)
+    start_vector = jr.normal(start_key, (size,), dtype=operator.in_structure().dtype)
+    # Ritz pairs (θ_j, Q s_j) of a depth-K basis, ascending (gh-649)
+    return lanczos_eigh(operator.mv, start_vector, rank, restart_key)
 
 
 def _is_real_symmetric(operator: lx.AbstractLinearOperator) -> bool:
@@ -834,9 +829,8 @@ def _eigh_generalized_diagonal(
             key = jr.PRNGKey(0)
         # Oversampled Krylov depth, so the Ritz pairs at either end converge
         depth = min(size, max(2 * count + 1, count + 20))
-        start_vector = jr.normal(key, (size,), dtype=inverse_sqrt_diagonal.dtype)
-        tridiag = matfree.decomp.tridiag_sym(depth, reortho="full")
-        eigh_fn = matfree.eig.eigh_partial(tridiag)
+        start_key, restart_key = jr.split(key)
+        start_vector = jr.normal(start_key, (size,), dtype=inverse_sqrt_diagonal.dtype)
 
         def whitened_mv(vector: Array) -> Array:
             # B^−½ x
@@ -846,9 +840,10 @@ def _eigh_generalized_diagonal(
             # S x = B^−½ A B^−½ x
             return inverse_sqrt_diagonal * applied
 
-        eigenvalues, eigenvectors = eigh_fn(whitened_mv, start_vector)
-        # matfree returns the eigenvectors as rows; U = (Uᵀ)ᵀ
-        eigenvectors = rearrange(eigenvectors, "k n -> n k")
+        # Ritz pairs of S, ascending (gh-649)
+        eigenvalues, eigenvectors = lanczos_eigh(
+            whitened_mv, start_vector, depth, restart_key
+        )
     eigenvalues, eigenvectors = _select(eigenvalues, eigenvectors, count, which)
     # Q = B^−½ U
     return eigenvalues, einx.multiply(
