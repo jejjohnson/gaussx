@@ -1,5 +1,7 @@
 <div align="center">
 
+<img alt="gaussx-infer" src="../../docs/assets/icon-infer.svg" width="96">
+
 # gaussx-infer
 
 **Gaussian inference for JAX: densities and GMRFs, the exponential family, Gaussian-process and state-space recipes, quadrature and likelihoods, and ensemble, Laplace and natural-gradient updates, on gaussx-linalg, lineax, equinox, matfree and optimistix.**
@@ -27,21 +29,21 @@
 Gaussian-process regression, a Kalman filter, an ensemble Kalman analysis and a Gauss–Newton step of variational data assimilation look like four fields of their own, and each usually comes with its own linear algebra. They are one computation: a Gaussian prior, a linear (or linearised) observation with Gaussian noise, and the posterior
 
 ```math
-p(\mathbf{x} \mid \mathbf{y}) = \mathcal{N}(\mathbf{x};\ \boldsymbol{\mu} + \mathbf{K} (\mathbf{y} - \mathbf{H} \boldsymbol{\mu}),\ (\mathbf{I} - \mathbf{K} \mathbf{H}) \boldsymbol{\Sigma})
+p(\mathbf{x} \mid \mathbf{y}) = \mathcal{N}(\mathbf{x};\ \boldsymbol{\mu} + \mathbf{G} (\mathbf{y} - \mathbf{H} \boldsymbol{\mu}),\ (\mathbf{I} - \mathbf{G} \mathbf{H}) \boldsymbol{\Sigma})
 ```
 
-where $`\mathbf{x} \in \mathbb{R}^{N}`$ is the state with prior $`\mathcal{N}(\boldsymbol{\mu}, \boldsymbol{\Sigma})`$, $`\mathbf{y} \in \mathbb{R}^{M}`$ the observation, $`\mathbf{H} \in \mathbb{R}^{M \times N}`$ the observation operator, $`\mathbf{R} \in \mathbb{R}^{M \times M}`$ the noise covariance, and $`\mathbf{K} = \boldsymbol{\Sigma} \mathbf{H}^\top (\mathbf{H} \boldsymbol{\Sigma} \mathbf{H}^\top + \mathbf{R})^{-1} \in \mathbb{R}^{N \times M}`$ the gain. A GP posterior is this update with $`\mathbf{H}`$ selecting the observed points; a Kalman filter applies it once per time step; an ensemble method estimates $`\boldsymbol{\Sigma}`$ from particles; quadrature and statistical linear regression extend it to a nonlinear observation. gaussx-infer writes each of them on [gaussx-linalg](../gaussx-linalg/README.md)'s operators, so the solve inside $`\mathbf{K}`$ and the log-determinant of the evidence take whatever route the structure of $`\boldsymbol{\Sigma}`$ allows.
+where $`\mathbf{x} \in \mathbb{R}^{N}`$ is the state with prior $`\mathcal{N}(\boldsymbol{\mu}, \boldsymbol{\Sigma})`$, $`\mathbf{y} \in \mathbb{R}^{M}`$ the observation, $`\mathbf{H} \in \mathbb{R}^{M \times N}`$ the observation operator, $`\boldsymbol{\Sigma}_\varepsilon \in \mathbb{R}^{M \times M}`$ the noise covariance, and $`\mathbf{G} = \boldsymbol{\Sigma} \mathbf{H}^\top (\mathbf{H} \boldsymbol{\Sigma} \mathbf{H}^\top + \boldsymbol{\Sigma}_\varepsilon)^{-1} \in \mathbb{R}^{N \times M}`$ the gain. A GP posterior is this update with $`\mathbf{H}`$ selecting the observed points; a Kalman filter applies it once per time step; an ensemble method estimates $`\boldsymbol{\Sigma}`$ from particles; quadrature and statistical linear regression extend it to a nonlinear observation. gaussx-infer writes each of them on [gaussx-linalg](../gaussx-linalg/README.md)'s operators, so the solve inside $`\mathbf{G}`$ and the log-determinant of the evidence take whatever route the structure of $`\boldsymbol{\Sigma}`$ allows.
 
 ```python
 # Shapes: N state entries; M observations
-# (mu, Sigma, H, R and y as lineax operators and arrays)
+# (mu, Sigma, H, R and y as lineax operators and arrays; R holds Σ_ε)
 
 # today (gaussx-infer)
-# p(x ∣ y) for y = H x + ε, ε ~ 𝒩(0, R), without forming Σ
+# p(x ∣ y) for y = H x + ε, ε ~ 𝒩(0, Σ_ε), without forming Σ
 # (N,), (N, N), (M, N), (M, M), (M,) → posterior
 post = gi.linear_gaussian_update(mu, Sigma, H, R, y)
 # today (gaussx-infer)
-# log 𝒩(y; H μ, H Σ Hᵀ + R), the evidence
+# log 𝒩(y; H μ, H Σ Hᵀ + Σ_ε), the evidence
 # (M,), (M, M), (M,) → ()
 log_p = gi.gaussian_log_prob(H.mv(mu), H @ Sigma @ H.T + R, y)
 ```
@@ -49,6 +51,8 @@ log_p = gi.gaussian_log_prob(H.mv(mu), H @ Sigma @ H.T + R, y)
 Every covariance and precision is a [lineax](https://github.com/patrick-kidger/lineax) operator from [gaussx-linalg](../gaussx-linalg/README.md), and every recipe takes its `solver=` strategy, so a GP on a grid and a GP solved by conjugate gradients share one code path. States, caches and results are [equinox](https://github.com/patrick-kidger/equinox) modules. LOVE caches and the stochastic predictive variances run on [matfree](https://github.com/pnkraemer/matfree)'s Lanczos and trace estimators, and the steady-state Riccati equation is an [optimistix](https://github.com/patrick-kidger/optimistix) fixed point. gaussx-infer imports no NumPyro: the distribution classes built on it live in [pyrox-gauss](https://github.com/jejjohnson/pyrox/tree/main/packages/pyrox-gauss).
 
 gaussx-infer is one package of the gaussx workspace; the [workspace README](../../README.md) introduces the others.
+
+<p align="center"><img src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_infer_overview/gaussx_infer_overview.png" alt="gaussx-infer's overview: a prior and observations go into the linear-Gaussian update, which gaussx-infer computes in six areas (Gaussians, GPs, state-space models, quadrature, approximate inference, ensembles), and a posterior, an evidence and predictions come out" width="100%"></p>
 
 ## 🌟 Highlights
 
@@ -63,17 +67,17 @@ gaussx-infer is one package of the gaussx workspace; the [workspace README](../.
 
 | Recipe | What it does with the update | Start from |
 |---|---|---|
-| Gaussian conditioning | the update itself, with $`\boldsymbol{\Sigma}`$ an operator and $`\mathbf{K}`$ never formed | `linear_gaussian_update`, `conditional`, `kalman_gain`, `joseph_update` |
+| Gaussian conditioning | the update itself, with $`\boldsymbol{\Sigma}`$ an operator and $`\mathbf{G}`$ never formed | `linear_gaussian_update`, `conditional`, `kalman_gain`, `joseph_update` |
 | Gaussian processes | $`\mathbf{H}`$ picks the function at the inputs; the evidence is the marginal likelihood | `gaussian_log_prob`, `kronecker_mll`, `sparse_conditional`, `collapsed_elbo`, `love_cache` |
 | state-space models | one update per time step, after a linear prediction | `kalman_filter`, `rts_smoother`, `parallel_kalman_filter`, `MaternSDE` |
 | ensembles | $`\boldsymbol{\Sigma}`$ and $`\boldsymbol{\Sigma} \mathbf{H}^\top`$ estimated from $`J`$ particles | `enkf_analysis`, `etkf_analysis`, `ensemble_kalman_gain`, `localized_kalman_gain` |
-| nonlinear observations | $`\mathbf{H}`$ and $`\mathbf{R}`$ replaced by moments under the prior | `statistical_linear_regression`, `sigma_point_kalman_update`, `GaussHermiteIntegrator`, `UnscentedIntegrator` |
+| nonlinear observations | $`\mathbf{H}`$ and $`\boldsymbol{\Sigma}_\varepsilon`$ replaced by moments under the prior | `statistical_linear_regression`, `sigma_point_kalman_update`, `GaussHermiteIntegrator`, `UnscentedIntegrator` |
 
 A non-Gaussian likelihood leaves the update, and the Laplace, expectation-propagation and natural-gradient routines (`laplace_model`, `ep_tilted_moments`, `blr_full_update`) bring it back to a sequence of Gaussian ones.
 
 ## 📥 Install
 
-gaussx-infer is not on PyPI yet; install it from GitHub with Python 3.12 or later, together with the two packages it imports. It brings in JAX, lineax, equinox, matfree, optimistix and jaxtyping, and has no extras.
+gaussx-infer is not on PyPI yet; install it from GitHub with Python 3.12 or later, together with the two packages it imports. It brings in JAX, lineax, equinox, matfree, optimistix, einx, jaxtyping and NumPy, and has no extras.
 
 ```bash
 pip install \
@@ -142,6 +146,13 @@ This prints `-266.673280 -266.673280 2.3e-13`: the filter and the dense Gaussian
 
 ## 🔬 What else is in the box
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_infer_roles/gaussx_infer_roles-dark.svg">
+    <img alt="gaussx-infer on the role ladder: Gaussians, likelihoods and SDE kernels as models, the quadrature integrators as strategies, and the GP, state-space, expectation, natural-gradient and ensemble recipes as algorithms, on gaussx-linalg's structures and primitives" src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_infer_roles/gaussx_infer_roles-light.svg" width="100%">
+  </picture>
+</p>
+
 gaussx-infer has one public namespace, `gaussx_infer`, with 193 names:
 
 | Area | Symbols | Notes |
@@ -160,6 +171,13 @@ gaussx-infer has one public namespace, `gaussx_infer`, with 193 names:
 - **[Capability index](https://jejjohnson.github.io/gaussx/capabilities/)**: every public name with its package, generated from the code.
 
 ## 🧩 Ecosystem
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_infer_ecosystem/gaussx_infer_ecosystem-dark.svg">
+    <img alt="Who imports gaussx-infer: nine stack repositories, each with the areas of gaussx-infer it uses" src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_infer_ecosystem/gaussx_infer_ecosystem-light.svg" width="100%">
+  </picture>
+</p>
 
 | Concern | Owner |
 |---|---|

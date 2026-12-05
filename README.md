@@ -58,6 +58,8 @@ log_p = gi.gaussian_log_prob(jnp.zeros(N), Sigma, y)
 None of it is a new framework. Every operator is a [lineax](https://github.com/patrick-kidger/lineax) `AbstractLinearOperator` and every object an [equinox](https://github.com/patrick-kidger/equinox) module, so they pass through `jit`, `grad` and `vmap` and work with lineax's own solvers. The stochastic trace and log-determinant estimates, the Lanczos and Golub–Kahan decompositions, matrix functions and LSMR come from [matfree](https://github.com/pnkraemer/matfree), and the discrete algebraic Riccati equation is an [optimistix](https://github.com/patrick-kidger/optimistix) fixed point differentiated by its implicit adjoint.
 <!-- --8<-- [end:intro] -->
 
+<p align="center"><img src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_workspace_overview/gaussx_workspace_overview.png" alt="The gaussx workspace: the solve and log-determinant of a Gaussian log-density are dispatched on the covariance's structure (gaussx-linalg), a sketch stands in when only products are cheap (gaussx-sketch), and the Gaussian recipes inherit that path (gaussx-infer)" width="100%"></p>
+
 ## 🌟 Highlights
 
 - 🧱 **Structure is a type**: `Kronecker`, `KroneckerSum`, `BlockDiag`, `BlockTriDiag`, `LowRankUpdate`, `Toeplitz`, `SparseOperator` and a dozen more each carry their own `solve`, `logdet`, `cholesky`, `diag` and `trace`.
@@ -213,6 +215,13 @@ The notebooks run on the published packages and are rendered in the [docs](https
 - **[Layout design](https://github.com/jejjohnson/geostack/blob/main/docs/design/gaussx_layout.md)**: why gaussx is three packages and where each module went.
 
 ## 🧩 Ecosystem
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_workspace_ecosystem/gaussx_workspace_ecosystem-dark.svg">
+    <img alt="Who imports the gaussx workspace: the stack repositories in their layers, each tagged with the gaussx packages it imports" src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_workspace_ecosystem/gaussx_workspace_ecosystem-light.svg" width="100%">
+  </picture>
+</p>
 
 | Concern | Owner |
 |---|---|

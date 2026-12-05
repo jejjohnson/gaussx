@@ -1,5 +1,7 @@
 <div align="center">
 
+<img alt="gaussx-sketch" src="../../docs/assets/icon-sketch.svg" width="96">
+
 # gaussx-sketch
 
 **Random sketches and randomized factorisations for JAX: range finders, Nyström factors, randomized SVDs and eigendecompositions, interpolative and CUR decompositions and randomly pivoted Cholesky, from products with a matrix, on lineax and equinox.**
@@ -49,6 +51,8 @@ Every routine takes a [lineax](https://github.com/patrick-kidger/lineax) operato
 
 gaussx-sketch is one package of the gaussx workspace; the [workspace README](../../README.md) introduces the others.
 
+<p align="center"><img src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_sketch_overview/gaussx_sketch_overview.png" alt="gaussx-sketch's overview: the range-finder approximation A ≈ QQᵀA, five factorisations built on it (a range basis, SVD and eigh, Nyström, factors that keep columns, randomly pivoted Cholesky), and the sketching matrices underneath" width="100%"></p>
+
 ## 🌟 Highlights
 
 - 🔭 **Range finders**: `range_finder` and `qb` with oversampling and power iterations for slowly decaying spectra, from any sketch.
@@ -73,7 +77,7 @@ The guarantees, and how the oversampling and power iterations change them, are o
 
 ## 📥 Install
 
-gaussx-sketch is not on PyPI yet; install it from GitHub with Python 3.12 or later. It brings in JAX, lineax, equinox and jaxtyping, and has no extras.
+gaussx-sketch is not on PyPI yet; install it from GitHub with Python 3.12 or later. It brings in JAX, lineax, equinox, einx and jaxtyping, and has no extras.
 
 ```bash
 pip install "gaussx-sketch @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx-sketch"
@@ -139,6 +143,13 @@ that is, the relative error at ranks 10, 20 and 40: each doubling of the rank cu
 
 ## 🔬 What else is in the box
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_sketch_roles/gaussx_sketch_roles-dark.svg">
+    <img alt="gaussx-sketch's 17 public names on the role ladder: the sketching matrices and the factors returned as structures, hadamard_transform as a primitive, and the factorisations as the setup beside them" src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_sketch_roles/gaussx_sketch_roles-light.svg" width="100%">
+  </picture>
+</p>
+
 gaussx-sketch has one public namespace, `gaussx_sketch`, with 17 names:
 
 | Area | Symbols | Notes |
@@ -153,6 +164,13 @@ gaussx-sketch has one public namespace, `gaussx_sketch`, with 17 names:
 - **[Capability index](https://jejjohnson.github.io/gaussx/capabilities/)**: every public name with its package, generated from the code.
 
 ## 🧩 Ecosystem
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_sketch_ecosystem/gaussx_sketch_ecosystem-dark.svg">
+    <img alt="Who imports gaussx-sketch: gaussx-linalg, argminax, radtrax and kernellib, each with the names it uses" src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_sketch_ecosystem/gaussx_sketch_ecosystem-light.svg" width="100%">
+  </picture>
+</p>
 
 | Concern | Owner |
 |---|---|

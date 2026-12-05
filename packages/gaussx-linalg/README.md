@@ -1,5 +1,7 @@
 <div align="center">
 
+<img alt="gaussx-linalg" src="../../docs/assets/icon-linalg.svg" width="96">
+
 # gaussx-linalg
 
 **Structured linear algebra for JAX: lineax operators that know their structure, the primitives that dispatch on it, and solver and log-determinant strategies for when no structure helps, on lineax, equinox, matfree and gaussx-sketch.**
@@ -54,6 +56,8 @@ None of it is a new framework. Every operator subclasses [lineax](https://github
 
 gaussx-linalg is one package of the gaussx workspace; the [workspace README](../../README.md) introduces the others, [gaussx-sketch](../gaussx-sketch/README.md) below it and [gaussx-infer](../gaussx-infer/README.md), which builds Gaussian inference on it.
 
+<p align="center"><img src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_linalg_overview/gaussx_linalg_overview.png" alt="gaussx-linalg's overview: one operator whose type is its structure, and the five operations that take the cheapest route its type allows" width="100%"></p>
+
 ## 🌟 Highlights
 
 - 🧱 **Structure is a type**: `Kronecker`, `KroneckerSum`, `SumOfKroneckers`, `BlockDiag`, `BlockTriDiag`, `LowRankUpdate`, `DiagonalizedOperator`, `Toeplitz`, `InterpolatedOperator`, `MaskedOperator` and `SparseOperator`, with lazy sums, scalings and products.
@@ -85,7 +89,7 @@ Everything else falls back to an exact dense solve, or to the strategy you pass.
 
 ## 📥 Install
 
-gaussx-linalg is not on PyPI yet; install it from GitHub with Python 3.12 or later, together with gaussx-sketch, which it imports. It brings in JAX, lineax, equinox, matfree and jaxtyping, and has no extras.
+gaussx-linalg is not on PyPI yet; install it from GitHub with Python 3.12 or later, together with gaussx-sketch, which it imports. It brings in JAX, lineax, equinox, matfree, einx, jaxtyping, NumPy and SciPy, and has no extras.
 
 ```bash
 pip install \
@@ -154,6 +158,13 @@ This prints `863.343968 2.3e-13 1.7e-14 8.6e-11`: the log-determinant from the d
 
 ## 🔬 What else is in the box
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_linalg_roles/gaussx_linalg_roles-dark.svg">
+    <img alt="gaussx-linalg's main names on the role ladder: structures, primitives and strategies, with matfree and gaussx-sketch, lineax's solvers and the setup functions beside them" src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_linalg_roles/gaussx_linalg_roles-light.svg" width="100%">
+  </picture>
+</p>
+
 gaussx-linalg has one public namespace, `gaussx_linalg`, with 173 names:
 
 | Area | Symbols | Notes |
@@ -175,6 +186,13 @@ gaussx-linalg has one public namespace, `gaussx_linalg`, with 173 names:
 - **[Capability index](https://jejjohnson.github.io/gaussx/capabilities/)**: every public name with its package, generated from the code.
 
 ## 🧩 Ecosystem
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_linalg_ecosystem/gaussx_linalg_ecosystem-dark.svg">
+    <img alt="Who imports gaussx-linalg: the stack repositories in their layers, each with the areas of gaussx-linalg it uses" src="https://raw.githubusercontent.com/jejjohnson/geostack/main/docs/images/libraries/gaussx_linalg_ecosystem/gaussx_linalg_ecosystem-light.svg" width="100%">
+  </picture>
+</p>
 
 | Concern | Owner |
 |---|---|
