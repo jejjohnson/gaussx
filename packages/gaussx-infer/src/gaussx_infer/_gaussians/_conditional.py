@@ -353,7 +353,8 @@ def condition_linear(
         1. Apply Hᵀ and then Σ to the M unit vectors of observation space,
            giving the rows of H Σ, shape (M, D_x).
         2. Form S = H Σ Hᵀ + R, shape (M, M), and its Cholesky factor L,
-           raising if S is not positive definite.
+           raising if S is not numerically positive definite: a pivot with
+           Lᵢᵢ² ≤ 10 M ε Sᵢᵢ marks a dependent observation.
         3. U = Σ Hᵀ L⁻ᵀ by one triangular solve; μ' = μ + U L⁻¹ (y − H μ).
         4. Return Σ' = Σ − U Uᵀ as a `LowRankUpdate` of the prior covariance.
 
@@ -421,9 +422,14 @@ def condition_linear(
     innovation_cov = symmetrize(innovation_cov)
     # S = L Lᵀ, a small dense M × M factorisation
     factor = jnp.linalg.cholesky(innovation_cov)
+    # Lᵢᵢ² is the part of Sᵢᵢ that the earlier observations do not explain; a
+    # redundant exact observation leaves a round-off pivot, not a NaN, so the
+    # pivot is compared with Sᵢᵢ (NaN fails the comparison too)
+    pivot_sq = jnp.diag(factor) ** 2
+    tolerance = 10 * num_obs * jnp.finfo(dtype).eps
     factor = eqx.error_if(
         factor,
-        ~jnp.all(jnp.isfinite(factor)),
+        ~jnp.all(pivot_sq > tolerance * jnp.diag(innovation_cov)),
         "condition_linear: S = H Σ Hᵀ + R is not positive definite; exact "
         "observations must be linearly independent (or pass noise=R).",
     )
