@@ -28,6 +28,12 @@ from gaussx_linalg._operators._sum_kronecker import (
     _shifted_kronecker_eigen,
 )
 from gaussx_linalg._primitives._diag import diag
+from gaussx_linalg._primitives._estimate import (
+    EstimateInfo,
+    check_probe_options,
+    exact_info,
+    probe_estimate,
+)
 from gaussx_linalg._primitives._inv import InverseOperator, inv
 from gaussx_linalg._sparse._factor import SparseCholeskyFactor
 from gaussx_linalg._strategies._base import AbstractSolveStrategy
@@ -228,6 +234,118 @@ def diag_inv(
     if method == "xdiag":
         return _diag_inv_xdiag(operator, num_probes=num_probes, key=key, solver=solver)
 
+    msg = (
+        f"Unknown method {method!r}; expected 'cholesky', 'solve', "
+        "'hutchinson', 'xdiag', or 'auto'."
+    )
+    raise ValueError(msg)
+
+
+def diag_inv_with_info(
+    operator: lx.AbstractLinearOperator,
+    *,
+    method: str = "auto",
+    num_probes: int = 30,
+    rtol: float | None = None,
+    max_probes: int | None = None,
+    block_size: int = 10,
+    key: jax.Array | None = None,
+    solver: AbstractSolveStrategy | None = None,
+) -> tuple[Float[Array, " N"], EstimateInfo]:
+    """diag(A⁻¹) as `diag_inv` computes it, with its standard error.
+
+        t⁽ᵖ⁾ = z⁽ᵖ⁾ ⊙ A⁻¹ z⁽ᵖ⁾,   d̂ = (1 / P) Σ_p t⁽ᵖ⁾,
+        ŝe_i = √( Σ_p (t_i⁽ᵖ⁾ − d̂_i)² / (P (P − 1)) )
+
+    The method dispatch is that of `diag_inv`. An exact path (a structured
+    operator, ``"cholesky"``, ``"solve"``) returns ``stderr = 0``,
+    ``num_probes = 0`` and ``converged = True``. ``"hutchinson"`` returns
+    the standard error of its Rademacher terms, and with ``rtol`` draws
+    blocks of ``block_size`` probes until max_i ŝe_i ≤ rtol · max_i |d̂_i|
+    (the largest error against the largest entry, so near-zero entries do
+    not stall it) or ``max_probes`` (default 100 · ``block_size``) is spent.
+    ``"xdiag"`` returns the standard error of its leave-one-out estimates.
+    Each probe costs one solve, and a solve stopped at a loose tolerance
+    biases every probe the same way, which the standard error does not see:
+    set the solver's tolerance below the standard error you need. The
+    structured paths are exact except for a block larger than 2048 that
+    `diag_inv` estimates by Hutchinson, whose error is not counted.
+
+    Args:
+        operator: The operator A.
+        method: As in `diag_inv`.
+        num_probes: Probes P of the fixed-count mode, at least 2.
+        rtol: Relative tolerance of the stopping mode (``"hutchinson"``
+            only), or ``None`` for P probes. Reverse-mode gradients pass
+            only through the fixed-count mode.
+        max_probes: Probe budget of the stopping mode.
+        block_size: Probes per block of the stopping mode, at least 2.
+        key: PRNG key for the probes; ``None`` uses
+            ``jax.random.PRNGKey(0)``.
+        solver: Solve strategy; ``None`` uses structural dispatch.
+
+    Returns:
+        Tuple ``(estimate, info)`` holding diag(A⁻¹) and an `EstimateInfo`.
+
+    Raises:
+        ValueError: For an unknown ``method``, ``rtol`` with a method other
+            than ``"hutchinson"``, or a probe count below 2.
+
+    Examples:
+        Marginal variances to 5% relative error, with the probes it took:
+
+        >>> import jax
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
+        >>> import gaussx_linalg
+        >>> precision = lx.MatrixLinearOperator(
+        ...     jnp.eye(50) * 4.0 + 0.5, lx.positive_semidefinite_tag
+        ... )
+        >>> variance, info = gaussx_linalg.diag_inv_with_info(
+        ...     precision, method="hutchinson", rtol=0.05, key=jax.random.key(0)
+        ... )
+        >>> variance.shape, bool(info.converged), int(info.num_probes) % 10
+        ((50,), True, 0)
+
+        An exact path reports no error:
+
+        >>> diagonal = lx.DiagonalLinearOperator(jnp.array([2.0, 4.0]))
+        >>> _, info = gaussx_linalg.diag_inv_with_info(diagonal)
+        >>> info.stderr.tolist(), int(info.num_probes)
+        ([0.0, 0.0], 0)
+    """
+    check_probe_options(num_probes, rtol, max_probes, block_size)
+    n = operator.in_size()
+    if method == "auto":
+        structured = diag_inv_structured(
+            operator, num_probes=num_probes, key=key, solver=solver
+        )
+        if structured is not None:
+            return structured, exact_info(structured)
+        method = "cholesky" if n <= 2048 else "hutchinson"
+    if rtol is not None and method in ("xdiag",):
+        raise ValueError("rtol needs method='hutchinson' (or an exact method).")
+    if method in ("cholesky", "solve"):
+        value = diag_inv(operator, method=method, solver=solver)
+        return value, exact_info(value)
+    if key is None:
+        key = jax.random.PRNGKey(0)
+    if method == "hutchinson":
+        return probe_estimate(
+            _inverse_term(operator, solver),
+            _rademacher_probes(operator),
+            key,
+            num_probes=num_probes,
+            rtol=rtol,
+            max_probes=max_probes,
+            block_size=block_size,
+        )
+    if method == "xdiag":
+        mean, stderr = _diag_inv_xdiag(
+            operator, num_probes=num_probes, key=key, solver=solver, with_stderr=True
+        )
+        count = jnp.asarray(num_probes, dtype=jnp.int32)
+        return mean, EstimateInfo(stderr, count, jnp.asarray(True))
     msg = (
         f"Unknown method {method!r}; expected 'cholesky', 'solve', "
         "'hutchinson', 'xdiag', or 'auto'."
@@ -500,21 +618,53 @@ def _diag_inv_hutchinson(
     if key is None:
         key = jax.random.PRNGKey(0)
 
-    size = operator.in_size()
-    dtype = operator.out_structure().dtype
-    probe_keys = jax.random.split(key, num_probes)
-
-    def _single_probe(probe_key: jax.Array) -> Float[Array, " N"]:
-        # z⁽ᵉ⁾ ∈ {−1, 1}ᴺ
-        probe = 2.0 * jax.random.bernoulli(probe_key, shape=(size,)).astype(dtype) - 1.0
-        # A⁻¹ z⁽ᵉ⁾
-        solved = dispatch_solve(operator, probe, solver)
-        # z⁽ᵉ⁾ ⊙ A⁻¹ z⁽ᵉ⁾
-        return probe * solved
-
-    samples = jax.vmap(_single_probe)(probe_keys)
+    probes = _rademacher_probes(operator)(key, num_probes)
+    samples = jax.vmap(_inverse_term(operator, solver))(probes)
     # (1 / k) ∑_e z⁽ᵉ⁾ ⊙ A⁻¹ z⁽ᵉ⁾
     return reduce(samples, "member row -> row", "mean")
+
+
+def _rademacher_probes(operator: lx.AbstractLinearOperator):
+    """Draw k Rademacher probes z⁽ᵉ⁾ ∈ {−1, 1}ᴺ, one key per probe.
+
+    Args:
+        operator: The operator A, for N and the dtype.
+
+    Returns:
+        A function ``(key, k)`` ↦ the k × N probes.
+    """
+    size = operator.in_size()
+    dtype = operator.out_structure().dtype
+
+    def draw(key: jax.Array, count: int) -> Float[Array, "k N"]:
+        def one(probe_key: jax.Array) -> Float[Array, " N"]:
+            # z⁽ᵉ⁾ ∈ {−1, 1}ᴺ
+            flips = jax.random.bernoulli(probe_key, shape=(size,)).astype(dtype)
+            return 2.0 * flips - 1.0
+
+        return jax.vmap(one)(jax.random.split(key, count))
+
+    return draw
+
+
+def _inverse_term(
+    operator: lx.AbstractLinearOperator, solver: AbstractSolveStrategy | None
+):
+    """The Hutchinson term z ↦ z ⊙ A⁻¹ z, one solve per probe.
+
+    Args:
+        operator: The operator A.
+        solver: Solve strategy; ``None`` uses structural dispatch.
+
+    Returns:
+        The term function.
+    """
+
+    def term(probe: Float[Array, " N"]) -> Float[Array, " N"]:
+        # z ⊙ A⁻¹ z
+        return probe * dispatch_solve(operator, probe, solver)
+
+    return term
 
 
 def _is_symmetric(operator: lx.AbstractLinearOperator) -> bool:
@@ -538,7 +688,8 @@ def _diag_inv_xdiag(
     num_probes: int,
     key: jax.Array | None,
     solver: AbstractSolveStrategy | None,
-) -> Float[Array, " N"]:
+    with_stderr: bool = False,
+):
     """XDiag estimate of diag(A⁻¹) (Epperly, Tropp & Webber, 2024), via matfree.
 
     Args:
@@ -547,9 +698,12 @@ def _diag_inv_xdiag(
         key: PRNG key for the probes; ``None`` uses
             ``jax.random.PRNGKey(0)``.
         solver: Solve strategy; ``None`` uses structural dispatch.
+        with_stderr: Also return the standard error of the leave-one-out
+            estimates (matfree's ``estimator_leave_one_out_mean_and_sem``).
 
     Returns:
-        The estimated diagonal of A⁻¹.
+        The estimated diagonal of A⁻¹, and its standard error when
+        ``with_stderr``.
 
     Raises:
         ValueError: If ``num_probes`` is outside [1, N].
@@ -584,7 +738,12 @@ def _diag_inv_xdiag(
         )
 
     template = jnp.zeros((n,), dtype=operator.out_structure().dtype)
-    estimate = matfree.stochtrace.estimator_leave_one_out(
+    build = (
+        matfree.stochtrace.estimator_leave_one_out_mean_and_sem
+        if with_stderr
+        else matfree.stochtrace.estimator_leave_one_out
+    )
+    estimate = build(
         matfree.stochtrace.leave_one_out_xdiag(),
         _xdiag_sampler(template, num_probes),
     )

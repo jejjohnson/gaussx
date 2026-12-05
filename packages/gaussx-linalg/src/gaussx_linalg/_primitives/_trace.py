@@ -34,7 +34,15 @@ from gaussx_linalg._operators._kronecker_sum import KroneckerSum
 from gaussx_linalg._operators._low_rank_update import LowRankUpdate
 from gaussx_linalg._operators._sum_kronecker import SumOfKroneckers
 from gaussx_linalg._operators._toeplitz import Toeplitz
-from gaussx_linalg._primitives._hutchpp import hutchpp_trace
+from gaussx_linalg._primitives._estimate import (
+    EstimateInfo,
+    check_probe_options,
+    exact_info,
+    mean_and_stderr,
+    probe_estimate,
+    structurally_exact,
+)
+from gaussx_linalg._primitives._hutchpp import hutchpp_parts, hutchpp_trace
 from gaussx_linalg._primitives._samplers import SamplerName, resolve_sampler, split_keys
 
 
@@ -229,6 +237,151 @@ def trace(
         return _trace_stochastic(operator, num_probes, key, sampler, algorithm)
     # tr(A), dense
     return jnp.trace(operator.as_matrix())
+
+
+def trace_with_info(
+    operator: lx.AbstractLinearOperator,
+    *,
+    stochastic: bool = False,
+    num_probes: int = 20,
+    rtol: float | None = None,
+    max_probes: int | None = None,
+    block_size: int = 10,
+    key: jax.Array | None = None,
+    sampler: SamplerName | None = None,
+    algorithm: Literal["hutchinson", "hutchpp", "xtrace"] = "hutchinson",
+) -> tuple[Float[Array, ""], EstimateInfo]:
+    """tr(A) as `trace` computes it, with the standard error of an estimate.
+
+        t⁽ᵖ⁾ = z⁽ᵖ⁾ᵀ A z⁽ᵖ⁾,   ŝe = √( Σ_p (t⁽ᵖ⁾ − t̂)² / (P (P − 1)) )
+
+    When `trace` would compute every part of A exactly (``stochastic=False``,
+    or a structure whose every part has a closed-form trace), it returns
+    that value with ``stderr = 0``. Otherwise it estimates the trace of the
+    whole operator and reports a standard error: of the Hutchinson terms
+    (``"hutchinson"``, and with ``rtol`` blocks of ``block_size`` probes
+    until ŝe ≤ rtol · |t̂| or ``max_probes`` is spent), of the deflated
+    remainder's terms (``"hutchpp"``: the low-rank part is exact given its
+    sketch), or of the leave-one-out estimates (``"xtrace"``, matfree's
+    ``estimator_leave_one_out_mean_and_sem``).
+
+    Args:
+        operator: The square operator A.
+        stochastic: Estimate the trace of an operator with no structural
+            rule, as in `trace`.
+        num_probes: Probes P of the fixed-count mode (the matvec budget for
+            ``"hutchpp"``, which needs at least 4 for two remainder probes).
+        rtol: Relative tolerance of the stopping mode (``"hutchinson"``
+            only), or ``None``. Reverse-mode gradients pass only through
+            the fixed-count mode.
+        max_probes: Probe budget of the stopping mode; ``None`` gives
+            100 · ``block_size``.
+        block_size: Probes per block of the stopping mode, at least 2.
+        key: PRNG key for the probes; ``None`` means ``PRNGKey(0)``.
+        sampler: Probe distribution, or ``None`` for the algorithm's
+            default, as in `trace`.
+        algorithm: ``"hutchinson"``, ``"hutchpp"`` or ``"xtrace"``.
+
+    Returns:
+        Tuple ``(trace, info)`` holding tr(A) and an `EstimateInfo`.
+
+    Raises:
+        ValueError: For an unknown ``algorithm``, ``rtol`` with an algorithm
+            other than ``"hutchinson"``, or too few probes.
+
+    Examples:
+        >>> import jax
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
+        >>> import gaussx_linalg
+        >>> matrix = jnp.eye(40) * 2.0 + 0.05
+        >>> A = lx.FunctionLinearOperator(
+        ...     lambda v: matrix @ v, jax.ShapeDtypeStruct((40,), matrix.dtype)
+        ... )
+        >>> estimate, info = gaussx_linalg.trace_with_info(
+        ...     A, stochastic=True, rtol=0.01, key=jax.random.key(0)
+        ... )
+        >>> bool(info.converged), bool(abs(float(estimate) - 82.0) < 5.0)
+        (True, True)
+    """
+    check_probe_options(num_probes, rtol, max_probes, block_size)
+    if not stochastic or structurally_exact(operator, _exact_trace_leaf):
+        value = trace(operator)
+        return value, exact_info(value)
+    if rtol is not None and algorithm != "hutchinson":
+        raise ValueError("rtol needs algorithm='hutchinson'.")
+    if key is None:
+        key = jax.random.PRNGKey(0)
+    size = operator.in_size()
+    dtype = operator.in_structure().dtype
+    if algorithm == "hutchinson":
+
+        def draw(probe_key: jax.Array, count: int) -> Array:
+            return resolve_sampler(sampler or "signs", size, count, dtype=dtype)(
+                probe_key
+            )
+
+        def term(probe: Array) -> Array:
+            # zᴴ A z
+            return jnp.vdot(probe, operator.mv(probe))
+
+        return probe_estimate(
+            term,
+            draw,
+            key,
+            num_probes=num_probes,
+            rtol=rtol,
+            max_probes=max_probes,
+            block_size=block_size,
+        )
+    if algorithm == "hutchpp":
+        if num_probes - 2 * (num_probes // 3) < 2:
+            raise ValueError(
+                f"trace_with_info(algorithm='hutchpp') needs num_probes >= 4, "
+                f"got {num_probes}."
+            )
+        low_rank, terms = hutchpp_parts(operator, num_probes, key, sampler or "signs")
+        remainder, stderr = mean_and_stderr(terms)
+        count = jnp.asarray(num_probes, dtype=jnp.int32)
+        return low_rank + remainder, EstimateInfo(stderr, count, jnp.asarray(True))
+    if algorithm == "xtrace":
+        if sampler == "signs":
+            raise ValueError(
+                "XTrace requires a rotationally invariant sampler; "
+                'use sampler="normal" or sampler="sphere".'
+            )
+        probe_fn = resolve_sampler(sampler or "sphere", size, num_probes, dtype=dtype)
+        estimate = matfree.stochtrace.estimator_leave_one_out_mean_and_sem(
+            matfree.stochtrace.leave_one_out_xtrace(), probe_fn
+        )
+        mean, stderr = estimate(operator.mv, key)
+        count = jnp.asarray(num_probes, dtype=jnp.int32)
+        return mean, EstimateInfo(stderr, count, jnp.asarray(True))
+    raise ValueError(
+        f"Unknown algorithm {algorithm!r}; expected "
+        '"hutchinson", "hutchpp" or "xtrace".'
+    )
+
+
+def _exact_trace_leaf(operator: lx.AbstractLinearOperator) -> bool:
+    """Whether `trace` computes a non-composite operator without probes.
+
+    Args:
+        operator: A leaf of `trace`'s structural dispatch.
+
+    Returns:
+        ``True`` for a leaf with a closed-form trace.
+    """
+    return isinstance(
+        operator,
+        lx.IdentityLinearOperator
+        | lx.DiagonalLinearOperator
+        | DiagonalizedOperator
+        | Toeplitz
+        | BlockTriDiag
+        | LowerBlockTriDiag
+        | UpperBlockTriDiag,
+    )
 
 
 def _trace_block_tridiag(

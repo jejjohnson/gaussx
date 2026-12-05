@@ -22,6 +22,7 @@ Each verb takes any `lineax` operator and picks a rule from its structure, so bu
 | `inv_quad_logdet(op, rhs, *, strategy=None)` | The pair `tr(Rᵀ A⁻¹ R)` and `log|A|` in one call. |
 | `diag(op, *, stochastic=False, ...)` | The diagonal as a 1-D array, read from the structure; `stochastic=True` estimates it from matvecs. |
 | `trace(op, *, stochastic=False, algorithm=...)`, `trace_and_diag(op, ...)` | The trace, exact or by Hutchinson, Hutch++ or XTrace; the second estimates trace and diagonal from one probe pass. |
+| `trace_with_info(op, ..., rtol=None)`, `diag_with_info(op, ..., rtol=None)` | The same value and an `EstimateInfo` (standard error, probes used, converged); `rtol` draws probes until the error is small enough. |
 | `frobenius_norm(op, *, stochastic=False)` | `‖A‖_F` without densifying a diagonal, block-diagonal or Kronecker operator. |
 | `eig(op, *, rank=None, method="lanczos")`, `eigvals(op, *, rank=None)` | Eigenpairs or eigenvalues; with `rank=` the top of the spectrum. |
 | `eigh_generalized(A, B, *, rank=None, which="smallest")` | Solves `A v = λ B v` with `B`-orthonormal eigenvectors. |

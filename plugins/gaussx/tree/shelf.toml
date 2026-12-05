@@ -133,7 +133,7 @@ names = [
     "gaussx_infer.mixture_quantile_gaussian_approx", "gaussx_linalg.pseudo_logdet", "gaussx_linalg.root_decomposition",
     "gaussx_linalg.root_inv_decomposition", "gaussx_linalg.RootDecomposition", "gaussx_linalg.solve", "gaussx_linalg.sqrt", "gaussx_linalg.sqrt_inv_matmul",
     "gaussx_linalg.sqrt_matmul", "gaussx_linalg.submatrix", "gaussx_linalg.SumOfKroneckersSqrt", "gaussx_linalg.svd",
-    "gaussx_linalg.trace", "gaussx_linalg.trace_and_diag",
+    "gaussx_linalg.trace", "gaussx_linalg.trace_and_diag", "gaussx_linalg.trace_with_info", "gaussx_linalg.diag_with_info", "gaussx_linalg.EstimateInfo",
 ]
 
 [[entries]]
@@ -144,7 +144,7 @@ unit = "structures-and-primitives"
 skill = "structured-gaussian-linalg"
 covers = "Woodbury, Schur complements, Lyapunov, tridiagonal solves, selected inverse"
 names = [
-    "gaussx_linalg.conditional_variance", "gaussx_linalg.cov_transform", "gaussx_linalg.diag_conditional_variance", "gaussx_linalg.diag_inv",
+    "gaussx_linalg.conditional_variance", "gaussx_linalg.cov_transform", "gaussx_linalg.diag_conditional_variance", "gaussx_linalg.diag_inv", "gaussx_linalg.diag_inv_with_info",
     "gaussx_linalg.diag_inv_structured",
     "gaussx_linalg.discrete_lyapunov_solve", "gaussx_linalg.EigenDecomposition", "gaussx_linalg.kronecker_sum_solve",
     "gaussx_linalg.safe_cholesky", "gaussx_linalg.sandwich", "gaussx_linalg.schur_complement", "gaussx_linalg.selected_inverse",
