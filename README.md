@@ -30,17 +30,26 @@ Built on [lineax](https://github.com/patrick-kidger/lineax), [equinox](https://g
 <!-- --8<-- [start:install] -->
 ## Installation
 
-gaussx is not on PyPI yet; install it from GitHub:
+gaussx is three packages in one repository, each importing only the ones before it, and a fourth that re-exports them under `import gaussx`:
+
+| Package | Import name | Holds |
+|---|---|---|
+| `gaussx-sketch` | `gaussx_sketch` | random sketches, randomized factorisations |
+| `gaussx-linalg` | `gaussx_linalg` | operators, primitives, solver strategies |
+| `gaussx-infer` | `gaussx_infer` | Gaussians, quadrature, GP and state-space recipes |
+| `gaussx` | `gaussx` | every name of the three |
+
+None of them is on PyPI yet; install from GitHub, naming each package you need and the ones it imports:
 
 ```bash
-pip install "gaussx @ git+https://github.com/jejjohnson/gaussx.git"
+pip install \
+  "gaussx-sketch @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx-sketch" \
+  "gaussx-linalg @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx-linalg" \
+  "gaussx-infer @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx-infer" \
+  "gaussx @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx"
 ```
 
-or with `uv`:
-
-```bash
-uv add "gaussx @ git+https://github.com/jejjohnson/gaussx.git"
-```
+With `uv`, the same four lines go after `uv add`. A library that needs only the solvers installs the first two, and one that needs only the sketches installs the first.
 
 gaussx imports no NumPyro. The NumPyro distributions built on it (`MultivariateNormal`, `MultivariateNormalPrecision`, `MarkovGaussian`, the `LGSSM` family) live in [pyrox-gauss](https://github.com/jejjohnson/pyrox/tree/main/packages/pyrox-gauss).
 <!-- --8<-- [end:install] -->
@@ -263,7 +272,7 @@ cd gaussx
 make install      # install all dependency groups
 make test         # run tests
 make lint         # ruff check .
-make typecheck    # ty check src/gaussx
+make typecheck    # ty check packages/*/src
 make docs-serve   # build and preview the docs locally
 ```
 

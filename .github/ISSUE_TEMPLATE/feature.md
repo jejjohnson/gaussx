@@ -43,12 +43,12 @@ similar and why it is not enough.
 ## References & Existing Code
 - Paper / equations:
 - Reference implementation:
-- Related code: `src/gaussx/<path>`
+- Related code: `packages/<package>/src/<import name>/<path>`
 
 ## Implementation Steps
 <!-- Concrete, file-level, checkable. The add-operator / add-dispatch-path / add-solver-strategy / add-recipe skills list them. -->
-- [ ] Add `<symbol>` in `src/gaussx/_<subpackage>/_<module>.py`
-- [ ] Export from `src/gaussx/__init__.py` and list on `docs/api/<page>.md`
+- [ ] Add `<symbol>` in `packages/<package>/src/<import name>/_<subpackage>/_<module>.py`
+- [ ] Export from `packages/<package>/src/<import name>/__init__.py` and list on `docs/api/<page>.md`
 - [ ] ...
 
 ## Definition of Done

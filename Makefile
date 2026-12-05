@@ -30,13 +30,13 @@ endif
 # Calculated variables
 # ---------------------------------------------------------------------------
 GIT_HASH := $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
-PKG_VERSION := $(shell grep -E '^version\s*=' pyproject.toml 2>/dev/null \
+PKG_VERSION := $(shell grep -E '^version\s*=' packages/gaussx/pyproject.toml 2>/dev/null \
 	| sed -E 's/.*"([^"]+)".*/\1/' || echo "unknown")
 
 # ---------------------------------------------------------------------------
 # Paths (override via .env or command line)
 # ---------------------------------------------------------------------------
-PKGROOT ?= src/gaussx
+PKGROOT ?= packages/gaussx/src packages/gaussx-sketch/src packages/gaussx-linalg/src packages/gaussx-infer/src
 
 # ---------------------------------------------------------------------------
 # ANSI colours
@@ -143,37 +143,37 @@ test-fast: ## ⚡ Run fast unit tests (skips slow + integration; matches PR CI)
 	@printf "$(GREEN)>>> ✅ Fast tests passed!$(RESET)\n"
 
 # Fast tests run with x64 off (JAX's default float32) by test-no-x64 and CI.
-NO_X64_TESTS := tests/primitives \
-	tests/operators \
-	tests/linalg \
-	tests/strategies/test_preconditioner_protocol.py \
-	tests/strategies/test_preconditioner_shift.py \
-	tests/strategies/test_compose_solver.py \
-	tests/strategies/test_fitc_preconditioner.py \
-	tests/strategies/test_preconditioned_slq.py \
-	tests/strategies/test_logdet_control_variate.py \
-	tests/approximate/test_natural_gradient.py \
-	tests/linalg/test_gauss_newton.py \
-	tests/linalg/test_quadratic.py \
-	tests/approximate/test_site_posterior.py \
-	tests/approximate/test_site_evidence.py \
-	tests/gp/test_predictive_variance.py \
-	tests/quadrature/test_callable_likelihood.py \
-	tests/gaussians/test_conditional.py \
-	tests/gaussians/test_information.py \
-	tests/gaussians/test_gaussian.py \
-	tests/gaussians/test_gaussian_bbmm.py \
-	tests/gaussians/test_kl_divergence.py \
-	tests/gaussians/test_sample_mvn.py \
-	tests/gaussians/test_sample_dtype.py \
-	tests/ensemble/test_ensemble_da.py \
-	tests/ensemble/test_ensemble_smoother.py \
-	tests/ssm/test_sigma_point_update.py \
-	tests/ssm/test_kalman.py \
-	tests/ssm/test_rts_sample.py \
-	tests/ssm/test_parallel_kalman.py \
-	tests/ssm/test_infinite_horizon_kalman.py \
-	tests/ssm/test_sde_kernels.py \
+NO_X64_TESTS := packages/gaussx-linalg/tests/primitives \
+	packages/gaussx-linalg/tests/operators \
+	packages/gaussx-linalg/tests/linalg \
+	packages/gaussx-linalg/tests/strategies/test_preconditioner_protocol.py \
+	packages/gaussx-linalg/tests/strategies/test_preconditioner_shift.py \
+	packages/gaussx-linalg/tests/strategies/test_compose_solver.py \
+	packages/gaussx-linalg/tests/strategies/test_fitc_preconditioner.py \
+	packages/gaussx-linalg/tests/strategies/test_preconditioned_slq.py \
+	packages/gaussx-linalg/tests/strategies/test_logdet_control_variate.py \
+	packages/gaussx-infer/tests/approximate/test_natural_gradient.py \
+	packages/gaussx-linalg/tests/linalg/test_gauss_newton.py \
+	packages/gaussx-linalg/tests/linalg/test_quadratic.py \
+	packages/gaussx-infer/tests/approximate/test_site_posterior.py \
+	packages/gaussx-infer/tests/approximate/test_site_evidence.py \
+	packages/gaussx-infer/tests/gp/test_predictive_variance.py \
+	packages/gaussx-infer/tests/quadrature/test_callable_likelihood.py \
+	packages/gaussx-infer/tests/gaussians/test_conditional.py \
+	packages/gaussx-infer/tests/gaussians/test_information.py \
+	packages/gaussx-infer/tests/gaussians/test_gaussian.py \
+	packages/gaussx-infer/tests/gaussians/test_gaussian_bbmm.py \
+	packages/gaussx-infer/tests/gaussians/test_kl_divergence.py \
+	packages/gaussx-infer/tests/gaussians/test_sample_mvn.py \
+	packages/gaussx-infer/tests/gaussians/test_sample_dtype.py \
+	packages/gaussx-infer/tests/ensemble/test_ensemble_da.py \
+	packages/gaussx-infer/tests/ensemble/test_ensemble_smoother.py \
+	packages/gaussx-infer/tests/ssm/test_sigma_point_update.py \
+	packages/gaussx-infer/tests/ssm/test_kalman.py \
+	packages/gaussx-infer/tests/ssm/test_rts_sample.py \
+	packages/gaussx-infer/tests/ssm/test_parallel_kalman.py \
+	packages/gaussx-infer/tests/ssm/test_infinite_horizon_kalman.py \
+	packages/gaussx-infer/tests/ssm/test_sde_kernels.py \
 	tests/test_dtype_preservation.py \
 	tests/test_doctests.py
 
@@ -189,7 +189,7 @@ test-slow: ## 🐢 Run only the slow + integration tests
 
 test-cov: ## 📊 Run tests with coverage report
 	@printf "$(YELLOW)>>> Running tests with coverage...$(RESET)\n"
-	uv run pytest -v -n auto --cov=src/gaussx --cov-report=term-missing --cov-report=xml:coverage.xml
+	uv run pytest -v -n auto --cov --cov-report=term-missing --cov-report=xml:coverage.xml
 	@printf "$(GREEN)>>> ✅ Coverage report generated!$(RESET)\n"
 
 # ===========================================================================

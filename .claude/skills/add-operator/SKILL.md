@@ -1,6 +1,6 @@
 ---
 name: add-operator
-description: Add a structured linear operator to gaussx (Layer 1) — a lineax AbstractLinearOperator such as a Kronecker / block / low-rank / banded / Toeplitz / sparse variant — with its predicate registrations, primitive fast paths, conformance-zoo case and docs. Use when asked to add, port or implement an operator, a structured matrix, or a new matrix structure in src/gaussx/_operators.
+description: Add a structured linear operator to gaussx (Layer 1) — a lineax AbstractLinearOperator such as a Kronecker / block / low-rank / banded / Toeplitz / sparse variant — with its predicate registrations, primitive fast paths, conformance-zoo case and docs. Use when asked to add, port or implement an operator, a structured matrix, or a new matrix structure in packages/gaussx-linalg/src/gaussx_linalg/_operators.
 ---
 
 # Add a gaussx operator
@@ -21,7 +21,7 @@ about eight places, and the fast-lane tests fail on each one you miss.
   tag), add a factory (`snake_case`, returning the existing class) or a
   parameter instead of a sibling class. CamelCase is reserved for classes.
 
-## 2. The class (`src/gaussx/_operators/_<name>.py`)
+## 2. The class (`packages/gaussx-linalg/src/gaussx_linalg/_operators/_<name>.py`)
 
 - Subclass `lx.AbstractLinearOperator`. Fields: arrays and child operators;
   shapes, flags and other hashable metadata as `eqx.field(static=True)`.
@@ -29,7 +29,7 @@ about eight places, and the fast-lane tests fail on each one you miss.
   `_kronecker.py`, which also adds its own structure tag).
 - Implement `mv`, `as_matrix`, `transpose`, `in_structure`,
   `out_structure`. `mv` must exploit the structure (that is the point); keep
-  the input dtype; go through `gaussx._einx` for any axis-naming array op.
+  the input dtype; go through `gaussx_linalg._einx` for any axis-naming array op.
 - Validate static shapes eagerly in `__init__` / `__check_init__` with a
   `ValueError` that names the operator.
 - Docstring: the structure as an equation, the cost of `mv` / solve /
@@ -38,7 +38,7 @@ about eight places, and the fast-lane tests fail on each one you miss.
 - Keep the module under 800 lines and every function under 150
   (`tests/test_code_size.py`).
 
-## 3. Register it (`src/gaussx/_operators/__init__.py`)
+## 3. Register it (`packages/gaussx-linalg/src/gaussx_linalg/_operators/__init__.py`)
 
 - Every lineax predicate: `lx.is_symmetric`, `lx.is_diagonal`,
   `lx.is_positive_semidefinite`, `lx.is_negative_semidefinite`, and the
@@ -74,7 +74,7 @@ never calling `as_matrix()` on the structured operator.
 
 ## 5. Export and document
 
-- `src/gaussx/__init__.py`: `from gaussx._operators import YourClass as
+- `packages/<package>/src/<import name>/__init__.py`: `from gaussx_linalg._operators import YourClass as
   YourClass` and an entry in `__all__`.
 - `docs/api/operators.md`: add it to the `members:` list of the right
   section (`tests/test_docs_api_coverage.py`).
@@ -85,12 +85,12 @@ never calling `as_matrix()` on the structured operator.
 ## 6. Tests
 
 - `tests/operators/test_<name>.py`: `mv` and `as_matrix` against a hand-built
-  dense matrix, the transpose, the fast paths against `gaussx._testing`'s
+  dense matrix, the transpose, the fast paths against `gaussx_linalg._testing`'s
   `dense_solve` / `dense_logdet` / …, a float32 and a float64 case
   (`x64_only` on the latter), and `jit` / `grad` through `solve` + `logdet`
   (mark `slow` if it compiles much).
 - Conformance: add a builder to `ZOO` in `tests/operators/_zoo.py` (small,
-  PD, built from `gaussx._testing` in the active default float) and a `Case`
+  PD, built from `gaussx_linalg._testing` in the active default float) and a `Case`
   in `tests/operators/test_conformance.py` with `structured=` naming the
   primitives you promise never densify and `spy=YourClass`. A primitive
   that is known wrong gets `xfail={"<primitive>": "gh-NNN"}` (strict), with

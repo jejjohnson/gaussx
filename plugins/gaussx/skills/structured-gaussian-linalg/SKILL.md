@@ -12,6 +12,12 @@ A Kronecker product of two 100 × 100 factors costs two small solves, not one 10
 This skill covers the two lowest rungs of gaussx: ⓪ structures (the operators) and ① primitives (the verbs on them).
 The rungs are those of the `role-ladder` skill, which says what a structure, a primitive and a strategy are; this skill does not repeat it.
 
+## Three packages
+
+gaussx is three packages, each importing only the ones before it: `gaussx-sketch` (import `gaussx_sketch`: random sketches and randomized factorisations), `gaussx-linalg` (`gaussx_linalg`: the operators, the verbs, the strategies and the preconditioners) and `gaussx-infer` (`gaussx_infer`: the Gaussians and the recipes).
+`import gaussx` re-exports all three, and that is the name these skills write.
+A library that needs only the solvers depends on `gaussx-linalg` and imports the same names from `gaussx_linalg`.
+
 ## Where to enter
 
 | You have | Enter at |

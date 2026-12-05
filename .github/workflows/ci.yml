@@ -41,7 +41,34 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --group dev
       - name: Run fast tests with coverage
-        run: uv run pytest -n auto -m "not slow and not integration" --cov=src/gaussx --cov-report=term-missing:skip-covered
+        run: uv run pytest -n auto -m "not slow and not integration" --cov --cov-report=term-missing:skip-covered
+
+  # Every PR: the package cut (gh-927). gaussx-sketch is tested with neither
+  # gaussx-linalg nor gaussx-infer installed, and gaussx-linalg without
+  # gaussx-infer, so an import that points up the stack fails here. Each lane
+  # runs its package's tests and docstring examples; coverage is measured by
+  # test-fast, which runs every package together.
+  test-package:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: gaussx-sketch
+            without: --no-install-package gaussx --no-install-package gaussx-infer --no-install-package gaussx-linalg
+          - package: gaussx-linalg
+            without: --no-install-package gaussx --no-install-package gaussx-infer
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      - name: Install the package and the ones it imports
+        run: uv sync --locked --group dev ${{ matrix.without }}
+      - name: Run the package's fast tests
+        run: uv run --no-sync pytest -n auto -m "not slow and not integration" packages/${{ matrix.package }} tests/test_doctests.py
 
   # Every PR: the float32 lane. The suite otherwise runs with x64 on, so
   # JAX's default configuration (float32, no float64) is never exercised.
@@ -62,7 +89,7 @@ jobs:
           restore-keys: |
             jax-cache-${{ runner.os }}-${{ hashFiles('uv.lock') }}-
             jax-cache-${{ runner.os }}-
-      # Persistent JAX compilation cache (tests/conftest.py writes it here).
+      # Persistent JAX compilation cache (conftest.py writes it here).
       # Compiled XLA programs do not depend on the Python version, so all
       # jobs share one cache: restore the newest for this lockfile, else any;
       # every job saves its own (run- and job-scoped key).
@@ -114,22 +141,39 @@ jobs:
         with:
           enable-cache: true
           python-version: "3.12"
-      - name: Build wheel and sdist
-        run: uv build
+      - name: Build the wheel and sdist of every package
+        run: uv build --all-packages
       - name: Check artifact contents
         run: |
-          unzip -l dist/*.whl | grep -q 'gaussx/py.typed' \
-            || { echo "::error::the wheel has no gaussx/py.typed (PEP 561)"; exit 1; }
-          size=$(stat -c %s dist/*.tar.gz)
-          [ "$size" -lt 1200000 ] \
-            || { echo "::error::the sdist is $size bytes, over the 1.2 MB budget"; exit 1; }
-          if tar tzf dist/*.tar.gz \
-              | grep -E '\.ipynb$|/\.github/|/\.claude/|/uv\.lock$|/CLAUDE\.md$|/AGENTS\.md$|/\.env\.example$'; then
-            echo "::error::the sdist ships the files listed above; see [tool.hatch.build.targets.sdist]"
+          for name in gaussx gaussx_sketch gaussx_linalg gaussx_infer; do
+            unzip -l dist/"$name"-[0-9]*.whl | grep -q "$name/py.typed" \
+              || { echo "::error::the $name wheel has no py.typed (PEP 561)"; exit 1; }
+          done
+          for sdist in dist/gaussx*.tar.gz; do
+            size=$(stat -c %s "$sdist")
+            [ "$size" -lt 1200000 ] \
+              || { echo "::error::$sdist is $size bytes, over the 1.2 MB budget"; exit 1; }
+            if tar tzf "$sdist" \
+                | grep -E '\.ipynb$|/\.github/|/\.claude/|/uv\.lock$|/CLAUDE\.md$|/AGENTS\.md$|/\.env\.example$'; then
+              echo "::error::$sdist ships the files listed above"
+              exit 1
+            fi
+          done
+      # gaussx-sketch alone installs neither matfree nor optimistix (gh-927).
+      - name: Install gaussx-sketch alone and import it
+        run: |
+          uv venv /tmp/sketch-only
+          uv pip install --python /tmp/sketch-only dist/gaussx_sketch-[0-9]*.whl
+          if uv pip list --python /tmp/sketch-only | grep -iE '^(matfree|optimistix|gaussx-linalg|gaussx-infer) '; then
+            echo "::error::gaussx-sketch installed the packages listed above"
             exit 1
           fi
-      - name: Install the sdist and import it
-        run: uv run --isolated --no-project --with dist/*.tar.gz python -c "import gaussx; print(gaussx.__version__)"
+          /tmp/sketch-only/bin/python -c "import gaussx_sketch; print(gaussx_sketch.__version__)"
+      - name: Install the four wheels and import gaussx
+        run: |
+          uv venv /tmp/all-wheels
+          uv pip install --python /tmp/all-wheels dist/gaussx*.whl
+          /tmp/all-wheels/bin/python -c "import gaussx; print(gaussx.__version__, len(gaussx.__all__))"
 
   # Pushes to main: fast tests across the version matrix, with coverage.
   test-main:
@@ -140,7 +184,7 @@ jobs:
         python-version: ["3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
-      # Persistent JAX compilation cache (tests/conftest.py writes it here).
+      # Persistent JAX compilation cache (conftest.py writes it here).
       # Compiled XLA programs do not depend on the Python version, so all
       # jobs share one cache: restore the newest for this lockfile, else any;
       # every job saves its own (run- and job-scoped key).
@@ -159,7 +203,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --group dev
       - name: Run fast tests with coverage
-        run: uv run pytest -n auto -m "not slow and not integration" --cov=src/gaussx --cov-report=term-missing --cov-report=xml:coverage.xml
+        run: uv run pytest -n auto -m "not slow and not integration" --cov --cov-report=term-missing --cov-report=xml:coverage.xml
       - name: Upload coverage report
         if: matrix.python-version == '3.12'
         uses: actions/upload-artifact@v7

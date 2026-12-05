@@ -1,4 +1,4 @@
-"""Size limits for functions and modules in ``src/gaussx`` (gh-415).
+"""Size limits for functions and modules in ``a package`` (gh-415).
 
 A function over 150 lines or a module over 800 lines is hard to review and
 leaves its logic untestable except through the whole body. Only code lines
@@ -18,23 +18,21 @@ import io
 import tokenize
 from pathlib import Path
 
+import _layout
 import pytest
 
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "gaussx"
-if not SRC.is_dir():
-    pytest.skip("src/ is not present", allow_module_level=True)
+if not _layout.present():
+    pytest.skip("packages/ is not present", allow_module_level=True)
 
 MAX_FUNCTION_LINES = 150
 MAX_MODULE_LINES = 800
 
-# "<path relative to src/gaussx>::<function>": ceiling. Reasons:
+# "<path relative to a package>::<function>": ceiling. Reasons:
 FUNCTION_ALLOWLIST: dict[str, int] = {}
 
-# "<path relative to src/gaussx>": ceiling.
-MODULE_ALLOWLIST = {
-    "__init__.py": 873,  # the public re-export list (grows with the API)
-}
+# "<path relative to a package>": ceiling.
+MODULE_ALLOWLIST = {}
 
 
 def _non_code_lines(source: str) -> set[int]:
@@ -68,19 +66,26 @@ def _code_lines(source: str, start: int, end: int) -> int:
     return sum(1 for line in range(start, end + 1) if line not in skip)
 
 
+def _exists(rel: str) -> bool:
+    try:
+        return _layout.module_file(rel).is_file()
+    except FileNotFoundError:
+        return False
+
+
 def _line_count(path: Path) -> int:
     source = path.read_text()
     return _code_lines(source, 1, len(source.splitlines()))
 
 
 def _modules() -> list[Path]:
-    return sorted(SRC.rglob("*.py"))
+    return _layout.source_files()
 
 
 def _functions() -> list[tuple[str, int]]:
     found = []
     for path in _modules():
-        rel = path.relative_to(SRC).as_posix()
+        rel = _layout.relative(path)
         source = path.read_text()
         for node in ast.walk(ast.parse(source)):
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -103,10 +108,10 @@ def test_function_sizes():
 
 def test_module_sizes():
     too_long = {
-        path.relative_to(SRC).as_posix(): _line_count(path)
+        _layout.relative(path): _line_count(path)
         for path in _modules()
         if _line_count(path)
-        > MODULE_ALLOWLIST.get(path.relative_to(SRC).as_posix(), MAX_MODULE_LINES)
+        > MODULE_ALLOWLIST.get(_layout.relative(path), MAX_MODULE_LINES)
     }
     assert not too_long, (
         f"modules over {MAX_MODULE_LINES} lines (or over their allow-list "
@@ -123,6 +128,6 @@ def test_allowlists_are_current():
     stale += [
         rel
         for rel in MODULE_ALLOWLIST
-        if not (SRC / rel).is_file() or _line_count(SRC / rel) <= MAX_MODULE_LINES
+        if not _exists(rel) or _line_count(_layout.module_file(rel)) <= MAX_MODULE_LINES
     ]
     assert not stale, f"remove these allow-list entries: {stale}"

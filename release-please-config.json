@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "include-component-in-tag": false,
+  "include-component-in-tag": true,
   "changelog-sections": [
     {"type": "feat", "section": "Features", "hidden": false},
     {"type": "fix", "section": "Bug Fixes", "hidden": false},
@@ -16,19 +16,70 @@
     {"type": "chore", "section": "Miscellaneous", "hidden": true}
   ],
   "packages": {
-    ".": {
+    "packages/gaussx-sketch": {
       "release-type": "python",
-      "package-name": "gaussx",
+      "package-name": "gaussx-sketch",
+      "component": "gaussx-sketch",
       "changelog-path": "CHANGELOG.md",
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": true,
       "extra-files": [
+        "src/gaussx_sketch/__init__.py",
         {
           "type": "toml",
-          "path": "uv.lock",
+          "path": "/uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='gaussx-sketch')].version"
+        }
+      ]
+    },
+    "packages/gaussx-linalg": {
+      "release-type": "python",
+      "package-name": "gaussx-linalg",
+      "component": "gaussx-linalg",
+      "changelog-path": "CHANGELOG.md",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true,
+      "extra-files": [
+        "src/gaussx_linalg/__init__.py",
+        {
+          "type": "toml",
+          "path": "/uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='gaussx-linalg')].version"
+        }
+      ]
+    },
+    "packages/gaussx-infer": {
+      "release-type": "python",
+      "package-name": "gaussx-infer",
+      "component": "gaussx-infer",
+      "changelog-path": "CHANGELOG.md",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true,
+      "extra-files": [
+        "src/gaussx_infer/__init__.py",
+        {
+          "type": "toml",
+          "path": "/uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='gaussx-infer')].version"
+        }
+      ]
+    },
+    "packages/gaussx": {
+      "release-type": "python",
+      "package-name": "gaussx",
+      "component": "gaussx",
+      "changelog-path": "CHANGELOG.md",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true,
+      "extra-files": [
+        "src/gaussx/__init__.py",
+        {
+          "type": "toml",
+          "path": "/uv.lock",
           "jsonpath": "$.package[?(@.name.value=='gaussx')].version"
         }
       ]
     }
-  }
+  },
+  "separate-pull-requests": true
 }

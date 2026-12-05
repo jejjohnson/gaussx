@@ -25,10 +25,10 @@ import gaussx
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHITECTURE = ROOT / "docs" / "architecture.md"
-PRIMITIVES = ROOT / "src" / "gaussx" / "_primitives"
+PRIMITIVES = ROOT / "packages/gaussx-linalg/src/gaussx_linalg/_primitives"
 if not (ARCHITECTURE.is_file() and PRIMITIVES.is_dir()):
     # The sdist ships tests/ but not docs/.
-    pytest.skip("docs/ or src/ is not present", allow_module_level=True)
+    pytest.skip("docs/ or packages/ is not present", allow_module_level=True)
 
 # Cells that mean "no branch: the primitive takes its fallback".
 FALLBACK_CELLS = {"dense", "lazy"}
@@ -118,7 +118,8 @@ def test_table_shape():
 def _resolve(name: str) -> object | None:
     """The gaussx / lineax object a table name stands for, if any."""
     namespaces = [gaussx, lx] + [
-        importlib.import_module(f"gaussx._primitives._{p}") for p in PRIMITIVE_NAMES
+        importlib.import_module(f"gaussx_linalg._primitives._{p}")
+        for p in PRIMITIVE_NAMES
     ]
     for ns in namespaces:
         for attr in (name, f"{name}LinearOperator"):

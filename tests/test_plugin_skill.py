@@ -60,13 +60,18 @@ def test_shelf_is_current_and_covers_the_public_api():
 
 def test_public_names_read_from_source_match_the_package():
     # The script reads __all__ from the source.
-    assert set(gaussx.__all__) == ss.public_names()
+    public = {name.rsplit(".", 1)[-1] for name in ss.public_names()}
+    assert set(gaussx.__all__) == public
+    assert len(gaussx.__all__) == len(ss.public_names())
 
 
 @pytest.mark.parametrize("path", _PAGES, ids=lambda p: str(p.relative_to(PLUGIN)))
 def test_named_api_is_current(path: Path):
     names = set(_NAMES.findall(path.read_text())) - {"__all__", "__version__"}
-    stale = sorted(names - ss.public_names())
+    # The shelf writes a name with its package (``gaussx_linalg.solve``); the
+    # pages write it as a user does, ``gaussx.solve``.
+    public = {name.rsplit(".", 1)[-1] for name in ss.public_names()}
+    stale = sorted(names - public)
     assert not stale, f"{path.name} names gaussx objects that do not exist: {stale}"
 
 

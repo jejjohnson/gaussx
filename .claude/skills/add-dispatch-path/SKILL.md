@@ -5,7 +5,7 @@ description: Add or change a structural fast path in a gaussx primitive (solve, 
 
 # Add a fast path to a primitive
 
-The primitives in `src/gaussx/_primitives/` (`_solve.py`, `_logdet.py`, …;
+The primitives in `packages/gaussx-linalg/src/gaussx_linalg/_primitives/` (`_solve.py`, `_logdet.py`, …;
 `eig` / `eigvals` live in `_eig.py`, `frobenius_norm` in `_frobenius.py`) are one readable
 chain of `isinstance` checks ending in a dense (or lineax-solver) fallback.
 No registry, no plugin system: a fast path is one more branch.

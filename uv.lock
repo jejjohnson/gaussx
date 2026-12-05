@@ -6,6 +6,15 @@ resolution-markers = [
     "python_full_version < '3.13'",
 ]
 
+[manifest]
+members = [
+    "gaussx",
+    "gaussx-infer",
+    "gaussx-linalg",
+    "gaussx-monorepo",
+    "gaussx-sketch",
+]
+
 [[package]]
 name = "appnope"
 version = "0.1.4"
@@ -478,21 +487,94 @@ wheels = [
 [[package]]
 name = "gaussx"
 version = "0.9.0"
-source = { editable = "." }
+source = { editable = "packages/gaussx" }
+dependencies = [
+    { name = "gaussx-infer" },
+    { name = "gaussx-linalg" },
+    { name = "gaussx-sketch" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "gaussx-infer", editable = "packages/gaussx-infer" },
+    { name = "gaussx-linalg", editable = "packages/gaussx-linalg" },
+    { name = "gaussx-sketch", editable = "packages/gaussx-sketch" },
+]
+
+[[package]]
+name = "gaussx-infer"
+version = "0.9.0"
+source = { editable = "packages/gaussx-infer" }
 dependencies = [
     { name = "einx" },
     { name = "equinox" },
+    { name = "gaussx-linalg" },
     { name = "jax" },
     { name = "jaxlib" },
     { name = "jaxtyping" },
     { name = "lineax" },
     { name = "matfree" },
+    { name = "numpy" },
     { name = "optimistix" },
 ]
+
+[package.metadata]
+requires-dist = [
+    { name = "einx", specifier = ">=0.4.3" },
+    { name = "equinox", specifier = ">=0.13.8" },
+    { name = "gaussx-linalg", editable = "packages/gaussx-linalg" },
+    { name = "jax", specifier = ">=0.10" },
+    { name = "jaxlib", specifier = ">=0.10" },
+    { name = "jaxtyping", specifier = ">=0.3" },
+    { name = "lineax", specifier = ">=0.1.1" },
+    { name = "matfree", specifier = ">=0.6.2" },
+    { name = "numpy" },
+    { name = "optimistix", specifier = ">=0.1.0" },
+]
+
+[[package]]
+name = "gaussx-linalg"
+version = "0.9.0"
+source = { editable = "packages/gaussx-linalg" }
+dependencies = [
+    { name = "einx" },
+    { name = "equinox" },
+    { name = "gaussx-sketch" },
+    { name = "jax" },
+    { name = "jaxlib" },
+    { name = "jaxtyping" },
+    { name = "lineax" },
+    { name = "matfree" },
+    { name = "numpy" },
+    { name = "scipy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "einx", specifier = ">=0.4.3" },
+    { name = "equinox", specifier = ">=0.13.8" },
+    { name = "gaussx-sketch", editable = "packages/gaussx-sketch" },
+    { name = "jax", specifier = ">=0.10" },
+    { name = "jaxlib", specifier = ">=0.10" },
+    { name = "jaxtyping", specifier = ">=0.3" },
+    { name = "lineax", specifier = ">=0.1.1" },
+    { name = "matfree", specifier = ">=0.6.2" },
+    { name = "numpy" },
+    { name = "scipy" },
+]
+
+[[package]]
+name = "gaussx-monorepo"
+version = "0.0.0"
+source = { editable = "." }
 
 [package.dev-dependencies]
 dev = [
     { name = "beartype" },
+    { name = "gaussx" },
+    { name = "gaussx-infer" },
+    { name = "gaussx-linalg" },
+    { name = "gaussx-sketch" },
     { name = "geophysix" },
     { name = "jupytext" },
     { name = "pre-commit" },
@@ -518,20 +600,14 @@ typecheck = [
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "einx", specifier = ">=0.4.3" },
-    { name = "equinox", specifier = ">=0.13.8" },
-    { name = "jax", specifier = ">=0.10" },
-    { name = "jaxlib", specifier = ">=0.10" },
-    { name = "jaxtyping", specifier = ">=0.3" },
-    { name = "lineax", specifier = ">=0.1.1" },
-    { name = "matfree", specifier = ">=0.6.2" },
-    { name = "optimistix", specifier = ">=0.1.0" },
-]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "beartype", specifier = ">=0.18" },
+    { name = "gaussx", editable = "packages/gaussx" },
+    { name = "gaussx-infer", editable = "packages/gaussx-infer" },
+    { name = "gaussx-linalg", editable = "packages/gaussx-linalg" },
+    { name = "gaussx-sketch", editable = "packages/gaussx-sketch" },
     { name = "geophysix", git = "https://github.com/jejjohnson/geophysix.git?tag=v0.0.3" },
     { name = "jupytext", specifier = ">=1.19.1" },
     { name = "pre-commit", specifier = ">=3.7" },
@@ -551,6 +627,29 @@ docs = [
 ]
 lint = [{ name = "ruff", specifier = ">=0.16.10" }]
 typecheck = [{ name = "ty", specifier = ">=0.0.34" }]
+
+[[package]]
+name = "gaussx-sketch"
+version = "0.9.0"
+source = { editable = "packages/gaussx-sketch" }
+dependencies = [
+    { name = "einx" },
+    { name = "equinox" },
+    { name = "jax" },
+    { name = "jaxlib" },
+    { name = "jaxtyping" },
+    { name = "lineax" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "einx", specifier = ">=0.4.3" },
+    { name = "equinox", specifier = ">=0.13.8" },
+    { name = "jax", specifier = ">=0.10" },
+    { name = "jaxlib", specifier = ">=0.10" },
+    { name = "jaxtyping", specifier = ">=0.3" },
+    { name = "lineax", specifier = ">=0.1.1" },
+]
 
 [[package]]
 name = "geophysix"

@@ -13,17 +13,17 @@ import ast
 import re
 from pathlib import Path
 
+import _layout
 import pytest
 from packaging.version import Version
 
 import gaussx
 
 
-SRC = Path(gaussx.__file__).resolve().parent
 _VERSION = r"gaussx (\d+\.\d+\.\d+)"
 
 
-def _deprecation_calls(src: Path = SRC) -> list[tuple[str, str]]:
+def _deprecation_calls(src: Path) -> list[tuple[str, str]]:
     """``(location, message source)`` of every ``warn_deprecated`` call."""
     calls = []
     for path in sorted(src.rglob("*.py")):
@@ -44,7 +44,7 @@ def _promised_versions(message: str) -> set[str]:
     return set(re.findall(_VERSION, message))
 
 
-_CALLS = _deprecation_calls()
+_CALLS = [call for src in _layout.SOURCES.values() for call in _deprecation_calls(src)]
 
 
 def test_deprecation_calls_are_found(tmp_path: Path) -> None:

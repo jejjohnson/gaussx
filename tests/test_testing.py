@@ -1,4 +1,4 @@
-"""Tests for gaussx._testing helper utilities."""
+"""Tests for gaussx_linalg._testing helper utilities."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
 
-from gaussx._operators import BlockDiag, Kronecker, LowRankUpdate
-from gaussx._testing import (
+from gaussx_linalg._operators import BlockDiag, Kronecker, LowRankUpdate
+from gaussx_linalg._testing import (
     default_tolerances,
     random_block_diag_pd,
     random_kronecker_pd,
@@ -91,7 +91,7 @@ def test_tree_allclose_float32_tolerates_round_off_near_zero():
 
 def test_random_spd_block_tridiag_is_spd_for_every_key():
     """gh-316: SPD by construction, not by diagonal dominance."""
-    from gaussx._testing import random_spd_block_tridiag
+    from gaussx_linalg._testing import random_spd_block_tridiag
 
     def min_eig(key):
         dense = random_spd_block_tridiag(key, 4, 3).as_matrix()
@@ -103,7 +103,7 @@ def test_random_spd_block_tridiag_is_spd_for_every_key():
 
 
 def test_random_sum_of_kroneckers_pd_is_symmetric_pd():
-    from gaussx._testing import random_sum_of_kroneckers_pd
+    from gaussx_linalg._testing import random_sum_of_kroneckers_pd
 
     dense = random_sum_of_kroneckers_pd(jr.key(0), (2, 3)).as_matrix()
     assert jnp.allclose(dense, dense.T)
@@ -111,7 +111,7 @@ def test_random_sum_of_kroneckers_pd_is_symmetric_pd():
 
 
 def test_empirical_moments_matches_mean_and_cov():
-    from gaussx._testing import empirical_moments
+    from gaussx_linalg._testing import empirical_moments
 
     samples = jr.normal(jr.key(0), (50, 3))
     mean, cov = empirical_moments(samples)
@@ -121,7 +121,7 @@ def test_empirical_moments_matches_mean_and_cov():
 
 def test_random_pd_matrix_jitter():
     """jitter is the shift on the diagonal; the default stays 0.1."""
-    from gaussx._testing import random_pd_matrix
+    from gaussx_linalg._testing import random_pd_matrix
 
     base = random_pd_matrix(jr.key(0), 4)
     shifted = random_pd_matrix(jr.key(0), 4, jitter=4.0)

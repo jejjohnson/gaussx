@@ -58,7 +58,11 @@ plugins:
   - mkdocstrings:
       handlers:
         python:
-          paths: [src]
+          paths:
+            - packages/gaussx/src
+            - packages/gaussx-sketch/src
+            - packages/gaussx-linalg/src
+            - packages/gaussx-infer/src
           options:
             docstring_style: google
             docstring_section_style: table

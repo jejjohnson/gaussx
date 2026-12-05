@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 import gaussx
-from gaussx._testing import default_tolerances
+from gaussx_linalg._testing import default_tolerances
 
 
 README = Path(__file__).resolve().parents[1] / "README.md"
@@ -26,22 +26,22 @@ TEXT = README.read_text()
 # The layer of each subpackage, as in docs/architecture.md's package layout.
 # ``None``: standalone tools outside the stack (docs/api/index.md lists "—").
 LAYER_OF_PACKAGE = {
-    "gaussx._primitives": "0",
-    "gaussx._linalg": "0",
-    "gaussx._operators": "1",
-    "gaussx._sparse": "1",
-    "gaussx._builders": "1",
-    "gaussx._strategies": "1.5",
-    "gaussx._preconditioners": "1.5",
-    "gaussx._solve_frontend": "1.5",
-    "gaussx._gaussians": "2",
-    "gaussx._gp": "3",
-    "gaussx._ssm": "3",
-    "gaussx._quadrature": "3",
-    "gaussx._approximate": "3",
-    "gaussx._ensemble": "3",
-    "gaussx._sketching": None,
-    "gaussx._randomized": None,
+    "gaussx_linalg._primitives": "0",
+    "gaussx_linalg._linalg": "0",
+    "gaussx_linalg._operators": "1",
+    "gaussx_linalg._sparse": "1",
+    "gaussx_linalg._builders": "1",
+    "gaussx_linalg._strategies": "1.5",
+    "gaussx_linalg._preconditioners": "1.5",
+    "gaussx_linalg._solve_frontend": "1.5",
+    "gaussx_infer._gaussians": "2",
+    "gaussx_infer._gp": "3",
+    "gaussx_infer._ssm": "3",
+    "gaussx_infer._quadrature": "3",
+    "gaussx_infer._approximate": "3",
+    "gaussx_infer._ensemble": "3",
+    "gaussx_sketch._sketching": None,
+    "gaussx_sketch._randomized": None,
 }
 
 

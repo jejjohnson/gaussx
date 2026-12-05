@@ -15,7 +15,7 @@ import lineax as lx
 import pytest
 
 import gaussx
-from gaussx._testing import psd_operator
+from gaussx_linalg._testing import psd_operator
 
 
 # float64 does not exist in the no-x64 lane (GAUSSX_TEST_X64=0).

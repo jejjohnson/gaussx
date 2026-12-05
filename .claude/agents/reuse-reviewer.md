@@ -23,7 +23,7 @@ gaussx is built on" in `AGENTS.md`.
    - `docs/capabilities.md`: every public gaussx name with its summary,
      then the lineax, matfree and optimistix sections, then the private
      toolkits;
-   - a grep of `src/gaussx` for the key operation (the identity, the
+   - a grep of `packages/*/src` for the key operation (the identity, the
      library call, the loop shape).
 3. Also flag, wherever they appear in the diff:
    - `jnp.linalg.solve` / `cholesky` / `inv` / `slogdet` / `eigh`, or
@@ -52,10 +52,10 @@ gaussx is built on" in `AGENTS.md`.
      quadrature rule, an EnKF / ETKF step that `_ssm`, `_quadrature` or
      `_inference` already has;
    - jitter-retry loops around a Cholesky → `safe_cholesky` / `add_jitter`;
-   - a new deprecation mechanism → `gaussx._deprecation`; new tolerance
+   - a new deprecation mechanism → `gaussx_linalg._deprecation`; new tolerance
      defaults → `_strategies/_tolerances.py`; new `solver=` routing →
      `_strategies/_dispatch.py`; new test matrices or dense references →
-     `gaussx._testing`;
+     `gaussx_linalg._testing`;
    - an operator or solver that wraps one lineax already has
      (`MatrixLinearOperator`, `DiagonalLinearOperator`,
      `TridiagonalLinearOperator`, `FunctionLinearOperator`, `lx.CG`, …);

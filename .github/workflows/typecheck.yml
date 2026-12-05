@@ -27,4 +27,4 @@ jobs:
       - name: Run ty check
         # [tool.ty.environment] pins 3.12 as the local default; CI checks each
         # supported version explicitly.
-        run: uv run --group typecheck ty check --python-version ${{ matrix.python-version }} src/gaussx
+        run: uv run --group typecheck ty check --python-version ${{ matrix.python-version }} packages/gaussx/src packages/gaussx-sketch/src packages/gaussx-linalg/src packages/gaussx-infer/src
