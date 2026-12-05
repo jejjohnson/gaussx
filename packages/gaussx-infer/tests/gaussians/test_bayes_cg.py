@@ -291,3 +291,17 @@ def test_the_given_posterior_stays_psd_past_n_steps() -> None:
     assert int(info.iterations) <= 3
     eigenvalues = jnp.linalg.eigvalsh(posterior.cov.as_matrix())
     assert float(eigenvalues.min()) > -1e-10
+
+
+def test_convergence_is_judged_on_the_true_residual() -> None:
+    # ill-conditioned: the recurrence residual undershoots the true one
+    A = lx.DiagonalLinearOperator(jnp.array([1.0, 1e12, 3.0]))
+    A = lx.TaggedLinearOperator(A, lx.positive_semidefinite_tag)
+    b = jnp.array([1.0, 2.0, 3.0])
+    solver = gaussx_infer.BayesCGSolver(max_steps=10, rtol=1e-10, atol=1e-10)
+    posterior, info = gaussx_infer.bayes_cg(A, b, solver=solver)
+    true_residual = b - A.mv(posterior.mean)
+    within = bool(jnp.all(jnp.abs(true_residual) <= 1e-10 + 1e-10 * jnp.abs(b)))
+    # the true residual misses the tolerance, so the solve is not converged
+    assert not within
+    assert not bool(info.converged)

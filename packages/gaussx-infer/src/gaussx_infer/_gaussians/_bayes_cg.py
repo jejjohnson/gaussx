@@ -203,7 +203,8 @@ def bayes_cg(
         2. ``"given"``: Σ_m = Σ₀ − U Uᵀ. ``"krylov"``: run ``delay`` more
            steps and keep their increments αᵢ sᵢ as the factor V of
            Σ_m = V Vᵀ.
-        3. Recompute ‖b − A x_m‖ for the solve info.
+        3. Recompute b − A x_m and judge convergence on it, not on the
+           recurrence residual, for the solve info.
 
     Args:
         operator: Symmetric positive-definite operator A, N × N.
@@ -260,12 +261,13 @@ def bayes_cg(
         # Σ₀ v; under the Krylov prior Σ₀ A = I, so Σ₀ (A s) = s is never asked
         return v if prior_cov is None else prior_cov.mv(v)
 
+    tolerance = atol + rtol * jnp.abs(vector)
     run = _iterate(
         operator.mv,
         apply_prior,
         vector,
         max_steps=solver.max_steps,
-        tolerance=atol + rtol * jnp.abs(vector),
+        tolerance=tolerance,
         krylov=krylov,
         spare=solver.delay if krylov else 0,
     )
@@ -278,10 +280,13 @@ def bayes_cg(
         cov = LowRankUpdate(
             prior_cov, run.factor, weights, tags=lx.positive_semidefinite_tag
         )
-    # ‖b − A x_m‖, recomputed from x_m rather than the recurrence
-    residual_norm = jnp.linalg.norm(vector - operator.mv(run.mean))
+    # b − A x_m, recomputed from x_m: on an ill-conditioned A the
+    # reorthogonalised recurrence residual can fall below the tolerance first
+    true_residual = vector - operator.mv(run.mean)
     info = SolveInfo(
-        iterations=run.steps, residual_norm=residual_norm, converged=run.converged
+        iterations=run.steps,
+        residual_norm=jnp.linalg.norm(true_residual),
+        converged=jnp.all(jnp.abs(true_residual) <= tolerance),
     )
     return GaussianState(mean=run.mean, cov=cov), info
 
