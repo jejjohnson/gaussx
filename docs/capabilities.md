@@ -433,6 +433,7 @@ them.
 | `quadratic_form` | `gaussx-linalg` | function | Quadratic form xᵀ A⁻¹ x through a single solve. |
 | `kl_standard_normal` | `gaussx-infer` | function | KL(first ‖ second): KL[𝒩(μ, Σ) ‖ 𝒩(0, I)] from the standard normal. |
 | `gaussian_kl` | `gaussx-infer` | function | KL(first ‖ second): KL[p ‖ q] between two multivariate normals. |
+| `GaussianState` | `gaussx-infer` | class | Gaussian belief as a pair of mean and covariance operator. |
 | `conditional` | `gaussx-infer` | function | Conditional p(x_A ∣ x_B = b) of a joint Gaussian 𝒩(μ, Σ) from observed entries. |
 | `condition_linear` | `gaussx-infer` | function | Condition a Gaussian on linear observations H x = y, matrix-free. |
 | `linear_gaussian_update` | `gaussx-infer` | function | Matrix-free posterior of a linear-Gaussian observation. |
@@ -537,7 +538,6 @@ them.
 
 | Name | Package | Kind | What it does |
 |---|---|---|---|
-| `GaussianState` | `gaussx-infer` | class | Gaussian belief as a pair of mean and covariance operator. |
 | `PropagationResult` | `gaussx-infer` | class | Output moments of a Gaussian pushed through a nonlinear map g. |
 | `AbstractIntegrator` | `gaussx-infer` | class | Protocol for Gaussian integral approximation. |
 | `moment_transform` | `gaussx-infer` | function | Moment triple of (x, g(x)) for a Gaussian x. |
