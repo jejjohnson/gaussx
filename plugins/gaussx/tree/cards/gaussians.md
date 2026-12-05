@@ -1,6 +1,6 @@
 - **Provides.** A Gaussian as a mean and a covariance operator, with its density, divergences, conditioning and sampling.
-- **Nouns.** `(mean, covariance operator)`; `gaussx.GaussianExpFam` for natural and expectation parameters; `gaussx.GaussianMRF` and the other GMRF fields for a structured precision; the NumPyro distribution objects live in `pyrox_gauss`.
-- **Verbs.** `gaussx.gaussian_log_prob(loc, cov, value)`, `gaussx.gaussian_kl(p_loc, p_cov, q_loc, q_cov)`, `gaussx.gaussian_entropy`, `gaussx.conditional`, `gaussx.sample_mvn(mean, cov, key=key)`; `gaussx.mean_cov_to_natural`, `gaussx.natural_to_mean_cov`.
+- **Nouns.** `(mean, covariance operator)`; `gaussx_infer.GaussianExpFam` for natural and expectation parameters; `gaussx_infer.GaussianMRF` and the other GMRF fields for a structured precision; the NumPyro distribution objects live in `pyrox_gauss`.
+- **Verbs.** `gaussx_infer.gaussian_log_prob(loc, cov, value)`, `gaussx_infer.gaussian_kl(p_loc, p_cov, q_loc, q_cov)`, `gaussx_infer.gaussian_entropy`, `gaussx_infer.conditional`, `gaussx_infer.sample_mvn(mean, cov, key=key)`; `gaussx_infer.mean_cov_to_natural`, `gaussx_infer.natural_to_mean_cov`.
 - **Adverbs.** `solver=` on the density and the conditional; `key=` is explicit wherever a draw is made.
 - **Keep.** The covariance stays an operator from end to end, so a Kronecker covariance gives a Kronecker-cost density.
 - **Never.** Write `-0.5 * (r @ solve(K, r) + logdet + n log 2π)`, a KL or `mean + L @ noise` by hand.

@@ -1,6 +1,6 @@
 - **Provides.** The linear algebra of GP regression and sparse variational GPs, on kernel matrices the caller builds.
-- **Nouns.** `gaussx.PredictionCache`, `gaussx.LOVECache`; kernel matrices as operators or arrays.
-- **Verbs.** `gaussx.build_prediction_cache(K_y, y)`, `gaussx.predict_mean(cache, K_cross)`, `gaussx.predict_variance(cache, K_cross, K_test_diag)`; `gaussx.sparse_conditional`, `gaussx.collapsed_elbo`, `gaussx.variational_elbo_gaussian`, `gaussx.gauss_kl`; `gaussx.love_cache`, `gaussx.leave_one_out_cv`, `gaussx.kronecker_mll`.
+- **Nouns.** `gaussx_infer.PredictionCache`, `gaussx_infer.LOVECache`; kernel matrices as operators or arrays.
+- **Verbs.** `gaussx_infer.build_prediction_cache(K_y, y)`, `gaussx_infer.predict_mean(cache, K_cross)`, `gaussx_infer.predict_variance(cache, K_cross, K_test_diag)`; `gaussx_infer.sparse_conditional`, `gaussx_infer.collapsed_elbo`, `gaussx_infer.variational_elbo_gaussian`, `gaussx_infer.gauss_kl`; `gaussx_infer.love_cache`, `gaussx_infer.leave_one_out_cv`, `gaussx_infer.kronecker_mll`.
 - **Adverbs.** `solver=` on the cache and the predictive variance.
 - **Keep.** gaussx never evaluates a kernel: the caller supplies `K`, `K_cross` and the test diagonal, and the kernel's structure arrives as the operator's.
 - **Never.** Re-solve against `K_y` for every test batch, or write a Titsias bound by hand.
