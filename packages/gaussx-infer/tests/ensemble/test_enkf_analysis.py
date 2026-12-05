@@ -15,7 +15,6 @@ import pytest
 from gaussx_infer import (
     enkf_analysis,
     ensemble_kalman_gain,
-    localization_matrix,
     localized_kalman_gain,
 )
 from gaussx_infer._einx import einsum
@@ -304,7 +303,9 @@ def test_localization_suppresses_distant_updates(getkey):
     perturbed = jnp.broadcast_to(y[None, :], (n_ens, n_obs))
 
     coords = jnp.arange(n_state, dtype=prior.dtype)[:, None]
-    rho_xy = localization_matrix(coords, coords[:1], c=3.0)  # (N, M)
+    # A compactly supported taper ρ = max(0, 1 − d / c)², zero beyond c = 3: (N, M).
+    distances = jnp.abs(coords - coords[:1].T)
+    rho_xy = jnp.maximum(0.0, 1.0 - distances / 3.0) ** 2
 
     plain = enkf_analysis(prior, obs_prior, y, noise, perturbed_obs=perturbed)
     localized = enkf_analysis(

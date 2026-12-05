@@ -422,8 +422,7 @@ covers = "analysis, ETKF, EKI, localisation, inflation"
 names = [
     "gaussx_infer.discrepancy_step_size", "gaussx_infer.eki_step", "gaussx_infer.enkf_analysis", "gaussx_infer.ensemble_covariance",
     "gaussx_infer.ensemble_cross_covariance", "gaussx_infer.ensemble_kalman_gain", "gaussx_infer.ensemble_rts_step",
-    "gaussx_infer.etkf_analysis", "gaussx_infer.etkf_transform", "gaussx_infer.euclidean_distance", "gaussx_infer.gaspari_cohn",
-    "gaussx_infer.gaussian_taper", "gaussx_infer.haversine_distance", "gaussx_infer.inflate_multiplicative", "gaussx_infer.inflate_rtpp",
-    "gaussx_infer.inflate_rtps", "gaussx_infer.ledoit_wolf_shrinkage", "gaussx_infer.localization_matrix",
-    "gaussx_infer.localized_kalman_gain", "gaussx_infer.soar_taper", "gaussx_infer.tikhonov_augment",
+    "gaussx_infer.etkf_analysis", "gaussx_infer.etkf_transform", "gaussx_infer.inflate_multiplicative",
+    "gaussx_infer.inflate_rtpp", "gaussx_infer.inflate_rtps", "gaussx_infer.ledoit_wolf_shrinkage",
+    "gaussx_infer.localized_kalman_gain", "gaussx_infer.tikhonov_augment",
 ]

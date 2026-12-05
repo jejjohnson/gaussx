@@ -22,7 +22,6 @@ from gaussx_infer import (
     eki_step,
     enkf_analysis,
     etkf_transform,
-    localization_matrix,
     tikhonov_augment,
 )
 from gaussx_infer._einx import einsum
@@ -119,9 +118,9 @@ def test_reduces_to_enkf_analysis_with_localization(getkey):
     observation = jr.normal(getkey(), (5,))
     obs_noise = lx.DiagonalLinearOperator(jnp.linspace(0.2, 1.0, 5))
     perturbed_obs = observation[None, :] + 0.3 * jr.normal(getkey(), (6, 5))
-    taper = localization_matrix(
-        jnp.linspace(0, 1, 4)[:, None], jnp.linspace(0, 1, 5)[:, None], c=0.6
-    )
+    # A Gaussian taper ρ = exp(−d² / (2 L²)) of the pairwise distances, (N, M).
+    distances = jnp.abs(jnp.linspace(0, 1, 4)[:, None] - jnp.linspace(0, 1, 5)[None, :])
+    taper = jnp.exp(-0.5 * (distances / 0.3) ** 2)
 
     kwargs = dict(perturbed_obs=perturbed_obs, localization=taper)
     got = eki_step(particles, obs_particles, observation, obs_noise, **kwargs)

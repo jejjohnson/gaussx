@@ -463,7 +463,7 @@ def enkf_analysis(
         perturbed_obs: Pre-built perturbed-observation ensemble y + ε⁽ᵉ⁾.
             Mutually exclusive with ``key``.
         localization: Optional state-observation taper ρ_xy, e.g. from
-            `localization_matrix`. When given, the gain comes from
+            `kernellib.localization_matrix`. When given, the gain comes from
             `localized_kalman_gain` instead of `ensemble_kalman_gain`.
         obs_localization: Optional observation-observation taper ρ_yy. Only
             consulted when ``localization`` is given; defaults to all ones,

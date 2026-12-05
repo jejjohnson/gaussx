@@ -68,7 +68,7 @@ assert means.shape == (20, 2) and jnp.isfinite(state.log_likelihood)
 | A Kalman predict and update loop, an RTS smoother | `gaussx.kalman_filter`, `rts_smoother`, `parallel_kalman_filter`; `MaternSDE` and `discretize_mfd` for a GP as a state-space model |
 | Gauss–Hermite, unscented or cubature points and weights | `gaussx.GaussHermiteIntegrator`, `UnscentedIntegrator`, `CubatureIntegrator`, `expected_log_likelihood` |
 | A GP predictive mean or variance, a collapsed ELBO, whitening | `gaussx.build_prediction_cache` with `predict_mean` and `predict_variance`, `collapsed_elbo`, `unwhiten`, `love_cache` |
-| An EnKF or ETKF analysis, localisation, inflation | `gaussx.enkf_analysis`, `etkf_transform`, `localization_matrix`, `inflate_rtps` |
+| An EnKF or ETKF analysis, localisation, inflation | `gaussx.enkf_analysis`, `etkf_transform`, `localized_kalman_gain`, `inflate_rtps` |
 | Natural and mean parameter algebra | `gaussx.mean_cov_to_natural`, `natural_to_mean_cov`, `GaussianExpFam` |
 
 ## The shelf
@@ -91,7 +91,7 @@ Open the one the task needs; do not read them all.
 | ④ algorithm | [Nonlinear filtering and sites](shelf/nonlinear-filtering.md) | nonlinear Kalman, CVI site updates, SpInGP | 14 |
 | ④ algorithm | [Expectations and moment matching](shelf/expectations.md) | expected log-likelihood, EP moments, moment matching | 14 |
 | ④ algorithm | [Natural-gradient and Newton updates](shelf/natural-gradient.md) | BLR, damped natural updates, Gauss–Newton, Laplace | 22 |
-| ④ algorithm | [Ensemble Kalman](shelf/ensemble-kalman.md) | analysis, ETKF, EKI, localisation, inflation | 21 |
+| ④ algorithm | [Ensemble Kalman](shelf/ensemble-kalman.md) | analysis, ETKF, EKI, localisation, inflation | 15 |
 <!-- shelf:end -->
 
 ## Before you finish
