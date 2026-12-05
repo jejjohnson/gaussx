@@ -43,8 +43,13 @@ def lanczos_projection(
 
     Each step orthogonalises A q_i against every column of Q twice
     (classical Gram-Schmidt, repeated). When the residual norm β_i falls
-    below √ε · max_j ‖A q_j‖, the next basis vector is a fresh Gaussian
-    vector orthogonalised against Q instead of w_i / β_i.
+    to rounding level, 16 ε · max_j ‖A q_j‖, the next basis vector is a
+    fresh Gaussian vector orthogonalised against Q instead of w_i / β_i.
+    The threshold is that of rounding in A q_i, not √ε: a large shift
+    c I + B makes β_i small relative to ‖A q_i‖ without making it noise,
+    and restarting there would drop the direction that resolves B. A
+    residual just above the threshold that is still noise is harmless,
+    because the normalised vector is orthogonalised against Q again.
 
     Args:
         matvec: The product x ↦ A x of the symmetric operator A.
@@ -63,8 +68,8 @@ def lanczos_projection(
     upper = jnp.zeros((depth, depth), dtype=dtype)
     if depth == 0:
         return basis, upper, jnp.zeros_like(start_vector)
-    # √ε, relative to the largest ‖A q_j‖ seen so far
-    breakdown_tolerance = jnp.sqrt(jnp.asarray(jnp.finfo(dtype).eps, dtype=dtype))
+    # 16 ε, relative to the largest ‖A q_j‖ seen so far: rounding level
+    breakdown_tolerance = jnp.asarray(16 * jnp.finfo(dtype).eps, dtype=dtype)
 
     def orthogonalise(basis: Array, vector: Array) -> Array:
         # v − Q Qᵀ v, twice
@@ -78,7 +83,7 @@ def lanczos_projection(
 
     def step(index: Array, carry: tuple) -> tuple:
         basis, upper, residual, scale = carry
-        # β_i = ‖w_i‖, compared with √ε · max_j ‖A q_j‖
+        # β_i = ‖w_i‖, compared with 16 ε · max_j ‖A q_j‖
         broke_down = jnp.linalg.norm(residual) <= breakdown_tolerance * scale
         fresh = orthogonalise(
             basis, jr.normal(jr.fold_in(key, index), (size,), dtype=dtype)

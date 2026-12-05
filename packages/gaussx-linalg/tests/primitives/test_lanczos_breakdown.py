@@ -128,3 +128,22 @@ def test_rank_zero_returns_empty_pairs():
     assert eigenvalues.shape == (0,)
     assert eigenvectors.shape == (3, 0)
     assert eigvals(operator, rank=0).shape == (0,)
+
+
+def test_large_shift_is_not_a_breakdown():
+    """c I + e₁e₁ᵀ: β is small next to ‖A q‖ but carries e₁, so no restart.
+
+    Two Lanczos steps span {q, e₁} and find the isolated eigenvalue c + 1;
+    restarting at β ≈ |q₁| (as a √ε threshold did in float32) loses it.
+    """
+    size, shift = 100, 10_000.0
+    dtype = jnp.result_type(float)
+    matrix = shift * jnp.eye(size, dtype=dtype)
+    matrix = matrix.at[0, 0].add(1.0)
+    operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)
+    eigenvalues, eigenvectors = eig(operator, rank=2, key=jr.key(0))
+    # spacing of the dtype at c, so c + 1 is resolved in float32 too
+    spacing = float(jnp.finfo(dtype).eps) * shift
+    top = int(jnp.argmax(eigenvalues))
+    assert abs(float(eigenvalues[top]) - (shift + 1.0)) <= 100 * spacing
+    assert abs(float(eigenvectors[0, top])) > 1 - 1e-3
