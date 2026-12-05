@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.11.0](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.10.0...gaussx-infer-v0.11.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **infer:** gaspari_cohn, gaussian_taper, soar_taper, localization_matrix, haversine_distance and euclidean_distance are removed. Use kernellib's gaspari_cohn, gaussian_taper, soar_taper and localization_matrix, and geophysix.earth.great_circle_distance.
+
+### Code Refactoring
+
+* **infer:** remove the localisation tapers and the pairwise distances ([#944](https://github.com/jejjohnson/gaussx/issues/944)) ([132ba54](https://github.com/jejjohnson/gaussx/commit/132ba54b5039315602ab96418ecf733db222fce3)), closes [#930](https://github.com/jejjohnson/gaussx/issues/930)
+
 ## [0.10.0](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.9.0...gaussx-infer-v0.10.0) (2026-12-05)
 
 
