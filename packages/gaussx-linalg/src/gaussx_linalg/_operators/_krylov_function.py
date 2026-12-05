@@ -50,8 +50,11 @@ class KrylovFunction(lx.AbstractLinearOperator):
     in tens of steps and one with a singularity near the spectrum (γ^(−ν)
     near 0) needs more. A start vector in an invariant subspace of A (the
     Krylov space stops growing) gives the exact f(A) v. Gradients with
-    respect to A's parameters and v flow through ordinary autodiff of the
-    Lanczos loop, which stores the N × m basis at each of the m steps.
+    respect to A's parameters flow through ordinary autodiff of the Lanczos
+    loop, which stores the N × m basis at each of the m steps. The result is
+    written as V_m f(T_m) V_mᵀ v with the basis built from a constant copy
+    of v, so it is linear in v and its derivative with respect to v is the
+    projected V_m f(T_m) V_mᵀ (f(A) itself at m = N), finite at v = 0.
     `as_matrix` applies `mv` to the N unit vectors.
 
     Args:
@@ -103,18 +106,22 @@ class KrylovFunction(lx.AbstractLinearOperator):
         self.tags = _to_frozenset(tags) | {lx.symmetric_tag}
 
     def mv(self, vector: Float[Array, " N"]) -> Float[Array, " N"]:
-        # V_m (N × m) with V_m e₁ = v / ‖v‖, and T_m = V_mᵀ A V_m; the key only
-        # draws restart vectors after a breakdown, so a fixed one is fine
+        # V_m (N × m) with V_m e₁ = v / ‖v‖, and T_m = V_mᵀ A V_m. The basis is
+        # built from a constant copy of v, so the result below is linear in v
+        # and its derivative is finite at v = 0; the key only draws restart
+        # vectors after a breakdown, so a fixed one is fine
         basis, projection, _ = lanczos_projection(
-            self.base.mv, vector, self.lanczos_order, jr.key(0)
+            self.base.mv, jax.lax.stop_gradient(vector), self.lanczos_order, jr.key(0)
         )
         # T_m = S diag(θ) Sᵀ
         ritz_values, small_vectors = jnp.linalg.eigh(projection)
-        # f(T_m) e₁ = S diag(f(θ)) Sᵀ e₁, with Sᵀ e₁ the first row of S
-        weights = self.fn(ritz_values) * small_vectors[0]
+        # V_mᵀ v = ‖v‖₂ e₁ (the other columns are orthogonal to v)
+        projected = einsum(basis, vector, "n m, n -> m")
+        # f(T_m) V_mᵀ v = S diag(f(θ)) Sᵀ V_mᵀ v
+        weights = self.fn(ritz_values) * einsum(small_vectors, projected, "m k, m -> k")
         coefficients = einsum(small_vectors, weights, "m k, k -> m")
-        # f(A) v ≈ ‖v‖₂ V_m f(T_m) e₁
-        return jnp.linalg.norm(vector) * einsum(basis, coefficients, "n m, m -> n")
+        # f(A) v ≈ V_m f(T_m) V_mᵀ v = ‖v‖₂ V_m f(T_m) e₁
+        return einsum(basis, coefficients, "n m, m -> n")
 
     def as_matrix(self) -> Float[Array, "N N"]:
         size = self.in_size()

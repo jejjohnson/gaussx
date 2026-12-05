@@ -58,7 +58,8 @@ def matrix_function(
        forms f(A) or A's eigenvectors.
 
     A ``lx.TaggedLinearOperator`` around a structured operator is unwrapped
-    first. `gaussx_linalg.sqrt` with ``lanczos_order`` computes the same
+    first, and a ``symmetric_tag`` on it still counts for the operator and
+    blocks inside. `gaussx_linalg.sqrt` with ``lanczos_order`` computes the same
     Lanczos approximation for f = √·.
 
     Args:
@@ -108,25 +109,59 @@ def matrix_function(
         >>> type(root).__name__, root.diagonal.tolist()
         ('DiagonalLinearOperator', [1.0, 2.0])
     """
-    tags = _to_frozenset(tags)
+    return _dispatch(
+        fn, operator, lanczos_order, _to_frozenset(tags), lx.is_symmetric(operator)
+    )
+
+
+def _dispatch(
+    fn: Callable[[Array], Array],
+    operator: lx.AbstractLinearOperator,
+    lanczos_order: int | None,
+    tags: frozenset[object],
+    symmetric: bool,
+) -> lx.AbstractLinearOperator:
+    """The dispatch of `matrix_function`, carrying what is known of symmetry.
+
+    A ``symmetric_tag`` on a wrapper asserts the symmetry of what it wraps,
+    so the assertion travels down with the unwrapped operator and its
+    blocks instead of being read again from their own predicates.
+
+    Args:
+        fn: The function f.
+        operator: The operator A.
+        lanczos_order: Lanczos order of the Krylov route.
+        tags: lineax tags of f(A).
+        symmetric: Whether A is known to be symmetric.
+
+    Returns:
+        The lazy operator f(A).
+    """
     if isinstance(operator, lx.TaggedLinearOperator) and isinstance(
         operator.operator, _STRUCTURED
     ):
-        return matrix_function(
-            fn, operator.operator, lanczos_order=lanczos_order, tags=tags
-        )
+        inner = operator.operator
+        symmetric = symmetric or lx.is_symmetric(inner)
+        return _dispatch(fn, inner, lanczos_order, tags, symmetric)
     if isinstance(operator, lx.IdentityLinearOperator | lx.DiagonalLinearOperator):
         # f(diag(d)) = diag(f(d))
         result = lx.DiagonalLinearOperator(fn(lx.diagonal(operator)))
         return lx.TaggedLinearOperator(result, tags) if tags else result
     if isinstance(operator, BlockDiag):
-        # f(A_1 ⊕ … ⊕ A_B) = f(A_1) ⊕ … ⊕ f(A_B), block by block
+        # f(A_1 ⊕ … ⊕ A_B) = f(A_1) ⊕ … ⊕ f(A_B), block by block; a
+        # symmetric block-diagonal operator has symmetric blocks
         blocks = tuple(
-            matrix_function(fn, block, lanczos_order=lanczos_order)
+            _dispatch(
+                fn,
+                block,
+                lanczos_order,
+                frozenset(),
+                symmetric or lx.is_symmetric(block),
+            )
             for block in operator.operators
         )
         return BlockDiag(*blocks, tags=tags)
-    if not lx.is_symmetric(operator):
+    if not symmetric:
         raise ValueError(
             "matrix_function needs a symmetric operator (lx.is_symmetric), got "
             f"{type(operator).__name__}; tag a symmetric matrix with "

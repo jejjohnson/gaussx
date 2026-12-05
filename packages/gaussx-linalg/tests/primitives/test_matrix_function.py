@@ -107,6 +107,28 @@ def test_zero_vector_maps_to_zero():
     assert jnp.array_equal(krylov.mv(zero), zero)
 
 
+def test_gradient_at_the_zero_vector_is_the_linear_map():
+    """d f(A) v / dv at v = 0 is f(A), not NaN (f(A) v is linear in v)."""
+    operator = lx.MatrixLinearOperator(
+        jnp.array([[2.0]], dtype=_float()), lx.symmetric_tag
+    )
+    krylov = gaussx_linalg.matrix_function(jnp.exp, operator)
+    gradient = jax.grad(lambda v: krylov.mv(v)[0])(jnp.zeros(1, dtype=_float()))
+    assert jnp.allclose(gradient, jnp.exp(2.0), rtol=1e-5)
+
+
+@pytest.mark.parametrize("at_zero", [False, True], ids=["random", "zero"])
+def test_jacobian_in_v_at_full_order_is_f_of_a(at_zero):
+    matrix = _spd(5)
+    operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)
+    krylov = gaussx_linalg.KrylovFunction(operator, jnp.exp, lanczos_order=5)
+    vector = jr.normal(jr.key(4), (5,), dtype=matrix.dtype)
+    vector = jnp.zeros_like(vector) if at_zero else vector
+    jacobian = jax.jacfwd(krylov.mv)(vector)
+    reference = _dense_function(matrix, jnp.exp)
+    assert jnp.allclose(jacobian, reference, rtol=1e-4, atol=1e-4)
+
+
 def test_lanczos_order_default_and_clamp():
     small = random_pd_operator(jr.key(0), 6)
     assert gaussx_linalg.KrylovFunction(small, jnp.exp).lanczos_order == 6
@@ -229,6 +251,24 @@ def test_factored_eigenbasis_route(monkeypatch, build):
     size = operator.in_size()
     columns = jax.vmap(result.mv, out_axes=1)(jnp.eye(size, dtype=_float()))
     assert jnp.allclose(columns, expected, rtol=1e-4, atol=1e-5)
+
+
+def test_symmetric_tag_survives_unwrapping():
+    """A tag asserting symmetry counts for the untagged factors and blocks."""
+    dense = _spd(3)
+    untagged = lx.MatrixLinearOperator(dense)
+    diagonal = lx.DiagonalLinearOperator(jnp.array([0.5, 2.0], dtype=_float()))
+    for operator in (
+        gaussx_linalg.Kronecker(untagged, diagonal),
+        gaussx_linalg.BlockDiag(untagged, diagonal),
+    ):
+        assert not lx.is_symmetric(operator)
+        tagged = lx.TaggedLinearOperator(operator, lx.symmetric_tag)
+        result = gaussx_linalg.matrix_function(jnp.exp, tagged)
+        expected = _dense_function(operator.as_matrix(), jnp.exp)
+        identity = jnp.eye(operator.in_size(), dtype=_float())
+        columns = jax.vmap(result.mv, out_axes=1)(identity)
+        assert jnp.allclose(columns, expected, rtol=1e-4, atol=1e-5)
 
 
 def test_tagged_structured_operator_is_unwrapped():
