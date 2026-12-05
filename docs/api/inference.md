@@ -302,3 +302,4 @@ distances, and `kernellib.localization_matrix` with kernellib's tapers
       show_root_heading: false
       show_root_toc_entry: false
       members: [localized_kalman_gain, inflate_multiplicative, inflate_rtpp, inflate_rtps]
+
