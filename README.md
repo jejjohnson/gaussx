@@ -1,96 +1,124 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img alt="gaussx" src="docs/assets/logo-light.svg" width="340">
-  </picture>
-</p>
+<div align="center">
 
-<p align="center">
-  <a href="https://github.com/jejjohnson/gaussx/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/jejjohnson/gaussx/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/jejjohnson/gaussx/actions/workflows/typecheck.yml"><img alt="Type Check" src="https://github.com/jejjohnson/gaussx/actions/workflows/typecheck.yml/badge.svg"></a>
-  <img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-blue">
-  <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-yellow.svg"></a>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img alt="gaussx" src="docs/assets/logo-light.svg" width="340">
+</picture>
 
-<p align="center">
-  <a href="https://jejjohnson.github.io/gaussx/"><b>Docs</b></a> ·
-  <a href="https://jejjohnson.github.io/gaussx/reference/"><b>API</b></a> ·
-  <a href="https://jejjohnson.github.io/gaussx/architecture/"><b>Architecture</b></a> ·
-  <a href="https://jejjohnson.github.io/gaussx/basics/"><b>Examples</b></a>
-</p>
+**Structured linear algebra and Gaussian inference for JAX, in three packages (random sketches, structured operators with their solvers, and the Gaussian computations built on them), on lineax, equinox, matfree and optimistix.**
+
+[![Tests](https://github.com/jejjohnson/gaussx/actions/workflows/ci.yml/badge.svg)](https://github.com/jejjohnson/gaussx/actions/workflows/ci.yml)
+[![Lint](https://github.com/jejjohnson/gaussx/actions/workflows/lint.yml/badge.svg)](https://github.com/jejjohnson/gaussx/actions/workflows/lint.yml)
+[![Type Check](https://github.com/jejjohnson/gaussx/actions/workflows/typecheck.yml/badge.svg)](https://github.com/jejjohnson/gaussx/actions/workflows/typecheck.yml)
+[![Docs](https://github.com/jejjohnson/gaussx/actions/workflows/pages.yml/badge.svg)](https://jejjohnson.github.io/gaussx/)
+[![codecov](https://codecov.io/gh/jejjohnson/gaussx/branch/main/graph/badge.svg)](https://codecov.io/gh/jejjohnson/gaussx)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+[![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
+
+📖 [Documentation](https://jejjohnson.github.io/gaussx/) ·
+🚀 [Quickstart](https://jejjohnson.github.io/gaussx/quickstart/) ·
+📚 [API reference](https://jejjohnson.github.io/gaussx/reference/) ·
+🗂️ [Capability index](https://jejjohnson.github.io/gaussx/capabilities/) ·
+🧭 [Design](https://github.com/jejjohnson/geostack/blob/main/docs/design/gaussx_layout.md)
+
+</div>
+
+---
 
 <!-- --8<-- [start:intro] -->
-**Structured linear algebra, Gaussian distributions, and exponential family primitives for JAX.**
+A Gaussian process marginal likelihood, a Kalman update, an ensemble analysis and a Laplace approximation spend almost all their time in two operations on one covariance: a solve and a log-determinant. Written with dense matrices, each costs $`O(N^3)`$, and the structure that made the problem cheap (a grid, a low rank, a Markov chain, a sparse precision) is thrown away before the first flop. gaussx keeps the covariance as an operator that knows its structure, and evaluates
 
-Write `gaussx.solve(K, v)` once. gaussx looks at what `K` is — Kronecker, block-diagonal, low-rank, FFT-diagonalisable, sparse, or a wrapper around one of those — and takes the fast path, under `jit`, `grad` and `vmap`. Gaussians, Kalman filters and GP recipes are built on the same primitives, so they inherit that structure for free.
+```math
+\log \mathcal{N}(\mathbf{y}; \boldsymbol{\mu}, \boldsymbol{\Sigma}) = -\frac{1}{2} (\mathbf{y} - \boldsymbol{\mu})^\top \boldsymbol{\Sigma}^{-1} (\mathbf{y} - \boldsymbol{\mu}) - \frac{1}{2} \log \det \boldsymbol{\Sigma} - \frac{N}{2} \log 2\pi
+```
 
-Built on [lineax](https://github.com/patrick-kidger/lineax), [equinox](https://github.com/patrick-kidger/equinox), and [matfree](https://github.com/pnkraemer/matfree).
+where $`\mathbf{y} \in \mathbb{R}^{N}`$ is the observation, $`\boldsymbol{\mu} \in \mathbb{R}^{N}`$ the mean and $`\boldsymbol{\Sigma} \in \mathbb{R}^{N \times N}`$ the covariance, held as a lineax operator whose type says its structure. The two costly terms, $`\boldsymbol{\Sigma}^{-1} (\mathbf{y} - \boldsymbol{\mu})`$ and $`\log \det \boldsymbol{\Sigma}`$, are dispatched on that type, and the Gaussian computations above them (conditioning, KL divergences, GP and state-space recipes, quadrature, ensemble updates) inherit whichever path the structure allows.
+
+```python
+# Shapes: N observations; n₁ × n₂ = N
+# (K1, K2, noise and y as in the quickstart)
+
+# today (gaussx-linalg)
+# Σ = K₁ ⊗ K₂ + σ² I₁ ⊗ I₂, held as its factors
+# (n₁, n₁), (n₂, n₂) → (N, N)
+Sigma = gl.SumOfKroneckers(gl.Kronecker(K1, K2), gl.Kronecker(noise, eye))
+# today (gaussx-linalg)
+# log det Σ from the factors' eigendecompositions
+# (N, N) → ()
+ld = gl.logdet(Sigma)
+# today (gaussx-infer)
+# log 𝒩(y; 0, Σ)
+# (N,), (N, N), (N,) → ()
+log_p = gi.gaussian_log_prob(jnp.zeros(N), Sigma, y)
+```
+
+None of it is a new framework. Every operator is a [lineax](https://github.com/patrick-kidger/lineax) `AbstractLinearOperator` and every object an [equinox](https://github.com/patrick-kidger/equinox) module, so they pass through `jit`, `grad` and `vmap` and work with lineax's own solvers. The stochastic trace and log-determinant estimates, the Lanczos and Golub–Kahan decompositions, matrix functions and LSMR come from [matfree](https://github.com/pnkraemer/matfree), and the discrete algebraic Riccati equation is an [optimistix](https://github.com/patrick-kidger/optimistix) fixed point differentiated by its implicit adjoint.
 <!-- --8<-- [end:intro] -->
 
-<!-- --8<-- [start:install] -->
-## Installation
+## 🌟 Highlights
 
-gaussx is three packages in one repository, each importing only the ones before it, and a fourth that re-exports them under `import gaussx`:
+- 🧱 **Structure is a type**: `Kronecker`, `KroneckerSum`, `BlockDiag`, `BlockTriDiag`, `LowRankUpdate`, `Toeplitz`, `SparseOperator` and a dozen more each carry their own `solve`, `logdet`, `cholesky`, `diag` and `trace`.
+- 🔁 **One call, many paths**: `gaussian_log_prob(mu, Sigma, y)` runs a dense Cholesky, a per-factor eigendecomposition, a Woodbury solve or an iterative solve depending on what `Sigma` is.
+- 🎚️ **Numerics as an argument**: `solver=` takes `DenseSolver`, `CGSolver`, `PreconditionedCGSolver`, `BBMMSolver` or a `ComposedSolver` of a solve strategy and a log-determinant strategy, without changing the model code.
+- 🎲 **Products only**: `gaussx-sketch` builds range finders, Nyström factors and randomized SVDs from products with a matrix, and pivoted Cholesky factors from its diagonal and single columns, so the matrix need never be stored.
+- 📈 **Gaussian recipes**: sparse and Kronecker GPs with LOVE variances, Kalman filters and RTS smoothers (sequential, square-root and parallel-in-time), sigma-point and Gauss–Hermite quadrature, ensemble Kalman analyses and natural-gradient updates.
+- 🧩 **Install what you use**: three packages, each importing only the ones before it, so a library that needs the solvers does not pull in the Gaussian recipes.
 
-| Package | Import name | Holds |
+<!-- --8<-- [start:inside] -->
+## 📐 One density, three packages
+
+Each piece of the equation above has one home:
+
+| Piece of the equation | Package | Start from |
 |---|---|---|
-| `gaussx-sketch` | `gaussx_sketch` | random sketches, randomized factorisations |
-| `gaussx-linalg` | `gaussx_linalg` | operators, primitives, solver strategies |
-| `gaussx-infer` | `gaussx_infer` | Gaussians, quadrature, GP and state-space recipes |
-| `gaussx` | `gaussx` | every name of the three |
+| $`\boldsymbol{\Sigma}`$ and its structure: a grid, a low rank, blocks, a sparse precision, a stationary kernel | `gaussx-linalg`, operators | `Kronecker`, `LowRankUpdate`, `BlockTriDiag`, `SparseOperator`, `Toeplitz` |
+| $`\boldsymbol{\Sigma}^{-1} \mathbf{r}`$ and $`\log \det \boldsymbol{\Sigma}`$ by structure | `gaussx-linalg`, primitives | `solve`, `logdet`, `cholesky`, `inv_quad_logdet` |
+| the same by iteration, when no structure helps | `gaussx-linalg`, strategies | `CGSolver`, `BBMMSolver`, `SLQLogdet`, `NystromPreconditioner` |
+| a low-rank stand-in for $`\boldsymbol{\Sigma}`$ from products $`\boldsymbol{\Sigma} \mathbf{V}`$, without storing it | `gaussx-sketch` | `range_finder`, `nystrom_factors`, `randomized_svd`, `rp_cholesky` |
+| $`\mathcal{N}(\mathbf{y}; \boldsymbol{\mu}, \boldsymbol{\Sigma})`$ and what follows from it | `gaussx-infer`, Gaussians | `gaussian_log_prob`, `conditional`, `gaussian_kl`, `GaussianMRF` |
+| the models built on the density | `gaussx-infer`, recipes | `collapsed_elbo`, `kalman_filter`, `GaussHermiteIntegrator`, `enkf_analysis` |
 
-None of them is on PyPI yet; install from GitHub, naming each package you need and the ones it imports:
+The packages form a chain: `gaussx-sketch` imports neither of the others, `gaussx-linalg` imports `gaussx-sketch` (for its preconditioners and randomized decompositions), and `gaussx-infer` imports `gaussx-linalg`. A fourth package, `gaussx`, re-exports every name of the three under `import gaussx`. Each package README has its own quickstart: [gaussx-sketch](https://github.com/jejjohnson/gaussx/tree/main/packages/gaussx-sketch), [gaussx-linalg](https://github.com/jejjohnson/gaussx/tree/main/packages/gaussx-linalg) and [gaussx-infer](https://github.com/jejjohnson/gaussx/tree/main/packages/gaussx-infer).
+<!-- --8<-- [end:inside] -->
+
+<!-- --8<-- [start:install] -->
+## 📥 Install
+
+None of the four packages is on PyPI yet; install them from GitHub with Python 3.12 or later, naming each package you need and the ones it imports:
+
+| Package | Import name | Holds | Imports |
+|---|---|---|---|
+| `gaussx-sketch` | `gaussx_sketch` | random sketches, randomized factorisations | none of the others |
+| `gaussx-linalg` | `gaussx_linalg` | operators, primitives, solver strategies | `gaussx-sketch` |
+| `gaussx-infer` | `gaussx_infer` | Gaussians, GP and state-space recipes, quadrature, ensembles | `gaussx-linalg` |
+| `gaussx` | `gaussx` | every name of the three | all three |
 
 ```bash
 pip install \
   "gaussx-sketch @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx-sketch" \
   "gaussx-linalg @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx-linalg" \
-  "gaussx-infer @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx-infer" \
-  "gaussx @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx"
+  "gaussx-infer @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx-infer"
 ```
 
-With `uv`, the same four lines go after `uv add`. A library that needs only the solvers installs the first two, and one that needs only the sketches installs the first.
+A library that needs only the solvers installs the first two, and one that needs only the sketches installs the first. The packages have no extras. In a uv project, the stack names one tag for every gaussx package, so that uv resolves them from one checkout:
 
-gaussx imports no NumPyro. The NumPyro distributions built on it (`MultivariateNormal`, `MultivariateNormalPrecision`, `MarkovGaussian`, the `LGSSM` family) live in [pyrox-gauss](https://github.com/jejjohnson/pyrox/tree/main/packages/pyrox-gauss).
+```toml
+[tool.uv.sources]
+gaussx-sketch = { git = "https://github.com/jejjohnson/gaussx", rev = "gaussx-v0.10.0", subdirectory = "packages/gaussx-sketch" }
+gaussx-linalg = { git = "https://github.com/jejjohnson/gaussx", rev = "gaussx-v0.10.0", subdirectory = "packages/gaussx-linalg" }
+gaussx-infer = { git = "https://github.com/jejjohnson/gaussx", rev = "gaussx-v0.10.0", subdirectory = "packages/gaussx-infer" }
+```
+
+gaussx imports no NumPyro. The NumPyro distributions built on it (`MultivariateNormal`, `MultivariateNormalPrecision`, `MarkovGaussian` and the `LGSSM` family) live in [pyrox-gauss](https://github.com/jejjohnson/pyrox/tree/main/packages/pyrox-gauss).
 <!-- --8<-- [end:install] -->
 
 <!-- --8<-- [start:quickstart] -->
-## Quick Start
+## 🧮 Quickstart: a GP likelihood on a grid, dense and by structure
 
-```python
-import jax.numpy as jnp
-import lineax as lx
-from jaxtyping import Array, Float
-
-import gaussx
-
-Op = lx.AbstractLinearOperator
-
-# K = A ⊗ B, a (6, 6) covariance that is never materialised.
-A: Op = lx.DiagonalLinearOperator(jnp.array([1.0, 2.0, 3.0]))  # (3, 3)
-B: Op = lx.DiagonalLinearOperator(jnp.array([4.0, 5.0]))  # (2, 2)
-K: gaussx.Kronecker = gaussx.Kronecker(A, B)  # (6, 6)
-
-v: Float[Array, " 6"] = jnp.ones(6)  # (6,)
-# Per-factor solves: O(3³ + 2³) instead of O(6³).
-x: Float[Array, " 6"] = gaussx.solve(K, v)  # (6,)
-ld: Float[Array, ""] = gaussx.logdet(K)  # (): n_B · logdet(A) + n_A · logdet(B)
-L: gaussx.Kronecker = gaussx.cholesky(K)  # (6, 6): Kronecker(chol(A), chol(B))
-
-# log 𝒩(v; 0, K), with a pluggable solver strategy.
-log_p: Float[Array, ""] = gaussx.gaussian_log_prob(
-    jnp.zeros(6),  # (6,)
-    K,  # (6, 6)
-    v,  # (6,)
-    solver=gaussx.DenseSolver(),
-)  # ()
-```
-<!-- --8<-- [end:quickstart] -->
-
-<!-- --8<-- [start:gp-example] -->
-## Example: one Gaussian process, five ways
-
-A GP marginal likelihood is `gaussian_log_prob(0, K_y, y)` whatever `K_y` is. Change the operator and the same call runs a dense Cholesky, a Kronecker eigendecomposition, a Woodbury solve, or an iterative BBMM solve.
+A Gaussian process on a $`30 \times 40`$ grid with a product kernel has the covariance $`\boldsymbol{\Sigma} = \mathbf{K}_1 \otimes \mathbf{K}_2 + \sigma^2 \mathbf{I}`$, where $`\mathbf{K}_1 \in \mathbb{R}^{30 \times 30}`$ and $`\mathbf{K}_2 \in \mathbb{R}^{40 \times 40}`$ are the kernel matrices of the two axes and $`\sigma^2 = 0.01`$ the noise variance. Written as a Kronecker sum, its log-determinant and solve come from the eigendecompositions of the two factors; written densely, from a Cholesky of a $`1200 \times 1200`$ matrix. The data $`\mathbf{y}`$ are a smooth field on the grid plus noise.
 
 ```python
 import einx
@@ -98,184 +126,144 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
-from jaxtyping import Array, Float
 
-import gaussx
-
-Op = lx.AbstractLinearOperator
-Scalar = Float[Array, ""]
-PSD = lx.positive_semidefinite_tag
-
-# Shapes: N = 20 × 20 = 400 grid points, M = 8 × 8 = 64 inducing points,
-#         T = 10 × 10 = 100 test points, n = 20 points per grid axis
-# k(x, x') = k(x₁, x₁') k(x₂, x₂'),  k(a, b) = exp(−(a − b)² / 2ℓ²),  ℓ = 0.2
+import gaussx_infer as gi
+import gaussx_linalg as gl
 
 
-def rbf(a: Float[Array, " n"], b: Float[Array, " m"]) -> Float[Array, "n m"]:
-    return jnp.exp(-0.5 * einx.subtract("n, m -> n m", a, b) ** 2 / 0.2**2)
+jax.config.update("jax_enable_x64", True)
+
+# Shapes: N = 30 × 40 = 1,200 grid points; n₁ = 30, n₂ = 40 points per axis
 
 
-g: Float[Array, " n"] = jnp.linspace(0, 1, 20)  # (n,) grid axis
-z: Float[Array, " 8"] = jnp.linspace(0, 1, 8)  # (8,) inducing axis
-s: Float[Array, " 10"] = jnp.linspace(0, 1, 10)  # (10,) test axis
-jitter: float = 1e-6  # keeps the Gram matrices numerically PD
-K1: Float[Array, "n n"] = rbf(g, g) + jitter * jnp.eye(20)  # (n,) → (n, n)
+def rbf(a, b, ell):
+    # k(a, b) = exp(−(a − b)² / 2ℓ²)
+    # (n,), (m,) → (n, m)
+    return jnp.exp(-0.5 * einx.subtract("n, m -> n m", a, b) ** 2 / ell**2)
 
-# y = f(x) + ε,  f(x) = sin 6x₁ · cos 4x₂,  ε ~ 𝒩(0, σ²),  σ² = 0.01
-f: Float[Array, " N"] = einx.multiply(  # (n,), (n,) → (N,)
-    "a, b -> (a b)", jnp.sin(6 * g), jnp.cos(4 * g)
+
+# → (n₁,), (n₂,)
+x1 = jnp.linspace(0.0, 1.0, 30)
+x2 = jnp.linspace(0.0, 1.0, 40)
+# K₁, K₂, the kernel matrix of each axis, jittered
+# → (n₁, n₁), (n₂, n₂)
+K1 = rbf(x1, x1, 0.2) + 1e-6 * jnp.eye(30)
+K2 = rbf(x2, x2, 0.3) + 1e-6 * jnp.eye(40)
+# y = f + ε,  f(x) = sin 6x₁ · cos 4x₂,  ε ~ 𝒩(0, σ² I)
+# (n₁,), (n₂,) → (N,)
+f = einx.multiply("a, b -> (a b)", jnp.sin(6.0 * x1), jnp.cos(4.0 * x2))
+y = f + 0.1 * jr.normal(jr.key(0), (1200,))
+
+# today (gaussx-linalg)
+# Σ = K₁ ⊗ K₂ + σ² I₁ ⊗ I₂, never formed
+# (n₁, n₁), (n₂, n₂) → (N, N)
+psd = lx.positive_semidefinite_tag
+Sigma = gl.SumOfKroneckers(
+    gl.Kronecker(lx.MatrixLinearOperator(K1, psd), lx.MatrixLinearOperator(K2, psd)),
+    gl.Kronecker(
+        lx.MatrixLinearOperator(0.01 * jnp.eye(30), psd),
+        lx.MatrixLinearOperator(jnp.eye(40), psd),
+    ),
 )
-y: Float[Array, " N"] = f + 0.1 * jr.normal(jr.key(0), f.shape)  # (N,)
-noise: float = 0.01  # σ²
-zeros: Float[Array, " N"] = jnp.zeros(400)  # (N,) prior mean
+# today (gaussx-infer)
+# log 𝒩(y; 0, Σ), from per-factor eigendecompositions
+# (N,), (N, N), (N,) → ()
+log_p = gi.gaussian_log_prob(jnp.zeros(1200), Sigma, y)
 
-# 1. Exact: K_y = K + σ²I, a dense Cholesky, O(N³)
-K_y: Op = lx.MatrixLinearOperator(jnp.kron(K1, K1) + noise * jnp.eye(400), PSD)
-# log p(y) = log 𝒩(y; 0, K_y)
-mll_exact: Scalar = gaussx.gaussian_log_prob(zeros, K_y, y)  # (N,) → ()
+# the same density with Σ dense, a Cholesky of a (1,200, 1,200) matrix
+# (N, N) → ()
+dense = lx.MatrixLinearOperator(Sigma.as_matrix(), psd)
+log_p_dense = gi.gaussian_log_prob(jnp.zeros(1200), dense, y)
 
-# 2. Grid: K_y = K₁ ⊗ K₁ + σ² I ⊗ I, per-factor eigh, O(n³); equals mll_exact
-K1_op: Op = lx.MatrixLinearOperator(K1, PSD)  # (n, n)
-I_op: Op = lx.MatrixLinearOperator(jnp.eye(20), PSD)  # (n, n)
-noise_op: Op = lx.MatrixLinearOperator(noise * jnp.eye(20), PSD)  # (n, n)
-K_grid: Op = gaussx.SumOfKroneckers(
-    gaussx.Kronecker(K1_op, K1_op),  # (N, N)
-    gaussx.Kronecker(noise_op, I_op),  # (N, N)
-)
-mll_grid: Scalar = gaussx.gaussian_log_prob(zeros, K_grid, y)  # (N,) → ()
-
-# 3. Inducing points: K_y ≈ Q + σ²I,  Q = K_xz K_zz⁻¹ K_zx = U Uᵀ, Woodbury O(N M²)
-K_xz: Float[Array, "N M"] = jnp.kron(rbf(g, z), rbf(g, z))  # (N, M)
-# (M, M), jittered
-K_zz: Float[Array, "M M"] = jnp.kron(rbf(z, z), rbf(z, z)) + jitter * jnp.eye(64)
-L_zz: Float[Array, "M M"] = jnp.linalg.cholesky(K_zz)  # (M, M)
-U: Float[Array, "N M"] = einx.id(  # U = K_xz L_zz⁻ᵀ
-    "m n -> n m",
-    jax.scipy.linalg.solve_triangular(L_zz, einx.id("n m -> m n", K_xz), lower=True),
-)
-K_dtc: Op = gaussx.low_rank_plus_identity(U, scale=noise, psd=True)  # (N, N), rank M
-mll_dtc: Scalar = gaussx.gaussian_log_prob(zeros, K_dtc, y)  # (N,) → ()
-# Titsias' bound: log 𝒩(y; 0, Q + σ²I) − tr(K − Q) / 2σ²  ≤  mll_exact
-elbo: Scalar = gaussx.collapsed_elbo(y, jnp.ones(400), K_xz, K_zz, noise)  # ()
-
-# 4. Same K_y, iterative numerics: CG solves + stochastic Lanczos logdet (BBMM)
-mll_bbmm: Scalar = gaussx.gaussian_log_prob(  # ≈ mll_exact, up to SLQ's MC error
-    zeros, K_y, y, solver=gaussx.BBMMSolver(), key=jr.key(1)
-)
-
-# 5. Prediction: α = K_y⁻¹ y once;  μ* = K_*x α,  σ²* = k_** − k_*ᵀ K_y⁻¹ k_*
-K_sx: Float[Array, "T N"] = jnp.kron(rbf(s, g), rbf(s, g))  # (T, N)
-cache: gaussx.PredictionCache = gaussx.build_prediction_cache(K_grid, y)  # α, (N,)
-mu: Float[Array, " T"] = gaussx.predict_mean(cache, K_sx)  # (T, N) → (T,)
-var: Float[Array, " T"] = gaussx.predict_variance(cache, K_sx, jnp.ones(100))  # (T,)
-
-# LOVE: a rank-k Lanczos cache of K_y⁻¹, then O(N k) per test point
-love: gaussx.LOVECache = gaussx.love_cache(K_y, lanczos_order=100)  # k = 100
-var_love: Float[Array, " T"] = 1.0 - jax.vmap(  # (T, N) → (T,)
-    lambda k_s: gaussx.love_variance(love, k_s)
-)(K_sx)
+print(f"{log_p:.6f} {log_p_dense:.6f} {abs(log_p - log_p_dense):.1e}")
 ```
 
-Every path runs under `jax.jit` and differentiates with `jax.grad`: the Kronecker path's gradient with respect to the lengthscale matches the dense one.
-<!-- --8<-- [end:gp-example] -->
+This prints `931.935629 931.935629 5.0e-11`: the two routes give the same log-likelihood, and their gap of $`5 \times 10^{-11}`$ is rounding in the last digits float64 holds for a number of that size. Only the call that builds `Sigma` decides which one runs. The [docs quickstart](https://jejjohnson.github.io/gaussx/quickstart/) runs the same likelihood three more ways (inducing points, iterative BBMM, and prediction with a LOVE cache) and lists the calling conventions that are easy to miss.
+<!-- --8<-- [end:quickstart] -->
 
-## What structure buys you
+## 🔬 What else is in the box
 
-Every primitive dispatches on the operator it is given. A dense matrix costs $O(n^3)$ to solve or factor; these do not:
+Each package README tables its own names by area. In short:
 
-| Operator | Represents | `solve` | `logdet` |
-|---|---|---|---|
-| `Kronecker` | $\mathbf{A}_1 \otimes \ldots \otimes \mathbf{A}_k$, $N = \prod_i n_i$ | $O(\sum_i n_i^3 + N \sum_i n_i)$, per factor | $O(\sum_i n_i^3)$, scaled sum |
-| `KroneckerSum` | $\mathbf{A}_1 \oplus \mathbf{A}_2 = \mathbf{A}_1 \otimes \mathbf{I} + \mathbf{I} \otimes \mathbf{A}_2$ | joint eigenbasis, $O(n_A^3 + n_B^3 + N(n_A + n_B))$ | $\sum_{ij} \log(\gamma_{1,i} + \gamma_{2,j})$ |
-| `SumOfKroneckers` | $\mathbf{A}_1 \otimes \mathbf{B}_1 + \mathbf{A}_2 \otimes \mathbf{B}_2$ | whiten + per-factor `eigh` | eigenvalue sum |
-| `BlockDiag` | $\mathrm{blockdiag}(\mathbf{A}_1, \ldots, \mathbf{A}_k)$ | $O(\sum_i b_i^3)$, per block | $O(\sum_i b_i^3)$, per block |
-| `BlockTriDiag` | symmetric block-tridiagonal, $T$ blocks of $d$ | $O(T d^3)$, block Cholesky | $O(T d^3)$ |
-| `LowRankUpdate` | $\mathbf{A}_0 + \mathbf{U} \mathrm{diag}(\mathbf{d}) \mathbf{V}^\top$, rank $k$ | $O(n k^2 + k^3)$, Woodbury | $O(n k^2 + k^3)$, determinant lemma |
-| `DiagonalizedOperator` | $\mathbf{W}^{-1} \mathrm{diag}(\boldsymbol{\gamma}) \mathbf{W}$ (FFT, DCT, `circulant`) | $O(n \log n)$, transform pair | $O(n)$, $\sum_i \log \lvert\gamma_i\rvert$ |
-| `SparseOperator` | sparse matrix on a static pattern | sparse Cholesky, or CG when large and PSD | sparse Cholesky, or an SLQ estimate |
-| `MaskedOperator` | rows / columns of a base operator | capacitance solve | dense |
-| `Toeplitz`, `InterpolatedOperator` | stationary kernels on grids, KISS-GP | $O(n \log n)$ matvecs for CG | SLQ via a strategy |
-| `c * A`, `-A`, `A @ B`, tagged `A` | wrappers | unwrap and recurse | unwrap and recurse |
+| Package | Areas | Names |
+|---|---|---|
+| [`gaussx-sketch`](packages/gaussx-sketch/README.md) | sketching matrices, randomized factorisations | 17 |
+| [`gaussx-linalg`](packages/gaussx-linalg/README.md) | operators and tags, primitives, solver and log-determinant strategies, preconditioners, sparse Cholesky, builders of structured matrices | 173 |
+| [`gaussx-infer`](packages/gaussx-infer/README.md) | Gaussians and GMRFs, the exponential family, Gaussian processes, state-space models, quadrature and likelihoods, approximate inference and ensembles | 193 |
 
-Everything else falls back to an exact dense solve, or to the iterative strategy you pass (`CGSolver`, `BBMMSolver`, …), and paths that densify a structured operator warn. The [architecture page](https://jejjohnson.github.io/gaussx/architecture/) has the full operator × primitive table.
+## 📓 Tutorials
 
-## Architecture
+The notebooks run on the published packages and are rendered in the [docs](https://jejjohnson.github.io/gaussx/):
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-    <img alt="The gaussx layers: recipes, distributions, strategies, operators and primitives, built on JAX, lineax, equinox and matfree" src="docs/assets/architecture-light.svg" width="100%">
-  </picture>
-</p>
+| # | Group | Notebooks |
+|---|---|---|
+| 1 | Operators | [basics](docs/notebooks/basics.ipynb), [operator zoo](docs/notebooks/operator_zoo.ipynb), [sugar operations](docs/notebooks/sugar_ops.ipynb), [Woodbury solve](docs/notebooks/woodbury_solve.ipynb), [Kronecker eigendecomposition](docs/notebooks/kronecker_eigen.ipynb) |
+| 2 | Solvers | [solver comparison](docs/notebooks/solver_comparison.ipynb), [solver strategies](docs/notebooks/solver_strategies.ipynb), [differentiating through solve](docs/notebooks/differentiating_solve.ipynb), [LOVE cross-validation](docs/notebooks/love_crossval.ipynb) |
+| 3 | Gaussian processes | [kernel regression](docs/notebooks/kernel_regression.ipynb), [GP on a 2D grid](docs/notebooks/gp_2d_grid.ipynb), [structured GP](docs/notebooks/structured_gp.ipynb), [sparse variational GP](docs/notebooks/sparse_variational_gp.ipynb), [whitened SVGP and BLR](docs/notebooks/whitened_svgp.ipynb) |
+| 4 | Distributions and inference | [exponential family](docs/notebooks/exponential_family.ipynb), [conditional distributions](docs/notebooks/conditional_distributions.ipynb), [Bayesian updates](docs/notebooks/bayesian_updates.ipynb), [uncertainty propagation](docs/notebooks/uncertainty_propagation.ipynb), [expectation propagation](docs/notebooks/expectation_propagation.ipynb), [natural-gradient VI](docs/notebooks/natural_gradient_vi.ipynb) |
+| 5 | State-space models and ensembles | [Kalman filter](docs/notebooks/kalman_filter.ipynb), [parallel Kalman](docs/notebooks/parallel_kalman.ipynb), [ensemble Kalman](docs/notebooks/ensemble_kalman.ipynb) |
 
-Each layer only uses the ones beneath it, so you can enter wherever your problem lives. The [architecture page](https://jejjohnson.github.io/gaussx/architecture/) has the dispatch tables.
+## 📖 Documentation
 
-## Where it is used
+- **[Quickstart](https://jejjohnson.github.io/gaussx/quickstart/)**: one GP likelihood five ways, and the calling conventions.
+- **[Vision](https://jejjohnson.github.io/gaussx/vision/)**: why gaussx exists and what it leaves to other libraries.
+- **[Architecture](https://jejjohnson.github.io/gaussx/architecture/)**: the layers and the operator × primitive dispatch tables.
+- **[API reference](https://jejjohnson.github.io/gaussx/reference/)**: every public name, by area.
+- **[Capability index](https://jejjohnson.github.io/gaussx/capabilities/)**: every public name in one table, with its package, generated from the code.
+- **[Layout design](https://github.com/jejjohnson/geostack/blob/main/docs/design/gaussx_layout.md)**: why gaussx is three packages and where each module went.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ecosystem-dark.svg">
-    <img alt="Packages in the GeoML, Numerics and GeoModels layers that build on gaussx" src="docs/assets/ecosystem-light.svg" width="100%">
-  </picture>
-</p>
+## 🧩 Ecosystem
 
-gaussx is the shared linear-algebra layer of the GeoML stack ([kernellib](https://github.com/jejjohnson/kernellib), [filterax](https://github.com/jejjohnson/filterax), [vardax](https://github.com/jejjohnson/vardax), [pyrox](https://github.com/jejjohnson/pyrox), [optax_bayes](https://github.com/jejjohnson/optax_bayes)), of the PDE operators beside it in Numerics ([spectraldiffx](https://github.com/jejjohnson/spectraldiffx), [finitevolX](https://github.com/jejjohnson/finitevolX)), and of the GeoModels stack above both ([plumax](https://github.com/jejjohnson/plumax), [radtrax](https://github.com/jejjohnson/radtrax), [somax](https://github.com/jejjohnson/somax)).
+| Concern | Owner |
+|---|---|
+| linear operators, their tags and lineax's own solvers | [lineax](https://github.com/patrick-kidger/lineax) |
+| modules as pytrees | [equinox](https://github.com/patrick-kidger/equinox) |
+| stochastic trace estimates, Lanczos and Golub–Kahan, matrix functions, LSMR | [matfree](https://github.com/pnkraemer/matfree) |
+| the Riccati fixed point and its implicit adjoint | [optimistix](https://github.com/patrick-kidger/optimistix) |
+| NumPyro distributions on gaussx's Gaussians | [pyrox-gauss](https://github.com/jejjohnson/pyrox/tree/main/packages/pyrox-gauss) |
+| kernels, kernel operators, Nyström and RFF features | [kernellib](https://github.com/jejjohnson/kernellib) |
+| the localisation tapers and great-circle distances | [kernellib](https://github.com/jejjohnson/kernellib) and [geophysix](https://github.com/jejjohnson/geophysix) |
+| the P1 finite-element matrices behind SPDE precisions | [functax](https://github.com/jejjohnson/functax), wrapped by kernellib |
 
-<!-- --8<-- [start:inside] -->
-## What's Inside
+Most of the GeoStack imports gaussx: kernellib, [argminax](https://github.com/jejjohnson/argminax), [filterax](https://github.com/jejjohnson/filterax), [vardax](https://github.com/jejjohnson/vardax), [integrix](https://github.com/jejjohnson/integrix), [pyrox](https://github.com/jejjohnson/pyrox), [gauss_flows](https://github.com/jejjohnson/gauss_flows), [manipy](https://github.com/jejjohnson/manipy), [spectraldiffx](https://github.com/jejjohnson/spectraldiffx), [gridax](https://github.com/jejjohnson/gridax), [sesmax](https://github.com/jejjohnson/sesmax), [plumax](https://github.com/jejjohnson/plumax) and [radtrax](https://github.com/jejjohnson/radtrax). Each package README says which of them imports it.
 
-Each heading links to its API reference; these are the highlights, not the full list.
+## 🌳 Repository layout
 
-### Layer 0 -- [Primitives](https://jejjohnson.github.io/gaussx/reference/primitives/) and [linear-algebra utilities](https://jejjohnson.github.io/gaussx/reference/linalg/)
+```text
+gaussx/
+├── packages/
+│   ├── gaussx-sketch/    ← sketches and randomized factorisations
+│   ├── gaussx-linalg/    ← operators, primitives, strategies
+│   ├── gaussx-infer/     ← Gaussians and the recipes built on them
+│   └── gaussx/           ← re-exports the three; no code of its own
+├── docs/                 ← MyST site: guides, API reference, notebooks
+├── plugins/gaussx/       ← agent skills and the reuse reviewer
+└── tests/                ← workspace-level tests (public API, docs, plugin)
+```
 
-Pure functions with `isinstance` dispatch on the operator's structure: `solve` · `logdet` · `cholesky` · `diag` · `trace` · `sqrt` · `inv` · `eig` · `svd` · `root_decomposition`, plus `woodbury_solve`, `schur_complement`, `safe_cholesky` and `tridiagonal_solve`.
-
-### Layer 1 -- [Operators](https://jejjohnson.github.io/gaussx/reference/operators/)
-
-lineax operators, immutable equinox pytrees safe under `jit` / `grad` / `vmap`: `Kronecker` · `KroneckerSum` · `SumOfKroneckers` · `BlockDiag` · `BlockTriDiag` · `LowRankUpdate` · `DiagonalizedOperator` · `Toeplitz` · `InterpolatedOperator` · `MaskedOperator` · `SparseOperator`, and lazy algebra with `sum_operator`, `scaled_operator` and `product_operator`.
-
-### Layer 1.5 -- [Solver strategies & preconditioners](https://jejjohnson.github.io/gaussx/reference/solvers/)
-
-How to solve, decoupled from what: `DenseSolver` · `AutoSolver` · `CGSolver` · `PreconditionedCGSolver` · `MINRESSolver` · `BBMMSolver` with `SLQLogdet`, preconditioned by `JacobiPreconditioner`, `NystromPreconditioner` or `PartialCholeskyPreconditioner`. `linear_solve` is the front door.
-
-### Layer 2 -- [Distributions & exponential family](https://jejjohnson.github.io/gaussx/reference/distributions/)
-
-The Gaussian functions (`gaussian_log_prob`, `gaussian_entropy`, `gaussian_kl`, `conditional`, `sample_mvn`, `joseph_update`), the GMRF fields (`GaussianMRF`, `IntrinsicGMRF`, `ConstrainedGMRF`, `BYM2GMRF`), and `GaussianExpFam` for natural / expectation parameters. The NumPyro distribution classes built on them live in [pyrox-gauss](https://github.com/jejjohnson/pyrox/tree/main/packages/pyrox-gauss).
-
-### Layer 3 -- Recipes
-
-- **[Gaussian processes](https://jejjohnson.github.io/gaussx/reference/gp/)**: `sparse_conditional`, `collapsed_elbo`, `kronecker_mll`, `love_cache`, `matheron_update`, `oilmm_project`
-- **[State-space models](https://jejjohnson.github.io/gaussx/reference/ssm/)**: `kalman_filter`, `rts_smoother`, `parallel_kalman_filter`, `dare`, `sde_kl_divergence`, SDE kernels such as `MaternSDE`
-- **[Quadrature & uncertainty propagation](https://jejjohnson.github.io/gaussx/reference/quadrature/)**: `UnscentedIntegrator`, `GaussHermiteIntegrator`, `ep_tilted_moments`
-- **[Inference & ensembles](https://jejjohnson.github.io/gaussx/reference/inference/)**: `blr_full_update`, `damped_natural_update`, `ensemble_kalman_gain`, `etkf_transform`, `laplace_model`
-
-### Outside the stack
-
-[Sketching](https://jejjohnson.github.io/gaussx/reference/sketching/) (`SRHTSketch`, `hadamard_transform`) and [randomized linear algebra](https://jejjohnson.github.io/gaussx/reference/randomized/) (`randomized_svd`, `nystrom_factors`, `rp_cholesky`) produce operators and factors for the layers above.
-<!-- --8<-- [end:inside] -->
-
-<!-- --8<-- [start:api-notes] -->
-## API Notes
-
-A few usage details that are easy to miss:
-
-- `gaussx.kronecker_posterior_predictive(...)` requires `K_test_diag_factors=` so predictive variances use the exact prior diagonal at the test points instead of reconstructing it from cross-covariances.
-- `gaussx.ssm_to_naturals(A, Q, mu_0, P_0)` takes the transition noise `Q` of shape `(N-1, d, d)` and `P_0` separately, the same layout as `pyrox_gauss.MarkovGaussian`; any other number of `Q` blocks raises a `ValueError`.
-- Kernel operators, Nyström / RFF operators, HSIC / MMD, Falkon and EigenPro moved to [kernellib](https://github.com/jejjohnson/kernellib) in 0.2.0. They are lineax operators and work with every gaussx primitive and strategy.
-<!-- --8<-- [end:api-notes] -->
-
-## Development
+## ⚙️ Development
 
 ```bash
-git clone https://github.com/jejjohnson/gaussx.git
-cd gaussx
-make install      # install all dependency groups
-make test         # run tests
-make lint         # ruff check .
-make typecheck    # ty check packages/*/src
-make docs-serve   # build and preview the docs locally
+make install       # uv sync --all-groups + pre-commit hooks
+make test-fast     # fast tier, x64 on (what PR CI runs, without coverage)
+make test-no-x64   # float32 lane: the NO_X64_TESTS subset with x64 off
+make lint          # ruff check .
+make format        # ruff format . && ruff check --fix .
+make typecheck     # ty check packages/*/src
+make docs-serve    # build, then serve the docs at http://127.0.0.1:8000
 ```
 
-## License
+[`AGENTS.md`](AGENTS.md) has the conventions, the test tiers and the release process.
 
-MIT
+## 🎓 References
+
+The papers behind the main algorithms; each package README lists those of its own area.
+
+- Rue, H. and Held, L. (2005). *Gaussian Markov Random Fields: Theory and Applications*. Chapman & Hall/CRC.
+- Titsias, M. (2009). Variational learning of inducing variables in sparse Gaussian processes. *AISTATS*.
+- Gardner, J. R., Pleiss, G., Weinberger, K. Q., Bindel, D. and Wilson, A. G. (2018). GPyTorch: Blackbox matrix-matrix Gaussian process inference with GPU acceleration. *NeurIPS*.
+- Särkkä, S. and García-Fernández, Á. F. (2021). Temporal parallelization of Bayesian smoothers. *IEEE Transactions on Automatic Control*, 66(1), 299–306.
+
+## 📄 License
+
+MIT, see [LICENSE](LICENSE).

@@ -1,9 +1,10 @@
-"""Keep the README (and the docs home page that includes it) honest.
+"""Keep the READMEs (and the docs home page that includes the root one) honest.
 
-``docs/index.md`` includes the README's sections with MyST ``{include}`` directives
-(gh-399), so the README is the single copy. These tests run its quick start
-and check that every name in "What's Inside" is a current public name listed
-under the layer its subpackage belongs to in ``docs/architecture.md``.
+``docs/index.md`` includes the root README's sections with MyST ``{include}``
+directives (gh-399), so the README is the single copy. These tests check that
+every name in its core-idea table ("One density, three packages") is public in
+the package its row names, and run the quickstart of the root README, of each
+package README and of ``docs/quickstart.md``.
 """
 
 from __future__ import annotations
@@ -13,36 +14,24 @@ from pathlib import Path
 
 import pytest
 
-import gaussx
+import gaussx_infer
+import gaussx_linalg
+import gaussx_sketch
 from gaussx_linalg._testing import default_tolerances
 
 
-README = Path(__file__).resolve().parents[1] / "README.md"
+ROOT = Path(__file__).resolve().parents[1]
+README = ROOT / "README.md"
 if not README.is_file():
     pytest.skip("README.md is not present", allow_module_level=True)
 
 TEXT = README.read_text()
-
-# The layer of each subpackage, as in docs/architecture.md's package layout.
-# ``None``: standalone tools outside the stack (docs/api/index.md lists "—").
-LAYER_OF_PACKAGE = {
-    "gaussx_linalg._primitives": "0",
-    "gaussx_linalg._linalg": "0",
-    "gaussx_linalg._operators": "1",
-    "gaussx_linalg._sparse": "1",
-    "gaussx_linalg._builders": "1",
-    "gaussx_linalg._strategies": "1.5",
-    "gaussx_linalg._preconditioners": "1.5",
-    "gaussx_linalg._solve_frontend": "1.5",
-    "gaussx_infer._gaussians": "2",
-    "gaussx_infer._gp": "3",
-    "gaussx_infer._ssm": "3",
-    "gaussx_infer._quadrature": "3",
-    "gaussx_infer._approximate": "3",
-    "gaussx_infer._ensemble": "3",
-    "gaussx_sketch._sketching": None,
-    "gaussx_sketch._randomized": None,
+PACKAGES = {
+    "gaussx-sketch": gaussx_sketch,
+    "gaussx-linalg": gaussx_linalg,
+    "gaussx-infer": gaussx_infer,
 }
+PACKAGE_READMES = sorted((ROOT / "packages").glob("gaussx-*/README.md"))
 
 
 def _section(name: str) -> str:
@@ -51,66 +40,64 @@ def _section(name: str) -> str:
     return TEXT[start:end]
 
 
-def _names_by_layer() -> dict[str | None, set[str]]:
-    """Backticked identifiers in "What's Inside", keyed by their layer heading."""
-    layers: dict[str | None, set[str]] = {}
-    layer: str | None = None
+def _first_python_block(text: str, where: str) -> str:
+    block = re.search(r"```python\n(.*?)```", text, re.DOTALL)
+    assert block is not None, f"no python block in {where}"
+    return block.group(1)
+
+
+def _quickstart(path: Path) -> str:
+    """The first python block under the ``## … Quickstart`` heading of a README."""
+    text = path.read_text()
+    heading = re.search(r"^## .*Quickstart.*$", text, re.MULTILINE)
+    assert heading is not None, f"{path} has no Quickstart heading"
+    return _first_python_block(text[heading.end() :], str(path))
+
+
+def _table_rows() -> list[tuple[str, set[str]]]:
+    """(package, backticked names) for each row of the core-idea table."""
+    rows = []
     for line in _section("inside").splitlines():
-        heading = re.match(r"### Layer ([\d.]+)", line)
-        if heading:
-            layer = heading.group(1)
-        elif line.startswith("### Outside the stack"):
-            layer = None
-        for name in re.findall(r"`([A-Za-z_]\w*)`", line):
-            layers.setdefault(layer, set()).add(name)
-    return layers
+        package = re.search(r"`(gaussx-(?:sketch|linalg|infer))`", line)
+        if line.startswith("|") and package:
+            names = set(re.findall(r"`([A-Za-z_]\w*)`", line))
+            rows.append((package.group(1), names))
+    return rows
 
 
-def _gaussx_names() -> list[tuple[str | None, str]]:
-    return [
-        (layer, name)
-        for layer, names in _names_by_layer().items()
-        for name in sorted(names)
-        if name in gaussx.__all__
-    ]
+def test_core_idea_table_has_every_package():
+    assert {package for package, _ in _table_rows()} == set(PACKAGES)
 
 
-def test_inside_names_exist():
-    """Every gaussx name in "What's Inside" is public."""
-    unknown = {
-        name
-        for names in _names_by_layer().values()
-        for name in names
-        if name not in gaussx.__all__
-    }
-    # Non-gaussx identifiers the prose mentions (Python / equinox / jax).
-    unknown -= {"isinstance", "jit", "grad", "vmap", "orthonormal", "solver"}
-    assert not unknown, f"README names that are not in gaussx.__all__: {unknown}"
-
-
-@pytest.mark.parametrize(("layer", "name"), _gaussx_names())
-def test_inside_layer_matches_architecture(layer, name):
-    module = getattr(gaussx, name).__module__
-    package = ".".join(module.split(".")[:2])
-    assert LAYER_OF_PACKAGE[package] == layer, (
-        f"README lists {name} ({package}) under layer {layer}, but "
-        f"docs/architecture.md puts {package} in layer {LAYER_OF_PACKAGE[package]}"
-    )
+@pytest.mark.parametrize(("package", "names"), _table_rows())
+def test_core_idea_names_belong_to_their_package(package, names):
+    """A name in a row is public in the package that row names."""
+    missing = names - set(PACKAGES[package].__all__)
+    assert not missing, f"README lists {missing} under {package}, which lacks them"
 
 
 def test_quickstart_runs():
-    block = re.search(r"```python\n(.*?)```", _section("quickstart"), re.DOTALL)
-    assert block is not None
-    exec(compile(block.group(1), "README.md:quickstart", "exec"), {})
+    block = _first_python_block(_section("quickstart"), "README.md:quickstart")
+    ns: dict = {}
+    exec(compile(block, "README.md:quickstart", "exec"), ns)
+    rtol, _ = default_tolerances(ns["log_p_dense"])
+    assert abs(ns["log_p"] - ns["log_p_dense"]) <= 1e2 * rtol * abs(ns["log_p_dense"])
 
 
 @pytest.mark.slow
-def test_gp_example_runs():
-    """The GP example runs, and its exact and Kronecker likelihoods agree."""
-    block = re.search(r"```python\n(.*?)```", _section("gp-example"), re.DOTALL)
-    assert block is not None
+@pytest.mark.parametrize("path", PACKAGE_READMES, ids=lambda p: p.parent.name)
+def test_package_quickstart_runs(path):
+    block = _quickstart(path)
+    exec(compile(block, f"{path.parent.name}/README.md:quickstart", "exec"), {})
+
+
+@pytest.mark.slow
+def test_docs_quickstart_runs():
+    """The five-ways GP example runs, and its exact and Kronecker likelihoods agree."""
+    page = ROOT / "docs" / "quickstart.md"
+    block = _first_python_block(page.read_text(), "docs/quickstart.md")
     ns: dict = {}
-    exec(compile(block.group(1), "README.md:gp-example", "exec"), ns)
+    exec(compile(block, "docs/quickstart.md", "exec"), ns)
     rtol, _ = default_tolerances(ns["mll_exact"])
     assert abs(ns["mll_grid"] - ns["mll_exact"]) <= 1e2 * rtol * abs(ns["mll_exact"])
     assert ns["elbo"] <= ns["mll_exact"]
