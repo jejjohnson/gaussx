@@ -36,6 +36,14 @@ def _matmat(op: lx.AbstractLinearOperator, columns: Float[Array, "n l"]) -> Arra
     return jax.vmap(op.mv, in_axes=1, out_axes=1)(columns)
 
 
+def _symmetric_part(matrix: Float[Array, "n n"]) -> Float[Array, "n n"]:
+    """Symmetric part ½ (A + Aᵀ) of a square matrix A."""
+    # Aᵀ
+    matrix_transpose = rearrange(matrix, "row col -> col row")
+    # ½ (A + Aᵀ)
+    return 0.5 * (matrix + matrix_transpose)
+
+
 def _orth(matrix: Float[Array, "m l"]) -> Float[Array, "m l"]:
     """Orthonormal basis Q of range(Y) from a thin QR.
 

@@ -34,8 +34,8 @@ from gaussx._operators._kronecker_sum import KroneckerSum
 from gaussx._operators._low_rank_update import LowRankUpdate
 from gaussx._operators._sum_kronecker import SumOfKroneckers
 from gaussx._operators._toeplitz import Toeplitz
+from gaussx._primitives._hutchpp import hutchpp_trace
 from gaussx._primitives._samplers import SamplerName, resolve_sampler, split_keys
-from gaussx._randomized._trace import hutchpp_trace
 
 
 def trace(

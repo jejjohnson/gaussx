@@ -17,8 +17,12 @@ import lineax as lx
 from jaxtyping import Array, Float
 
 from gaussx._einx import einsum
-from gaussx._linalg._symmetrize import symmetrize
-from gaussx._randomized._range_finder import _matmat, qb, range_finder
+from gaussx._randomized._range_finder import (
+    _matmat,
+    _symmetric_part,
+    qb,
+    range_finder,
+)
 
 
 def randomized_svd(
@@ -219,7 +223,7 @@ def randomized_eigh(
     # Qᵀ A Q
     ritz_matrix = einsum(basis, image, "n a, n b -> a b")
     # T = sym(Qᵀ A Q)
-    ritz_matrix = symmetrize(ritz_matrix)
+    ritz_matrix = _symmetric_part(ritz_matrix)
     # T = W diag(γ) Wᵀ
     ritz_values, ritz_vectors = jnp.linalg.eigh(ritz_matrix)
     # min(k, ℓ)

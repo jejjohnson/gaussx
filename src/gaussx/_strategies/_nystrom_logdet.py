@@ -20,9 +20,9 @@ import lineax as lx
 from jaxtyping import Array, Float
 
 from gaussx._einx import einsum
+from gaussx._operators._nystrom import randomized_nystrom
 from gaussx._preconditioners._scaled import resolve_shift, scaled_operator
 from gaussx._primitives._samplers import SamplerName
-from gaussx._randomized._nystrom import randomized_nystrom
 from gaussx._strategies._base import AbstractLogdetStrategy
 from gaussx._strategies._slq_logdet import SLQLogdet, _check_symmetric
 

@@ -57,6 +57,7 @@ from gaussx._operators._masked import (
     grid_coupling_indices,
     masked_obs_covariance,
 )
+from gaussx._operators._nystrom import randomized_nystrom
 from gaussx._operators._row_kron import row_kron
 from gaussx._operators._sparse import SparseOperator, SparsityPattern
 from gaussx._operators._spectral_function import SpectralFunction
@@ -533,6 +534,7 @@ __all__ = [
     "low_rank_plus_identity",
     "masked_obs_covariance",
     "product_operator",
+    "randomized_nystrom",
     "row_kron",
     "scaled_operator",
     "split_diagonal",
