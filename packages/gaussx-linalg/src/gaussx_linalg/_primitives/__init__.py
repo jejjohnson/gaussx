@@ -13,7 +13,13 @@ from gaussx_linalg._primitives._curvature_diag import (
     hutchinson_hessian_diag,
 )
 from gaussx_linalg._primitives._diag import diag
-from gaussx_linalg._primitives._eig import eig, eigh_generalized, eigvals
+from gaussx_linalg._primitives._eig import (
+    EigInfo,
+    eig,
+    eig_with_info,
+    eigh_generalized,
+    eigvals,
+)
 from gaussx_linalg._primitives._frobenius import frobenius_norm
 from gaussx_linalg._primitives._inv import InverseOperator, inv
 from gaussx_linalg._primitives._inv_quad_logdet import inv_quad_logdet
@@ -41,6 +47,7 @@ from gaussx_linalg._primitives._trace import trace, trace_and_diag
 
 __all__ = [
     "DenseFallbackWarning",
+    "EigInfo",
     "InverseOperator",
     "RootDecomposition",
     "SqrtOperator",
@@ -49,6 +56,7 @@ __all__ = [
     "cholesky_logdet",
     "diag",
     "eig",
+    "eig_with_info",
     "eigh_generalized",
     "eigvals",
     "estimate_spectral_bounds",

@@ -14,32 +14,75 @@ from __future__ import annotations
 
 import functools as ft
 import warnings
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import einx
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
-import matfree.decomp
-import matfree.eig
 import numpy as np
 from jax.core import Tracer
 from jax.scipy.linalg import block_diag as _block_diag, cho_solve, solve_triangular
-from jaxtyping import Array, Float, PRNGKeyArray
+from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray
 
 from gaussx_linalg._einx import einsum, rearrange
 from gaussx_linalg._operators._block_diag import BlockDiag
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
+from gaussx_linalg._primitives._lanczos import (
+    lanczos_eigh,
+    oversampled_depths,
+    partial_eigh,
+)
 from gaussx_sketch._randomized._svd import randomized_eigh
+
+
+class EigInfo(NamedTuple):
+    """How a partial eigendecomposition ended, from `eig_with_info`.
+
+    Attributes:
+        depth: Krylov depth m of the run that was returned; 0 when the
+            pairs came exactly from A's structure.
+        residual_norms: ‖A u_j − θ_j u_j‖₂ for each returned pair, shape (K,).
+        converged: Every residual is at most ``rtol`` · ‖A‖₂, with ‖A‖₂
+            estimated by the largest |Ritz value|; ``True`` when exact.
+
+    Examples:
+        >>> import gaussx_linalg
+        >>> gaussx_linalg.EigInfo._fields
+        ('depth', 'residual_norms', 'converged')
+    """
+
+    depth: Int[Array, ""]
+    residual_norms: Float[Array, " K"]
+    converged: Bool[Array, ""]
+
+
+class _Partial(NamedTuple):
+    """The options of a partial eigendecomposition, passed through dispatch."""
+
+    which: str = "largest"
+    deflate: Array | None = None
+    rtol: float | None = None
+    oversample: int | None = None
+    max_oversample: int | None = None
+
+
+_DEFAULT_OPTIONS = _Partial()
 
 
 def eig(
     operator: lx.AbstractLinearOperator,
     *,
     rank: int | None = None,
+    which: Literal["largest", "smallest"] = "largest",
     method: Literal["lanczos", "randomized"] = "lanczos",
+    deflate: Float[Array, "N K0"] | None = None,
+    rtol: float | None = None,
+    oversample: int | None = None,
+    max_oversample: int | None = None,
     key: jax.Array | None = None,
 ) -> tuple[Array, Array]:
     """Eigenvalues and eigenvectors of A, with structural dispatch.
@@ -52,22 +95,36 @@ def eig(
     operator with a structured decomposition (diagonal, `gaussx_linalg.BlockDiag`,
     `gaussx_linalg.Kronecker`, `gaussx_linalg.KroneckerSum`) is decomposed exactly and
     truncated to its K = ``rank`` largest eigenvalues (by real part,
-    descending). Any other operator gets a partial eigendecomposition of a
-    symmetric operator without materialising A, by ``method``:
+    descending), or its K smallest (ascending) with ``which="smallest"``.
+    Any other operator gets a partial eigendecomposition of a symmetric
+    operator without materialising A, by ``method``:
 
-    - ``"lanczos"`` (default): matfree Lanczos.
+    - ``"lanczos"`` (default): Lanczos with full reorthogonalisation at
+      depth m = K + ``oversample``, restarted with a fresh orthogonal vector
+      when the Krylov space becomes invariant, so a depth of N gives the
+      exact eigenpairs. The Ritz pairs converge first at both ends of the
+      spectrum, so ``which="smallest"`` needs no shift. With
+      ``max_oversample`` above ``oversample``, a run whose residuals fail
+      the check is repeated with twice the extra depth, up to
+      ``max_oversample``; the restarts run in a ``while_loop``, so they
+      support forward-mode differentiation only. The bottom of a graph
+      Laplacian's spectrum is small and clustered and needs far more than
+      the default ``oversample`` (hundreds).
     - ``"randomized"``: `randomized_eigh` with its defaults
       (``oversample=10``, ``n_power_iter=2``, ``which="largest"``); call it
-      directly to tune them. Use ``n_power_iter >= 2`` for slowly decaying
-      spectra.
+      directly to tune them. It targets the top of the spectrum only.
 
-    Randomized methods target the **top** of the spectrum (the eigenvalues
-    of largest magnitude).
+    ``deflate`` takes an N × K0 basis D of known eigenvectors (the constant
+    vector of a connected graph Laplacian, the null space of an intrinsic
+    GMRF) and returns the K eigenpairs of A orthogonal to them: Lanczos runs
+    in span(D)^⊥, where A acts as P A P with P = I − D Dᵀ. D is
+    orthonormalised first, and a deflated call always takes the Lanczos path.
 
     Algorithm:
         1. Peel tags off A; a PSD or NSD tag marks a real symmetric A.
-        2. Decompose a diagonal, block-diagonal, Kronecker or Kronecker-sum
-           A exactly from its blocks or factors, then keep the top K.
+        2. Without ``deflate``, decompose a diagonal, block-diagonal,
+           Kronecker or Kronecker-sum A exactly from its blocks or factors,
+           then keep the top or bottom K.
         3. Otherwise, with ``rank`` given, run a partial Lanczos or
            randomized eigendecomposition.
         4. Otherwise densify A and call ``eigh`` (symmetric) or ``eig``.
@@ -76,8 +133,19 @@ def eig(
         operator: The square operator A.
         rank: Number of eigenpairs K. If ``None``, computes the full
             eigendecomposition.
+        which: ``"largest"`` (descending) or ``"smallest"`` (ascending).
         method: Partial-eig algorithm, ``"lanczos"`` or ``"randomized"``.
             Only used when ``rank`` is given.
+        deflate: Basis D (N × K0) of known eigenvectors to exclude, or
+            ``None``. Needs ``rank`` and ``method="lanczos"``.
+        rtol: Residual tolerance of the Lanczos path: when given, every pair
+            must reach ‖A u_j − θ_j u_j‖₂ ≤ ``rtol`` · ‖A‖₂, or the call
+            raises (under ``jit``, through `equinox.error_if`). ``None``
+            checks nothing; restarts then test against √ε.
+        oversample: Extra Krylov depth p of the first Lanczos run; ``None``
+            gives max(K + 1, 20).
+        max_oversample: Largest extra depth a restart tries; ``None`` or a
+            value at most ``oversample`` means one run.
         key: PRNG key for the initial random vector (Lanczos) or the
             Gaussian test matrix (randomized) when using partial eig.
             If ``None``, uses ``jax.random.PRNGKey(0)``.
@@ -87,8 +155,9 @@ def eig(
         Q, N × K.
 
     Raises:
-        ValueError: If ``method`` is invalid, or ``"randomized"`` without
-            ``rank``.
+        ValueError: If ``method`` or ``which`` is invalid, ``"randomized"``
+            is used without ``rank``, with ``which="smallest"`` or with
+            ``deflate``, or ``deflate`` is given without ``rank``.
 
     Examples:
         A Kronecker product of diagonals, from its factors' spectra:
@@ -103,11 +172,30 @@ def eig(
         >>> [round(float(g), 4) for g in eigenvalues]
         [3.0, 5.0, 6.0, 10.0]
 
-        ``rank`` keeps the K largest, in descending order:
+        ``rank`` keeps the K largest, in descending order, or the K smallest:
 
         >>> eigenvalues, eigenvectors = gaussx_linalg.eig(A, rank=2)
         >>> [round(float(g), 4) for g in eigenvalues], eigenvectors.shape
         ([10.0, 6.0], (4, 2))
+        >>> eigenvalues, _ = gaussx_linalg.eig(A, rank=2, which="smallest")
+        >>> [round(float(g), 4) for g in eigenvalues]
+        [3.0, 5.0]
+
+        The smallest non-trivial eigenvalues of a path-graph Laplacian,
+        2 − 2 cos(π k / N), with the constant vector deflated. They are
+        clustered, so the first run (depth 22) misses the check and the
+        restart (depth 29, the whole of span(1)^⊥) is exact:
+
+        >>> N = 30
+        >>> degrees = jnp.full((N,), 2.0).at[0].set(1.0).at[-1].set(1.0)
+        >>> L = jnp.diag(degrees) - jnp.eye(N, k=1) - jnp.eye(N, k=-1)
+        >>> L = lx.MatrixLinearOperator(L, lx.symmetric_tag)
+        >>> ones = jnp.ones((N, 1)) / jnp.sqrt(N)
+        >>> gamma, Q = gaussx_linalg.eig(
+        ...     L, rank=2, which="smallest", deflate=ones, max_oversample=40
+        ... )
+        >>> [round(float(g), 3) for g in gamma]
+        [0.011, 0.044]
 
         A PSD-tagged dense matrix takes ``eigh``:
 
@@ -119,11 +207,131 @@ def eig(
         >>> bool(jnp.allclose(Q @ jnp.diag(eigenvalues) @ Q.T, matrix, atol=1e-5))
         True
     """
+    _check_options(rank, which, method, deflate)
+    options = _Partial(which, deflate, rtol, oversample, max_oversample)
+    eigenvalues, eigenvectors, info = _eig(
+        operator, rank, method, key, symmetric=False, options=options
+    )
+    if rtol is not None and info is not None:
+        eigenvalues, eigenvectors = _raise_unconverged(
+            (eigenvalues, eigenvectors), info
+        )
+    return eigenvalues, eigenvectors
+
+
+def eig_with_info(
+    operator: lx.AbstractLinearOperator,
+    *,
+    rank: int,
+    which: Literal["largest", "smallest"] = "largest",
+    deflate: Float[Array, "N K0"] | None = None,
+    rtol: float | None = None,
+    oversample: int | None = None,
+    max_oversample: int | None = None,
+    key: jax.Array | None = None,
+) -> tuple[Array, Array, EigInfo]:
+    """The K eigenpairs of `eig`, and how the iteration ended; never raises.
+
+        A u_j ≈ θ_j u_j,   r_j = ‖A u_j − θ_j u_j‖₂
+
+    Takes the same keywords as `eig` with ``method="lanczos"``; ``rtol``
+    (default √ε of the dtype) sets ``EigInfo.converged`` and the restart
+    test, and an unconverged result is returned rather than raised. Pairs
+    taken exactly from A's structure report depth 0 and zero residuals.
+
+    Args:
+        operator: The square symmetric operator A.
+        rank: Number of eigenpairs K.
+        which: ``"largest"`` (descending) or ``"smallest"`` (ascending).
+        deflate: Basis D (N × K0) of known eigenvectors to exclude, or
+            ``None``.
+        rtol: Relative residual tolerance; ``None`` gives √ε.
+        oversample: Extra Krylov depth of the first run; ``None`` gives
+            max(K + 1, 20).
+        max_oversample: Largest extra depth a restart tries; ``None`` means
+            one run.
+        key: PRNG key for the Lanczos start vector, or ``None``.
+
+    Returns:
+        Tuple ``(eigenvalues, eigenvectors, info)`` holding θ (K,), U
+        (N × K) and an `EigInfo`.
+
+    Raises:
+        ValueError: If ``which`` is invalid.
+
+    Examples:
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
+        >>> import gaussx_linalg
+        >>> matrix = jnp.diag(jnp.arange(1.0, 41.0))
+        >>> A = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)
+        >>> gamma, Q, info = gaussx_linalg.eig_with_info(A, rank=3, which="smallest")
+        >>> int(info.depth), bool(info.converged)
+        (23, False)
+
+        ``max_oversample`` restarts at twice the extra depth, here the whole
+        space:
+
+        >>> gamma, Q, info = gaussx_linalg.eig_with_info(
+        ...     A, rank=3, which="smallest", max_oversample=37
+        ... )
+        >>> [round(float(g), 3) for g in gamma], int(info.depth), bool(info.converged)
+        ([1.0, 2.0, 3.0], 40, True)
+    """
+    _check_options(rank, which, "lanczos", deflate)
+    options = _Partial(which, deflate, rtol, oversample, max_oversample)
+    eigenvalues, eigenvectors, info = _eig(
+        operator, rank, "lanczos", key, symmetric=False, options=options
+    )
+    assert info is not None  # a rank always gives an info
+    return eigenvalues, eigenvectors, info
+
+
+def _check_options(
+    rank: int | None, which: str, method: str, deflate: Array | None
+) -> None:
+    """Validate the keywords `eig`, `eigvals` and `eig_with_info` share.
+
+    Args:
+        rank: Number of eigenpairs K, or ``None``.
+        which: ``"largest"`` or ``"smallest"``.
+        method: ``"lanczos"`` or ``"randomized"``.
+        deflate: Basis of known eigenvectors, or ``None``.
+
+    Raises:
+        ValueError: On an invalid or unsupported combination.
+    """
     if method not in ("lanczos", "randomized"):
         raise ValueError(f"method must be 'lanczos' or 'randomized', got {method!r}.")
+    if which not in ("largest", "smallest"):
+        raise ValueError(f"which must be 'largest' or 'smallest', got {which!r}.")
     if method == "randomized" and rank is None:
         raise ValueError("method='randomized' needs a rank.")
-    return _eig(operator, rank, method, key, symmetric=False)
+    if method == "randomized" and which == "smallest":
+        raise ValueError(
+            "method='randomized' only targets the top of the spectrum; use "
+            "method='lanczos' for which='smallest'."
+        )
+    if deflate is not None and (rank is None or method != "lanczos"):
+        raise ValueError("deflate needs a rank and method='lanczos'.")
+
+
+def _raise_unconverged(values: tuple, info: EigInfo) -> tuple:
+    """Raise, under ``jit`` too, when a residual missed ``rtol``.
+
+    Args:
+        values: The arrays to guard.
+        info: How the run ended.
+
+    Returns:
+        ``values``, guarded by `equinox.error_if`.
+    """
+    return eqx.error_if(
+        values,
+        ~info.converged,
+        "eig: Lanczos did not reach rtol; raise oversample or max_oversample, "
+        "or call eig_with_info to inspect the residuals.",
+    )
 
 
 def _eig(
@@ -133,7 +341,8 @@ def _eig(
     key: jax.Array | None,
     *,
     symmetric: bool,
-) -> tuple[Array, Array]:
+    options: _Partial = _DEFAULT_OPTIONS,
+) -> tuple[Array, Array, EigInfo | None]:
     """`eig` dispatch; ``symmetric`` carries an outer wrapper's tags (gh-314).
 
         A Q = Q diag(γ)
@@ -145,9 +354,11 @@ def _eig(
         key: PRNG key for a partial eigendecomposition, or ``None``.
         symmetric: Whether an enclosing tag already marked A as real
             symmetric.
+        options: ``which``, ``deflate`` and the Lanczos depth and tolerance.
 
     Returns:
-        Tuple ``(eigenvalues, eigenvectors)`` holding γ and Q.
+        Tuple ``(eigenvalues, eigenvectors, info)`` holding γ, Q and an
+        `EigInfo` when ``rank`` is given and the path reports one.
     """
     if isinstance(operator, lx.TaggedLinearOperator):
         # Tags cannot change the spectrum, but a PSD/NSD tag implies a real
@@ -158,21 +369,26 @@ def _eig(
             method,
             key,
             symmetric=symmetric or _is_real_symmetric(operator),
+            options=options,
         )
-    structured = _eig_structured(operator, symmetric=symmetric)
+    structured = None
+    if options.deflate is None:
+        structured = _eig_structured(operator, symmetric=symmetric)
     if structured is not None:
-        # Exact structured decomposition first, then the top ``rank`` (gh-383).
+        # Exact structured decomposition first, then the top or bottom K (gh-383).
         eigenvalues, eigenvectors = structured
         if rank is None:
-            return eigenvalues, eigenvectors
-        top_indices = _top_order(eigenvalues, rank)
-        # γ_1:K and Q_:,1:K, the K largest by real part
-        return eigenvalues[top_indices], eigenvectors[:, top_indices]
+            return eigenvalues, eigenvectors, None
+        indices = _order(eigenvalues, rank, options.which)
+        eigenvalues, eigenvectors = eigenvalues[indices], eigenvectors[:, indices]
+        return eigenvalues, eigenvectors, _exact_info(eigenvalues)
     if rank is not None:
         if method == "randomized":
-            return randomized_eigh(operator, rank, key=key)
-        return _eig_partial(operator, rank, key)
-    return _eig_dense(operator, symmetric=symmetric)
+            eigenvalues, eigenvectors = randomized_eigh(operator, rank, key=key)
+            return eigenvalues, eigenvectors, None
+        return _eig_partial(operator, rank, key, options)
+    eigenvalues, eigenvectors = _eig_dense(operator, symmetric=symmetric)
+    return eigenvalues, eigenvectors, None
 
 
 def _eig_structured(
@@ -204,40 +420,66 @@ def _eig_structured(
     return None
 
 
-def _top_order(eigenvalues: Array, rank: int) -> Array:
-    """Indices of the K = ``rank`` largest eigenvalues (by real part), descending.
+def _order(eigenvalues: Array, rank: int, which: str) -> Array:
+    """Indices of the K largest (descending) or smallest (ascending) by real part.
 
     Args:
         eigenvalues: Eigenvalues γ.
         rank: Number of indices K to keep.
+        which: ``"largest"`` or ``"smallest"``.
 
     Returns:
-        The K indices i that sort Re γ_i in descending order.
+        The K indices i that sort Re γ_i in the requested order.
     """
-    # −Re γ, so an ascending sort puts the largest first
-    negated = -jnp.real(eigenvalues)
-    sorted_indices = jnp.argsort(negated)
+    # Re γ, negated for "largest" so an ascending sort puts the largest first
+    keys = -jnp.real(eigenvalues) if which == "largest" else jnp.real(eigenvalues)
+    sorted_indices = jnp.argsort(keys)
     return sorted_indices[:rank]
+
+
+def _exact_info(eigenvalues: Array) -> EigInfo:
+    """The `EigInfo` of pairs taken exactly from A's structure.
+
+    Args:
+        eigenvalues: The K returned eigenvalues.
+
+    Returns:
+        Depth 0, zero residuals, converged.
+    """
+    dtype = jnp.real(eigenvalues).dtype
+    return EigInfo(
+        depth=jnp.asarray(0, dtype=jnp.int32),
+        residual_norms=jnp.zeros(eigenvalues.shape, dtype=dtype),
+        converged=jnp.asarray(True),
+    )
 
 
 def eigvals(
     operator: lx.AbstractLinearOperator,
     *,
     rank: int | None = None,
+    which: Literal["largest", "smallest"] = "largest",
+    deflate: Float[Array, "N K0"] | None = None,
+    rtol: float | None = None,
+    oversample: int | None = None,
+    max_oversample: int | None = None,
     key: jax.Array | None = None,
 ) -> Array:
     """Eigenvalues of A only, with structural dispatch.
 
         γ_i,   A q_i = γ_i q_i
 
-    When ``rank`` is given, returns the top K eigenvalues: exactly and
-    truncated for an operator with a structured decomposition (as in
-    `eig`), via matfree Lanczos without materialising A otherwise.
+    When ``rank`` is given, returns the K largest (descending) or, with
+    ``which="smallest"``, the K smallest (ascending) eigenvalues: exactly
+    and truncated for an operator with a structured decomposition (as in
+    `eig`), via Lanczos without materialising A otherwise. ``deflate``,
+    ``rtol``, ``oversample`` and ``max_oversample`` act as in `eig`.
 
     Algorithm:
         1. Peel tags off A; a PSD or NSD tag marks a real symmetric A.
-        2. Take a diagonal, block-diagonal, Kronecker or Kronecker-sum A's
-           eigenvalues from its blocks or factors, then keep the top K.
+        2. Without ``deflate``, take a diagonal, block-diagonal, Kronecker or
+           Kronecker-sum A's eigenvalues from its blocks or factors, then
+           keep the top or bottom K.
         3. Otherwise, with ``rank`` given, run a partial Lanczos
            eigendecomposition.
         4. Otherwise densify A and call ``eigvalsh`` or ``eigvals``.
@@ -245,10 +487,20 @@ def eigvals(
     Args:
         operator: The square operator A.
         rank: Number of eigenvalues K to compute.
+        which: ``"largest"`` (descending) or ``"smallest"`` (ascending).
+        deflate: Basis D (N × K0) of known eigenvectors to exclude, or
+            ``None``. Needs ``rank``.
+        rtol: Residual tolerance; when given, an unconverged Lanczos run
+            raises, as in `eig`.
+        oversample: Extra Krylov depth of the first Lanczos run.
+        max_oversample: Largest extra depth a restart tries.
         key: PRNG key for partial eigendecomposition.
 
     Returns:
         The eigenvalues γ, of length K.
+
+    Raises:
+        ValueError: If ``which`` is invalid or ``deflate`` has no ``rank``.
 
     Examples:
         A Kronecker sum has the pairwise sums of its factors' eigenvalues:
@@ -262,12 +514,20 @@ def eigvals(
         >>> [round(float(g), 4) for g in gaussx_linalg.eigvals(A)]
         [11.0, 21.0, 12.0, 22.0]
 
-        ``rank`` keeps the K largest, in descending order:
+        ``rank`` keeps the K largest, in descending order, or the K smallest:
 
         >>> [round(float(g), 4) for g in gaussx_linalg.eigvals(A, rank=2)]
         [22.0, 21.0]
+        >>> bottom = gaussx_linalg.eigvals(A, rank=2, which="smallest")
+        >>> [round(float(g), 4) for g in bottom]
+        [11.0, 12.0]
     """
-    return _eigvals(operator, rank, key, symmetric=False)
+    _check_options(rank, which, "lanczos", deflate)
+    options = _Partial(which, deflate, rtol, oversample, max_oversample)
+    eigenvalues, info = _eigvals(operator, rank, key, symmetric=False, options=options)
+    if rtol is not None and info is not None:
+        (eigenvalues,) = _raise_unconverged((eigenvalues,), info)
+    return eigenvalues
 
 
 def _eigvals(
@@ -276,7 +536,8 @@ def _eigvals(
     key: jax.Array | None,
     *,
     symmetric: bool,
-) -> Array:
+    options: _Partial = _DEFAULT_OPTIONS,
+) -> tuple[Array, EigInfo | None]:
     """`eigvals` dispatch; ``symmetric`` as in ``_eig`` (gh-314).
 
     Args:
@@ -285,9 +546,11 @@ def _eigvals(
         key: PRNG key for a partial eigendecomposition, or ``None``.
         symmetric: Whether an enclosing tag already marked A as real
             symmetric.
+        options: ``which``, ``deflate`` and the Lanczos depth and tolerance.
 
     Returns:
-        The eigenvalues γ.
+        Tuple ``(eigenvalues, info)`` holding γ and, for a partial Lanczos
+        run, its `EigInfo`.
     """
     if isinstance(operator, lx.TaggedLinearOperator):
         return _eigvals(
@@ -295,19 +558,21 @@ def _eigvals(
             rank,
             key,
             symmetric=symmetric or _is_real_symmetric(operator),
+            options=options,
         )
-    structured = _eigvals_structured(operator, symmetric=symmetric)
+    structured = None
+    if options.deflate is None:
+        structured = _eigvals_structured(operator, symmetric=symmetric)
     if structured is not None:
-        # Exact structured eigenvalues first, then the top ``rank`` (gh-383).
+        # Exact structured eigenvalues first, then the top or bottom K (gh-383).
         if rank is None:
-            return structured
-        top_indices = _top_order(structured, rank)
-        # γ_1:K, the K largest by real part
-        return structured[top_indices]
+            return structured, None
+        indices = _order(structured, rank, options.which)
+        return structured[indices], None
     if rank is not None:
-        eigenvalues, _ = _eig_partial(operator, rank, key)
-        return eigenvalues
-    return _eigvals_dense(operator, symmetric=symmetric)
+        eigenvalues, _, info = _eig_partial(operator, rank, key, options)
+        return eigenvalues, info
+    return _eigvals_dense(operator, symmetric=symmetric), None
 
 
 def _eigvals_structured(
@@ -329,7 +594,7 @@ def _eigvals_structured(
         # γ = (γ(A_1), …, γ(A_D)), block by block
         return jnp.concatenate(
             [
-                _eigvals(block, None, None, symmetric=symmetric)
+                _eigvals(block, None, None, symmetric=symmetric)[0]
                 for block in operator.operators
             ]
         )
@@ -382,7 +647,10 @@ def _factor_eig(
     Returns:
         Tuple ``(eigenvalues, eigenvectors)`` holding γ_d and Q_d.
     """
-    return _eig(operator, None, "lanczos", None, symmetric=symmetric)
+    eigenvalues, eigenvectors, _ = _eig(
+        operator, None, "lanczos", None, symmetric=symmetric
+    )
+    return eigenvalues, eigenvectors
 
 
 def _eig_block_diag(
@@ -456,7 +724,7 @@ def _eigvals_kronecker(operator: Kronecker, *, symmetric: bool = False) -> Array
     return ft.reduce(
         jnp.kron,
         (
-            _eigvals(factor, None, None, symmetric=symmetric)
+            _eigvals(factor, None, None, symmetric=symmetric)[0]
             for factor in operator.operators
         ),
     )
@@ -502,8 +770,8 @@ def _eigvals_kronecker_sum(operator: KroneckerSum, *, symmetric: bool = False) -
     Returns:
         The pairwise sums γ_1,i + γ_2,j, flattened row-major.
     """
-    eigenvalues_1 = _eigvals(operator.A, None, None, symmetric=symmetric)
-    eigenvalues_2 = _eigvals(operator.B, None, None, symmetric=symmetric)
+    eigenvalues_1 = _eigvals(operator.A, None, None, symmetric=symmetric)[0]
+    eigenvalues_2 = _eigvals(operator.B, None, None, symmetric=symmetric)[0]
     # γ_ij = γ_1,i + γ_2,j, flattened row-major
     return einx.add("a, b -> (a b)", eigenvalues_1, eigenvalues_2)
 
@@ -512,36 +780,52 @@ def _eig_partial(
     operator: lx.AbstractLinearOperator,
     rank: int,
     key: jax.Array | None,
-) -> tuple[Array, Array]:
-    """Partial eigendecomposition of a symmetric A by matfree Lanczos.
+    options: _Partial,
+) -> tuple[Array, Array, EigInfo]:
+    """Partial eigendecomposition of a symmetric A by Lanczos, residual-checked.
 
-        A Q ≈ Q diag(γ),   Q of size N × K
+        A Q ≈ Q diag(γ),   Q of size N × K,   Q ⟂ D
 
     Args:
         operator: The square symmetric operator A.
-        rank: Number of eigenpairs K, clamped to N.
+        rank: Number of eigenpairs K, clamped to N − K0.
         key: PRNG key for the Lanczos start vector; ``None`` uses
             ``jax.random.PRNGKey(0)``.
+        options: ``which``, ``deflate`` and the Lanczos depth and tolerance.
 
     Returns:
-        Tuple ``(eigenvalues, eigenvectors)`` holding γ, of length K, and
-        Q, N × K.
+        Tuple ``(eigenvalues, eigenvectors, info)`` holding γ, of length K,
+        Q, N × K, and an `EigInfo`.
     """
     if key is None:
         key = jr.PRNGKey(0)
-
     size = operator.in_size()
-    rank = min(rank, size)
-    start_vector = jr.normal(key, (size,), dtype=operator.in_structure().dtype)
-
-    tridiag = matfree.decomp.tridiag_sym(rank, reortho="full")
-    eigh_fn = matfree.eig.eigh_partial(tridiag)
-
-    # matfree returns the eigenvectors as rows, Qᵀ of size K × N
-    eigenvalues, eigenvectors_rows = eigh_fn(operator.mv, start_vector)
-    # jnp, not einx: einx cannot resolve an empty basis (``rank=0``, K = 0).
-    # Q = (Qᵀ)ᵀ
-    return eigenvalues, eigenvectors_rows.T
+    dtype = operator.in_structure().dtype
+    deflate = options.deflate
+    capacity = size
+    if deflate is not None:
+        # D = qr(D)_Q, orthonormal columns
+        deflate, _ = jnp.linalg.qr(jnp.asarray(deflate, dtype=dtype))
+        capacity = size - deflate.shape[1]
+    count = min(rank, capacity)
+    depths = oversampled_depths(
+        count, capacity, options.oversample, options.max_oversample
+    )
+    # √ε of the dtype unless the caller set rtol
+    rtol = jnp.sqrt(jnp.finfo(dtype).eps) if options.rtol is None else options.rtol
+    start_key, restart_key = jr.split(key)
+    start_vector = jr.normal(start_key, (size,), dtype=dtype)
+    eigenvalues, eigenvectors, depth, residual_norms, converged = partial_eigh(
+        operator.mv,
+        start_vector,
+        count,
+        depths,
+        restart_key,
+        which=options.which,
+        rtol=rtol,
+        deflate=deflate,
+    )
+    return eigenvalues, eigenvectors, EigInfo(depth, residual_norms, converged)
 
 
 def _is_real_symmetric(operator: lx.AbstractLinearOperator) -> bool:
@@ -834,9 +1118,8 @@ def _eigh_generalized_diagonal(
             key = jr.PRNGKey(0)
         # Oversampled Krylov depth, so the Ritz pairs at either end converge
         depth = min(size, max(2 * count + 1, count + 20))
-        start_vector = jr.normal(key, (size,), dtype=inverse_sqrt_diagonal.dtype)
-        tridiag = matfree.decomp.tridiag_sym(depth, reortho="full")
-        eigh_fn = matfree.eig.eigh_partial(tridiag)
+        start_key, restart_key = jr.split(key)
+        start_vector = jr.normal(start_key, (size,), dtype=inverse_sqrt_diagonal.dtype)
 
         def whitened_mv(vector: Array) -> Array:
             # B^−½ x
@@ -846,9 +1129,10 @@ def _eigh_generalized_diagonal(
             # S x = B^−½ A B^−½ x
             return inverse_sqrt_diagonal * applied
 
-        eigenvalues, eigenvectors = eigh_fn(whitened_mv, start_vector)
-        # matfree returns the eigenvectors as rows; U = (Uᵀ)ᵀ
-        eigenvectors = rearrange(eigenvectors, "k n -> n k")
+        # Ritz pairs of S, ascending (gh-649)
+        eigenvalues, eigenvectors = lanczos_eigh(
+            whitened_mv, start_vector, depth, restart_key
+        )
     eigenvalues, eigenvectors = _select(eigenvalues, eigenvectors, count, which)
     # Q = B^−½ U
     return eigenvalues, einx.multiply(
