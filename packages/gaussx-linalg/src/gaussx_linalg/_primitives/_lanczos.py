@@ -210,6 +210,17 @@ def partial_eigh(
         and whether every r_j passed.
     """
 
+    if count == 0:
+        # einx rejects a zero-length axis; nothing to compute for K = 0
+        dtype = start_vector.dtype
+        return (
+            jnp.zeros((0,), dtype=dtype),
+            jnp.zeros((start_vector.shape[0], 0), dtype=dtype),
+            jnp.asarray(0, dtype=jnp.int32),
+            jnp.zeros((0,), dtype=dtype),
+            jnp.asarray(True),
+        )
+
     def attempt(depth: int) -> tuple:
         basis, projection, _ = lanczos_projection(
             matvec, start_vector, depth, key, deflate
