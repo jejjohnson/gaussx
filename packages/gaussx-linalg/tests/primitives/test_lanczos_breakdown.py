@@ -120,3 +120,11 @@ def test_lanczos_eigenvalue_gradient_matches_dense():
     partial_grad = jax.grad(largest)(scale, True)
     dense_grad = jax.grad(largest)(scale, False)
     assert jnp.allclose(partial_grad, dense_grad, atol=1e-3)
+
+
+def test_rank_zero_returns_empty_pairs():
+    operator = lx.MatrixLinearOperator(jnp.eye(3), lx.symmetric_tag)
+    eigenvalues, eigenvectors = eig(operator, rank=0)
+    assert eigenvalues.shape == (0,)
+    assert eigenvectors.shape == (3, 0)
+    assert eigvals(operator, rank=0).shape == (0,)
