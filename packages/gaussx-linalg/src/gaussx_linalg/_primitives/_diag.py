@@ -40,6 +40,13 @@ from gaussx_linalg._operators._spectral_function import SpectralFunction
 from gaussx_linalg._operators._sum_kronecker import SumOfKroneckers
 from gaussx_linalg._operators._toeplitz import Toeplitz
 from gaussx_linalg._primitives._cholesky import warn_dense_fallback
+from gaussx_linalg._primitives._estimate import (
+    EstimateInfo,
+    check_probe_options,
+    exact_info,
+    probe_estimate,
+    structurally_exact,
+)
 from gaussx_linalg._primitives._samplers import SamplerName, resolve_sampler, split_keys
 
 
@@ -193,6 +200,118 @@ def diag(
         )
     # diag(A), dense
     return jnp.diag(operator.as_matrix())
+
+
+def diag_with_info(
+    operator: lx.AbstractLinearOperator,
+    *,
+    stochastic: bool = False,
+    num_probes: int = 20,
+    rtol: float | None = None,
+    max_probes: int | None = None,
+    block_size: int = 10,
+    key: jax.Array | None = None,
+    sampler: SamplerName = "signs",
+) -> tuple[Float[Array, " n"], EstimateInfo]:
+    """diag(A) as `diag` computes it, with the standard error of an estimate.
+
+        t⁽ᵖ⁾ = z⁽ᵖ⁾ ⊙ A z⁽ᵖ⁾,   ŝe_i = √( Σ_p (t_i⁽ᵖ⁾ − d̂_i)² / (P (P − 1)) )
+
+    When `diag` would compute every part of A exactly (``stochastic=False``,
+    or a structure whose every part has a closed-form diagonal), it returns
+    that value with ``stderr = 0``. Otherwise it estimates the diagonal of
+    the whole operator from probes of ``sampler`` and reports the standard
+    error of their terms. A structured operator with a matrix-free part is
+    therefore estimated as a whole here, where `diag` estimates that part
+    alone; for an unstructured operator, the fixed-count mode draws the same
+    probes as `diag` and returns its value. With ``rtol``, probes come in
+    blocks of ``block_size`` until max_i ŝe_i ≤ rtol · max_i |d̂_i| or
+    ``max_probes`` (default 100 · ``block_size``) is spent.
+
+    Args:
+        operator: The square operator A.
+        stochastic: Estimate the diagonal of an operator with no structural
+            rule, as in `diag`.
+        num_probes: Probes P of the fixed-count mode, at least 2.
+        rtol: Relative tolerance of the stopping mode, or ``None``.
+            Reverse-mode gradients pass only through the fixed-count mode.
+        max_probes: Probe budget of the stopping mode, spent in whole
+            blocks of ``block_size``.
+        block_size: Probes per block of the stopping mode, at least 2.
+        key: PRNG key for the probes; ``None`` means ``PRNGKey(0)``.
+        sampler: Probe distribution (``"signs"``, ``"normal"``,
+            ``"sphere"``).
+
+    Returns:
+        Tuple ``(diagonal, info)`` holding diag(A) and an `EstimateInfo`.
+
+    Raises:
+        ValueError: If a probe count is below 2 or ``rtol`` is not positive.
+
+    Examples:
+        >>> import jax
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
+        >>> import gaussx_linalg
+        >>> matrix = jnp.eye(30) * 3.0 + 0.1
+        >>> A = lx.FunctionLinearOperator(
+        ...     lambda v: matrix @ v, jax.ShapeDtypeStruct((30,), matrix.dtype)
+        ... )
+        >>> estimate, info = gaussx_linalg.diag_with_info(
+        ...     A, stochastic=True, num_probes=50, key=jax.random.key(0)
+        ... )
+        >>> estimate.shape, info.stderr.shape, int(info.num_probes)
+        ((30,), (30,), 50)
+    """
+    check_probe_options(num_probes, rtol, max_probes, block_size)
+    if not stochastic or structurally_exact(operator, _exact_diagonal_leaf):
+        value = diag(operator)
+        return value, exact_info(value)
+    if key is None:
+        key = jax.random.PRNGKey(0)
+    size = operator.in_size()
+    dtype = operator.in_structure().dtype
+
+    def draw(probe_key: jax.Array, count: int) -> Array:
+        return resolve_sampler(sampler, size, count, dtype=dtype)(probe_key)
+
+    def term(probe: Array) -> Array:
+        # z ⊙ A z
+        return probe * operator.mv(probe)
+
+    return probe_estimate(
+        term,
+        draw,
+        key,
+        num_probes=num_probes,
+        rtol=rtol,
+        max_probes=max_probes,
+        block_size=block_size,
+    )
+
+
+def _exact_diagonal_leaf(operator: lx.AbstractLinearOperator) -> bool:
+    """Whether `diag` computes a non-composite operator without probes.
+
+    Args:
+        operator: A leaf of `diag`'s structural dispatch.
+
+    Returns:
+        ``True`` for a leaf with a closed-form diagonal.
+    """
+    closed_form = (
+        lx.IdentityLinearOperator,
+        lx.DiagonalLinearOperator,
+        BlockTriDiag,
+        LowerBlockTriDiag,
+        UpperBlockTriDiag,
+        SparseOperator,
+        SpectralFunction,
+        Toeplitz,
+    )
+    if isinstance(operator, closed_form):
+        return True
+    return isinstance(operator, DiagonalizedOperator) and _is_fft_pair(operator)
 
 
 def _is_fft_pair(operator: DiagonalizedOperator) -> bool:

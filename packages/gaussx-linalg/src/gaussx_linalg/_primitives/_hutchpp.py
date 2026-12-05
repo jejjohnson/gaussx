@@ -78,6 +78,34 @@ def hutchpp_trace(
     References:
         Meyer, R. A., Musco, C., Musco, C. & Woodruff, D. P. (2021).
     """
+    low_rank, remainder_terms = hutchpp_parts(operator, num_probes, key, sampler)
+    # tr(Qᴴ A Q) + (1 / s) ∑_i g⊥_iᴴ A g⊥_i
+    return low_rank + jnp.mean(remainder_terms)
+
+
+def hutchpp_parts(
+    operator: lx.AbstractLinearOperator,
+    num_probes: int,
+    key: jax.Array,
+    sampler: SamplerName = "signs",
+) -> tuple[Float[Array, ""], Float[Array, " s"]]:
+    """The exact low-rank trace of Hutch++ and its remainder probe terms.
+
+        tr(A) ≈ tr(Qᴴ A Q) + (1 / s) ∑_i g⊥_iᴴ A g⊥_i
+
+    Args:
+        operator: Square operator A.
+        num_probes: Total matvec budget N_probe ≥ 3.
+        key: PRNG key.
+        sampler: Probe distribution for S and G.
+
+    Returns:
+        Tuple ``(low_rank, remainder_terms)`` holding tr(Qᴴ A Q) and the s
+        terms g⊥_iᴴ A g⊥_i.
+
+    Raises:
+        ValueError: If ``num_probes < 3``.
+    """
     if num_probes < 3:
         raise ValueError(f"Hutch++ needs num_probes >= 3 matvecs, got {num_probes}.")
     size = operator.in_size()
@@ -129,8 +157,6 @@ def hutchpp_trace(
     conjugate_deflated = jnp.conj(deflated_probes)
     # (A G⊥ᵀ)ᵀ
     deflated_image = matmat(deflated_probes)
-    # ∑_i g⊥_iᴴ A g⊥_i
-    remainder_total = einsum(conjugate_deflated, deflated_image, "s n, s n ->")
-    # (1 / s) ∑_i g⊥_iᴴ A g⊥_i
-    remainder = remainder_total / remainder_size
-    return low_rank + remainder
+    # g⊥_iᴴ A g⊥_i, one term per remainder probe
+    remainder_terms = einsum(conjugate_deflated, deflated_image, "s n, s n -> s")
+    return low_rank, remainder_terms
