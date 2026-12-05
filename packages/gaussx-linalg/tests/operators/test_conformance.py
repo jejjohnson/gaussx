@@ -286,6 +286,7 @@ ZOO: list[Case] = [
         spy=gaussx_linalg.DiagonalizedOperator,
     ),
     Case("interpolated", _base("interpolated")),
+    Case("krylov_function", _base("krylov_function")),
     Case("masked", _base("masked"), prims=_SQUARE),
     Case(
         "sparse",
