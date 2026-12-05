@@ -404,7 +404,7 @@ skill = "gaussians-and-recipes"
 covers = "BLR, damped natural updates, Gauss–Newton, Laplace"
 names = [
     "gaussx_infer.blr_diag_update", "gaussx_infer.blr_full_update", "gaussx_infer.cavity_distribution",
-    "gaussx_infer.damped_natural_update", "gaussx_linalg.gauss_newton_operator", "gaussx_linalg.gauss_newton_precision",
+    "gaussx_infer.damped_natural_update", "gaussx_linalg.gauss_newton_operator", "gaussx_linalg.gauss_newton_precision", "gaussx_linalg.hessian_operator",
     "gaussx_infer.gaussian_expected_log_lik", "gaussx_linalg.ggn_diagonal", "gaussx_linalg.hutchinson_hessian_diag",
     "gaussx_infer.laplace_model", "gaussx_infer.laplace_result", "gaussx_infer.LaplaceModel", "gaussx_infer.LaplaceResult",
     "gaussx_infer.log_marginal_likelihood", "gaussx_infer.newton_update", "gaussx_infer.riemannian_psd_correction",

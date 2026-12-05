@@ -53,6 +53,7 @@ from gaussx_linalg._linalg._gauss_newton import (
     gauss_newton_operator as gauss_newton_operator,
     gauss_newton_precision as gauss_newton_precision,
 )
+from gaussx_linalg._linalg._hessian import hessian_operator as hessian_operator
 from gaussx_linalg._linalg._project import project as project
 from gaussx_linalg._linalg._quadratic import (
     add_jitter as add_jitter,
@@ -309,6 +310,7 @@ __all__ = [
     "ggn_diagonal",
     "grid_coupling_indices",
     "grid_data",
+    "hessian_operator",
     "hutchinson_hessian_diag",
     "iid_precision",
     "interpolation_operator",

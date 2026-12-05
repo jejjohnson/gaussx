@@ -24,6 +24,7 @@ The caller supplies gradients and Hessians of the log-likelihood; these function
 | `hutchinson_hessian_diag(hvp_fn, key, d, n_samples=1, dtype=None)` | A stochastic estimate of the Hessian diagonal from Hessian-vector products. |
 | `laplace_model(prior, likelihood, *, projector=None, offset=None)`, `laplace_result(model, prior, mode, n_iter, converged)` | The two halves of a Laplace approximation around a Newton loop: the checked `LaplaceModel`, whose `newton(x)` is one step, and the `LaplaceResult` at a mode. |
 | `gauss_newton_operator(residual_fn, point, *, noise_precision=None, prior_precision=None, jac='fwd')` | The matrix-free Gauss-Newton precision of a residual function, as a lazy PSD operator. |
+| `hessian_operator(fn, point, *, tags=lx.symmetric_tag, linearise=True)` | The full Hessian ∇²f(θ⋆) of a scalar function as a lazy symmetric operator, from Hessian-vector products; its `mv` is the `hvp_fn` that `hutchinson_hessian_diag` takes. |
 | `LaplaceResult` | Holds `mode`, `hessian`, `factor`, `log_marginal`, `n_iter` and `converged`. |
 | `vb_mean_correction(result, prior, likelihood, *, subspace, projector=None, offset=None, n_iter=5, integrator=...)` | A low-rank variational correction of the Laplace mean within the span of `subspace`. |
 | `log_marginal_likelihood(loc, cov_operator, y, *, solver=None)` | The GP log marginal likelihood `log 𝒩(y ∣ loc, K)`, a wrapper around `gaussian_log_prob`. |
