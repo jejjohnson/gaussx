@@ -104,8 +104,9 @@ def matrix_function(
         A diagonal operator stays diagonal:
 
         >>> D = lx.DiagonalLinearOperator(jnp.array([1.0, 4.0]))
-        >>> gaussx_linalg.matrix_function(jnp.sqrt, D).diagonal
-        Array([1., 2.], dtype=float32)
+        >>> root = gaussx_linalg.matrix_function(jnp.sqrt, D)
+        >>> type(root).__name__, root.diagonal.tolist()
+        ('DiagonalLinearOperator', [1.0, 2.0])
     """
     tags = _to_frozenset(tags)
     if isinstance(operator, lx.TaggedLinearOperator) and isinstance(

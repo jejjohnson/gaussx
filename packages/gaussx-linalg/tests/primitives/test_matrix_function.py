@@ -100,6 +100,13 @@ def test_start_vector_in_an_invariant_subspace():
     assert jnp.allclose(krylov.mv(unit), expected, rtol=1e-5)
 
 
+def test_zero_vector_maps_to_zero():
+    operator = random_pd_operator(jr.key(0), 4)
+    krylov = gaussx_linalg.KrylovFunction(operator, jnp.exp)
+    zero = jnp.zeros(4, dtype=_float())
+    assert jnp.array_equal(krylov.mv(zero), zero)
+
+
 def test_lanczos_order_default_and_clamp():
     small = random_pd_operator(jr.key(0), 6)
     assert gaussx_linalg.KrylovFunction(small, jnp.exp).lanczos_order == 6

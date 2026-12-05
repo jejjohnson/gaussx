@@ -423,7 +423,8 @@ class SqrtOperator(lx.AbstractLinearOperator):
     Uses matfree's ``funm_lanczos_sym`` to evaluate the matrix-function
     vector product A^½ v from an order-m Lanczos decomposition (basis V_m,
     tridiagonal T_m, first unit vector e₁) without materialising A^½.
-    Suitable for large PSD operators.
+    Suitable for large PSD operators. `gaussx_linalg.matrix_function` with
+    f = √· computes the same approximation for any symmetric A.
 
     Args:
         original: The PSD operator A.

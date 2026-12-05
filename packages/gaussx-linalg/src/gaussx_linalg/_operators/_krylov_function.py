@@ -8,7 +8,12 @@ a tridiagonal T_m = V_mᵀ A V_m, and
     f(A) v ≈ ‖v‖₂ V_m f(T_m) e₁,
 
 with e₁ the first unit vector of length m and f(T_m) from a dense ``eigh``
-of the m × m tridiagonal.
+of the m × m projection. The Lanczos loop is gaussx's own
+(`gaussx_linalg._primitives._lanczos`), not matfree's ``tridiag_sym``: when
+v lies in an invariant subspace of A (a unit vector on a disconnected graph,
+a column of a block-diagonal matrix) the residual is exactly zero, and
+``tridiag_sym`` divides by it and returns NaN. The own loop restarts from a
+fresh orthogonal vector instead, and that block of T_m decouples from e₁.
 """
 
 from __future__ import annotations
@@ -18,13 +23,13 @@ from collections.abc import Callable
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import jax.random as jr
 import lineax as lx
-import matfree.decomp
-import matfree.funm
 from jaxtyping import Array, Float
 
-from gaussx_linalg._einx import rearrange
+from gaussx_linalg._einx import einsum, rearrange
 from gaussx_linalg._operators._block_diag import _to_frozenset
+from gaussx_linalg._primitives._lanczos import lanczos_projection
 
 
 _DEFAULT_ORDER = 50
@@ -43,9 +48,11 @@ class KrylovFunction(lx.AbstractLinearOperator):
     approximation of f of degree m − 1 on [γ_min, γ_max] (Musco, Musco and
     Sidford, 2018), so a smooth f (exp(−t γ) with moderate t ‖A‖) converges
     in tens of steps and one with a singularity near the spectrum (γ^(−ν)
-    near 0) needs more. Gradients with respect to A's parameters and v flow
-    through matfree's adjoint of the Lanczos iteration. `as_matrix` applies
-    `mv` to the N unit vectors.
+    near 0) needs more. A start vector in an invariant subspace of A (the
+    Krylov space stops growing) gives the exact f(A) v. Gradients with
+    respect to A's parameters and v flow through ordinary autodiff of the
+    Lanczos loop, which stores the N × m basis at each of the m steps.
+    `as_matrix` applies `mv` to the N unit vectors.
 
     Args:
         base: The symmetric operator A.
@@ -96,18 +103,18 @@ class KrylovFunction(lx.AbstractLinearOperator):
         self.tags = _to_frozenset(tags) | {lx.symmetric_tag}
 
     def mv(self, vector: Float[Array, " N"]) -> Float[Array, " N"]:
-        tridiag = matfree.decomp.tridiag_sym(
-            self.lanczos_order, reortho="full", custom_vjp=True
+        # V_m (N × m) with V_m e₁ = v / ‖v‖, and T_m = V_mᵀ A V_m; the key only
+        # draws restart vectors after a breakdown, so a fixed one is fine
+        basis, projection, _ = lanczos_projection(
+            self.base.mv, vector, self.lanczos_order, jr.key(0)
         )
-        # f(T_m) from a dense eigh of the m × m tridiagonal
-        dense_fn = matfree.funm.dense_funm_sym_eigh(self.fn)
-        apply = matfree.funm.funm_lanczos_sym(dense_fn, tridiag)
-
-        def matvec(v: Array, operator: lx.AbstractLinearOperator) -> Array:
-            return operator.mv(v)
-
+        # T_m = S diag(θ) Sᵀ
+        ritz_values, small_vectors = jnp.linalg.eigh(projection)
+        # f(T_m) e₁ = S diag(f(θ)) Sᵀ e₁, with Sᵀ e₁ the first row of S
+        weights = self.fn(ritz_values) * small_vectors[0]
+        coefficients = einsum(small_vectors, weights, "m k, k -> m")
         # f(A) v ≈ ‖v‖₂ V_m f(T_m) e₁
-        return apply(matvec, vector, self.base)
+        return jnp.linalg.norm(vector) * einsum(basis, coefficients, "n m, m -> n")
 
     def as_matrix(self) -> Float[Array, "N N"]:
         size = self.in_size()
