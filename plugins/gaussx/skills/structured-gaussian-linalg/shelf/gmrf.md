@@ -18,8 +18,6 @@ These builders return operators, so you factor or solve them with the verbs in [
 | `generalized_variance_scale(structure, null_space)` | The scalar `s` such that `s R` has generalised variance one, so `τ` means the same on every graph. |
 | `bym2_precision(structure_scaled, tau, phi)` | The joint precision of the BYM2 pair `(b, u*)`, a `SparseOperator` of size `2n`. |
 | `matern_spde_params(range, sigma, nu, d)` | Returns `(kappa, tau, alpha)` for a Matérn field. `nu + d/2` must be a positive integer. |
-| `fem_matrices(vertices, triangles)` | The lumped mass `C̃` as a diagonal operator and the stiffness `G` as a `SparseOperator`, for P1 elements on a triangle mesh. |
-| `fem_projector(vertices, triangles, points, *, triangle_index=None)` | The `(n, V)` sparse matrix of barycentric weights that maps vertex values to observation points. |
 | `spde_precision(C_lumped, G, kappa, tau, alpha)` | The sparse SPDE precision `τ² K (C̃⁻¹K)^{α−1}` with `K = κ² C̃ + G`. |
 | `spde_precision_grid(shape, kappa, tau, alpha, *, spacing=1.0, periodic=False)` | The same precision on a regular grid, as a `SpectralFunction` of a Kronecker sum. |
 
@@ -27,6 +25,7 @@ These builders return operators, so you factor or solve them with the verbs in [
 
 ```python
 import jax.numpy as jnp
+import lineax as lx
 import numpy as np
 
 import gaussx
@@ -45,9 +44,15 @@ s = gaussx.generalized_variance_scale(
     R, jnp.ones(6)
 )  # use s * R as the scaled structure
 
-vertices = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
-triangles = np.array([[0, 1, 2], [0, 2, 3]])
-C, G = gaussx.fem_matrices(vertices, triangles)
+# Lumped mass and stiffness of two triangles on the unit square, by hand.
+C = lx.DiagonalLinearOperator(jnp.array([2.0, 1.0, 2.0, 1.0]) / 6.0)
+G = gaussx.SparseOperator.from_coo(
+    np.array([0, 1, 2, 3, 0, 1, 2, 0]),
+    np.array([0, 1, 2, 3, 1, 2, 3, 3]),
+    jnp.array([1.0, 1.0, 1.0, 1.0, -0.5, -0.5, -0.5, -0.5]),
+    (4, 4),
+    symmetric=True,
+)
 kappa, tau, alpha = gaussx.matern_spde_params(
     range=0.5, sigma=1.0, nu=1.0, d=2
 )  # alpha == 2
@@ -68,7 +73,7 @@ assert jnp.allclose(
 - The random-walk structures are singular, so scale them by `τ` and handle the null space before you ask for a log-determinant; see `pseudo_logdet` in [solves](solves.md).
 - Scale `R` with `generalized_variance_scale` before `bym2_precision`; `bym2_precision` needs a `SparseOperator` or a scalar multiple of one.
 - Get `(kappa, tau, alpha)` from `matern_spde_params` and pass them on; `nu` and `d` must be concrete.
-- Build mesh matrices once with `fem_matrices`, then vary `kappa` and `tau` under `jit` or `grad` without redoing the host work.
+- gaussx assembles no finite elements: get the lumped mass and the stiffness from `kernellib.mesh_fem_matrices` (and the projector from `kernellib.mesh_fem_projector`). Build them once, then vary `kappa` and `tau` under `jit` or `grad` without redoing the host work.
 - On a regular raster use `spde_precision_grid`; its solves and `diag_inv` go through the factor eigenvectors with no Cholesky.
 - Gaussx builds no meshes or graphs; bring the triangles or the Laplacian from another package.
 

@@ -7,7 +7,7 @@ The components of a latent Gaussian model, as precision operators. Each is a qua
 | `iid_precision` | `lineax.DiagonalLinearOperator` | elementwise |
 | `rw1_structure`, `rw2_structure`, `ar1_precision` | `BlockTriDiag` (`SparseOperator` when cyclic) | block Cholesky and the block selected inverse, $O(N d^3)$ |
 | `besag_structure`, `bym2_precision` | `SparseOperator` | sparse Cholesky (dense below `AutoSolver`'s threshold until it lands) |
-| `spde_precision` (+ `fem_matrices`) | `SparseOperator` | sparse Cholesky, as above |
+| `spde_precision` | `SparseOperator` | sparse Cholesky, as above |
 | `spde_precision_grid` | `SpectralFunction` of a `KroneckerSum` | factor eigenvectors, $O(\sum_m n_m^3)$ once and $O(N\sum_m n_m)$ per call |
 
 gaussx never builds graphs or meshes: a graph's structure matrix and null
@@ -39,6 +39,7 @@ differ, which is the same boundary effect.
 
 ```python
 import jax.numpy as jnp
+import lineax as lx
 import numpy as np
 
 import gaussx as gx
@@ -64,14 +65,20 @@ R = gx.besag_structure(
 s = gx.generalized_variance_scale(R, jnp.ones(4))
 Q_bym2 = gx.bym2_precision(s * R, tau=1.5, phi=0.7)  # sparse (b, u*) stack
 
-# Continuous space: Matérn ν = 1 on a mesh, range 0.5, sd 2
-vertices = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [0.5, 0.5]])
-triangles = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
-C, G = gx.fem_matrices(vertices, triangles)
+# Continuous space: Matérn ν = 1 on a mesh, range 0.5, sd 2. The lumped mass C
+# and the stiffness G of the mesh's P1 elements are arguments, written out here
+# for two triangles on the unit square; kernellib.mesh_fem_matrices assembles
+# them for any mesh, and kernellib.mesh_fem_projector maps vertices to stations.
+C = lx.DiagonalLinearOperator(jnp.array([2.0, 1.0, 2.0, 1.0]) / 6.0)
+G = gx.SparseOperator.from_coo(
+    np.array([0, 1, 2, 3, 0, 1, 2, 0]),
+    np.array([0, 1, 2, 3, 1, 2, 3, 3]),
+    jnp.array([1.0, 1.0, 1.0, 1.0, -0.5, -0.5, -0.5, -0.5]),
+    (4, 4),
+    symmetric=True,
+)
 kappa, tau, alpha = gx.matern_spde_params(range=0.5, sigma=2.0, nu=1.0, d=2)
 Q_spde = gx.spde_precision(C, G, kappa, tau, alpha)
-stations = np.array([[0.2, 0.1], [0.7, 0.6]])
-A = gx.fem_projector(vertices, triangles, stations)  # 3 non-zeros per row
 
 # ...or on a global raster, with no mesh at all
 Q_grid = gx.spde_precision_grid(
@@ -99,5 +106,3 @@ sd_grid = jnp.sqrt(gx.diag_inv(Q_grid))  # exact, two small matrix products per 
         - spde_precision
         - spde_precision_grid
         - matern_spde_params
-        - fem_matrices
-        - fem_projector
