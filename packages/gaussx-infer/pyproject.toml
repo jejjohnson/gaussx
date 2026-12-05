@@ -1,6 +1,6 @@
 [project]
 name = "gaussx-infer"
-version = "0.10.0"
+version = "0.11.0"
 description = "Gaussian inference for JAX: densities, quadrature, GP and state-space recipes."
 authors = [
     {name="J. Emmanuel Johnson", email="jemanjohnson34@gmail.com"},
