@@ -267,3 +267,27 @@ def test_calibration_gap_is_as_measured(statistic, rank, measured_ratio) -> None
     assert abs(mean - measured_ratio * rank) < 4 * stderr + 0.01 * rank
     strict_stderr = np.sqrt(2 * rank / _SYSTEMS)
     assert abs(mean - rank) > 4 * strict_stderr
+
+
+def test_the_strategy_solve_supports_reverse_mode() -> None:
+    matrix = jnp.array([[4.0, 1.0, 0.0], [1.0, 3.0, 1.0], [0.0, 1.0, 2.0]])
+    A = lx.MatrixLinearOperator(matrix, lx.positive_semidefinite_tag)
+    solver = gaussx_infer.BayesCGSolver(max_steps=50)
+    gradient = jax.grad(lambda b: jnp.sum(solver.solve(A, b)))(jnp.ones(3))
+    # ∂/∂b 1ᵀ A⁻¹ b = A⁻ᵀ 1
+    expected = jnp.linalg.solve(matrix.T, jnp.ones(3))
+    np.testing.assert_allclose(gradient, expected, rtol=1e-8)
+
+
+def test_the_given_posterior_stays_psd_past_n_steps() -> None:
+    # zero tolerances and max_steps > N: round-off must not add more columns
+    matrix = jnp.array([[4.0, 1.0, 0.0], [1.0, 3.0, 1.0], [0.0, 1.0, 2.0]])
+    A = lx.MatrixLinearOperator(matrix, lx.positive_semidefinite_tag)
+    identity = lx.MatrixLinearOperator(jnp.eye(3), lx.positive_semidefinite_tag)
+    solver = gaussx_infer.BayesCGSolver(max_steps=6, prior="given", rtol=0.0, atol=0.0)
+    posterior, info = gaussx_infer.bayes_cg(
+        A, jnp.array([1.0, 2.0, 3.0]), solver=solver, prior_cov=identity
+    )
+    assert int(info.iterations) <= 3
+    eigenvalues = jnp.linalg.eigvalsh(posterior.cov.as_matrix())
+    assert float(eigenvalues.min()) > -1e-10

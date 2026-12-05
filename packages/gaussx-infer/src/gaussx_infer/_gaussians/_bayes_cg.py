@@ -134,8 +134,8 @@ class BayesCGSolver(AbstractSolverStrategy):
             raise ValueError(
                 "prior='given' needs Σ₀; call bayes_cg(..., prior_cov=Σ₀)."
             )
-        posterior, _ = bayes_cg(operator, vector, solver=self)
-        return posterior.mean
+        # through lineax, so reverse mode differentiates implicitly, by A⁻¹
+        return lx.linear_solve(operator, vector, self.as_lineax()).value
 
     def logdet(
         self,
@@ -197,7 +197,8 @@ def bayes_cg(
 
     Algorithm:
         1. Iterate the steps above to the tolerance or ``max_steps``,
-           reorthogonalising each residual against the earlier ones and
+           stopping early once the Krylov space is exhausted (N steps, or
+           ‖r‖ ≤ N ε ‖b‖), reorthogonalising each residual against the earlier ones and
            storing the factor columns Σ₀ A s_j / √λ_j.
         2. ``"given"``: Σ_m = Σ₀ − U Uᵀ. ``"krylov"``: run ``delay`` more
            steps and keep their increments αᵢ sᵢ as the factor V of
@@ -368,6 +369,9 @@ def _iterate(
 ) -> _Run:
     """Run BayesCG steps until every |r_n| ≤ tolerance_n or ``max_steps``.
 
+    It also stops after N steps, or once ‖r‖ ≤ N ε ‖b‖, when the Krylov space
+    is exhausted.
+
     ``spare`` columns beyond ``max_steps`` hold the Krylov delay steps.
     """
     size = vector.shape[0]
@@ -386,8 +390,15 @@ def _iterate(
         converged=jnp.all(jnp.abs(vector) <= tolerance),
     )
 
+    # past N steps, or once r is round-off, the search space is exhausted: a
+    # further direction is noise, and under the given prior its unit-norm
+    # factor column would make Σ_m indefinite
+    step_limit = min(max_steps, size)
+    floor = (size * jnp.finfo(vector.dtype).eps * norm) ** 2
+
     def keep_going(run: _Run) -> Array:
-        return (run.steps < max_steps) & ~run.converged
+        exhausted = run.residual_sq <= floor
+        return (run.steps < step_limit) & ~run.converged & ~exhausted
 
     def body(run: _Run) -> _Run:
         new_run, _, _ = _step(apply_a, apply_prior, run, krylov=krylov)
