@@ -99,11 +99,11 @@ Open the one the task needs; do not read them all.
 <!-- shelf:begin -->
 | Role | Entry | Covers | Names |
 |---|---|---|---|
-| ⓪ structure | [Structured operators](shelf/operators.md) | the Kronecker family, block, low-rank, Toeplitz and circulant, masked and interpolated operators | 36 |
+| ⓪ structure | [Structured operators](shelf/operators.md) | the Kronecker family, block, low-rank, Toeplitz and circulant, masked and interpolated operators | 37 |
 | ⓪ structure | [Tags and predicates](shelf/tags.md) | PSD, symmetric, Kronecker and the other tags, and what each unlocks | 24 |
 | ⓪ structure | [Sparse operators](shelf/sparse.md) | `SparseOperator`, patterns, symbolic and numeric sparse Cholesky | 7 |
 | ⓪ structure | [GMRF precisions](shelf/gmrf.md) | SPDE, random-walk, AR1, Besag and BYM2 precision builders | 10 |
-| ① primitive | [Solves and factorisations](shelf/solves.md) | `solve`, `logdet`, `cholesky`, `sqrt`, `inv`, `diag`, `trace`, `eig`, `svd` and the root decompositions | 32 |
+| ① primitive | [Solves and factorisations](shelf/solves.md) | `solve`, `logdet`, `cholesky`, `sqrt`, `inv`, `diag`, `trace`, `eig`, `svd` and the root decompositions | 33 |
 | ① primitive | [Linear-algebra identities](shelf/identities.md) | Woodbury, Schur complements, Lyapunov, tridiagonal solves, selected inverse | 22 |
 <!-- shelf:end -->
 

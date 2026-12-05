@@ -25,6 +25,7 @@ from gaussx_linalg._primitives._frobenius import frobenius_norm
 from gaussx_linalg._primitives._inv import InverseOperator, inv
 from gaussx_linalg._primitives._inv_quad_logdet import inv_quad_logdet
 from gaussx_linalg._primitives._logdet import cholesky_logdet, logdet, pseudo_logdet
+from gaussx_linalg._primitives._matrix_function import matrix_function
 from gaussx_linalg._primitives._root import (
     RootDecomposition,
     root_decomposition,
@@ -69,6 +70,7 @@ __all__ = [
     "inv",
     "inv_quad_logdet",
     "logdet",
+    "matrix_function",
     "pseudo_logdet",
     "root_decomposition",
     "root_inv_decomposition",

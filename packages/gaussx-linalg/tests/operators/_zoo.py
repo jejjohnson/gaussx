@@ -78,6 +78,14 @@ def _spectral_function(key: jax.Array) -> gaussx_linalg.SpectralFunction:
     return gaussx_linalg.SpectralFunction(random_kronecker_pd(key, (2, 3)), jnp.sqrt)
 
 
+def _krylov_function(key: jax.Array) -> gaussx_linalg.KrylovFunction:
+    # f = log1p is positive on a PD spectrum; order N makes Lanczos exact
+    base = random_pd_operator(key, 5)
+    return gaussx_linalg.KrylovFunction(
+        base, jnp.log1p, lanczos_order=5, tags=lx.positive_semidefinite_tag
+    )
+
+
 def _sum_kronecker_sqrt(key: jax.Array) -> gaussx_linalg.SumOfKroneckersSqrt:
     return gaussx_linalg.SumOfKroneckersSqrt(random_sum_of_kroneckers_pd(key, (2, 3)))
 
@@ -104,6 +112,7 @@ ZOO: dict[str, Callable[[jax.Array], lx.AbstractLinearOperator]] = {
     "kronecker_sum_sqrt": lambda k: gaussx_linalg.KroneckerSumSqrt(
         random_pd_operator(jr.fold_in(k, 0), 2), random_pd_operator(jr.fold_in(k, 1), 3)
     ),
+    "krylov_function": _krylov_function,
     "low_rank_update": lambda k: random_low_rank_update(k, 4, 2),
     "masked": _masked,
     "sparse": _sparse,

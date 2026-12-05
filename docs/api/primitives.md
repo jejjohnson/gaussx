@@ -97,6 +97,14 @@ The Lanczos path of `eig` and `eigvals` returns the K largest or, with `which="s
       show_root_toc_entry: false
       members: [inv, sqrt, eig, eig_with_info, EigInfo, eigvals, svd, frobenius_norm, submatrix]
 
+`matrix_function(fn, A)` is $f(\mathbf{A}) = \mathbf{Q}\,\mathrm{diag}(f(\boldsymbol{\gamma}))\,\mathbf{Q}^\top$ for a symmetric $\mathbf{A}$, applied lazily: a diagonal $\mathbf{A}$ stays diagonal, a `BlockDiag` goes block by block, an operator with a factored eigenbasis (`KroneckerSum`, a symmetric `Kronecker`, `DiagonalizedOperator`) becomes a `SpectralFunction`, and anything else symmetric becomes a `KrylovFunction`, which applies $f(\mathbf{A})\mathbf{v} \approx \lVert\mathbf{v}\rVert_2 \mathbf{V}_m f(\mathbf{T}_m) \mathbf{e}_1$ with $m$ Lanczos steps. The heat kernel $\exp(-t\mathbf{L})$ and the Matérn kernel $(2\nu/\ell^2\,\mathbf{I} + \mathbf{L})^{-\nu}$ of a graph Laplacian are two such functions.
+
+::: gaussx
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [matrix_function]
+
 ## Generalised eigenproblems
 
 `eigh_generalized` solves $\mathbf{A} \mathbf{v} = \gamma \mathbf{B} \mathbf{v}$ for symmetric $\mathbf{A}$ and PSD $\mathbf{B}$, returning $\mathbf{B}$-orthonormal eigenvectors (the minimisers of $\mathrm{tr}(\mathbf{Y}^\top \mathbf{A} \mathbf{Y})$ s.t. $\mathbf{Y}^\top \mathbf{B} \mathbf{Y} = \mathbf{I}$ behind Laplacian eigenmaps, LPP and manifold alignment). It dispatches on $\mathbf{B}$: a positive diagonal stays matrix-free (Lanczos with `rank=`), a tagged positive-definite $\mathbf{B}$ is Cholesky-whitened, and a singular $\mathbf{B}$ has its null space eliminated by a Schur complement.

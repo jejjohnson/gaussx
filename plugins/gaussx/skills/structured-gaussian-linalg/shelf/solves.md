@@ -16,6 +16,7 @@ Each verb takes any `lineax` operator and picks a rule from its structure, so bu
 | `cholesky(op)` | An operator `L` with `A = L Lᵀ`; a `SparseOperator` gives a `SparseCholeskyFactor`. |
 | `cholesky_logdet(L)` | `log|A|` from a dense factor array `L`. |
 | `sqrt(op, *, lanczos_order=None)` | An operator `S` with `S S = A`, for PSD `A`. |
+| `matrix_function(fn, op, *, lanczos_order=None)` | A lazy `f(A)` for symmetric `A`: by structure where `A` has one, else a Lanczos `KrylovFunction`. |
 | `sqrt_matmul(op, rhs)`, `sqrt_inv_matmul(op, rhs)` | `A^{1/2} B` and `A^{-1/2} B` for a `(N, C)` matrix `B`, by contour quadrature with shifted solves. |
 | `SumOfKroneckersSqrt` | The lazy Lanczos root that `sqrt` returns for a `SumOfKroneckers`. |
 | `inv(op, *, solver=None)` | A lazy inverse operator that applies `solve`; a `Kronecker` keeps its structure. |

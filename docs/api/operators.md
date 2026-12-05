@@ -121,6 +121,14 @@ product $\mathbf{A}_1 \otimes f(\mathbf{A}_2) + c\mathbf{I}$ it keeps its eigenb
       show_root_toc_entry: false
       members: [SpectralFunction]
 
+`KrylovFunction` is $f(\mathbf{A})$ for a symmetric $\mathbf{A}$ with no structure to use, which `matrix_function` returns: each `mv` runs $m$ Lanczos steps from the vector and evaluates $f$ on the $m \times m$ tridiagonal, so $f(\mathbf{A})$ and the eigenvectors of $\mathbf{A}$ are never formed.
+
+::: gaussx
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [KrylovFunction]
+
 ## Interpolated & masked operators
 
 Grid-interpolated (KISS-GP style) and masked operators, plus the grid helpers
