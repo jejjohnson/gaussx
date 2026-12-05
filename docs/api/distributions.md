@@ -112,6 +112,18 @@ covariance update.
       show_root_toc_entry: false
       members: [gaussian_log_prob, gaussian_entropy, quadratic_form, kl_standard_normal, gaussian_kl, GaussianState, conditional, condition_linear, linear_gaussian_update, LinearGaussianPosterior, information_diagnostics, InformationDiagnostics, joseph_update, add_jitter, project]
 
+## BayesCG
+
+`bayes_cg` solves $\mathbf{A} \mathbf{x} = \mathbf{b}$ like CG and returns a Gaussian posterior $\mathcal{N}(\mathbf{x}_m, \boldsymbol{\Sigma}_m)$ over the solution, whose covariance says how far the truncated solve $\mathbf{x}_m$ may be from $\mathbf{A}^{-1} \mathbf{b}$. It conditions a prior $\mathcal{N}(\mathbf{0}, \boldsymbol{\Sigma}_0)$ on $\mathbf{S}_m^\top \mathbf{A} \mathbf{x} = \mathbf{S}_m^\top \mathbf{b}$, which is `condition_linear` built one search direction per step. Under the default Krylov prior the mean is the CG iterate and $\boldsymbol{\Sigma}_m$ is the outer product of the next `delay` CG increments, so it costs `delay` extra products with $\mathbf{A}$; with `prior="given"` the caller passes $\boldsymbol{\Sigma}_0$. `BayesCGSolver.as_lineax()` is the same solver for code that takes a lineax solver, with $\boldsymbol{\Sigma}_m$ in the solution's `stats["covariance"]`.
+
+Neither prior is calibrated in the strict sense. Over 1,000 random $20 \times 20$ systems after 5 steps, the statistic $\mathbf{e}^\top \boldsymbol{\Sigma}_m^{+} \mathbf{e}$ of the error $\mathbf{e}$ averages 1.66 times its $\chi^2$ mean under the Krylov prior (too narrow) and 0.50 times under $\boldsymbol{\Sigma}_0 = \mathbf{I}$ with the truth drawn from it (too wide), in line with Reid et al. (2022, arXiv:2208.03885) and Cockayne et al. (2019, doi:10.1214/19-BA1145).
+
+::: gaussx
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [BayesCGSolver, bayes_cg]
+
 ## Structured sampling
 
 `sample_mvn` draws $\mathbf{x} = \boldsymbol{\mu} + \mathbf{L} \mathbf{z}$ with $\mathbf{z} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$ and $\mathbf{L} \mathbf{L}^\top = \boldsymbol{\Sigma}$, picking the factor $\mathbf{L}$ from the structure of the covariance operator: element-wise for a diagonal, per factor for a Kronecker product, per block for a block-diagonal, FFT circulant embedding for a Toeplitz, and $\mathbf{L}_{\mathbf{A}_0} \mathbf{z}_1 + \mathbf{U} \mathbf{D}^{1/2} \mathbf{z}_2$ for a low-rank update $\mathbf{A}_0 + \mathbf{U} \mathbf{D} \mathbf{U}^\top$, so a $10^4 \times 10^4$ Kronecker covariance is never factorised densely. Every branch is exact. A `SumOfKroneckers` therefore takes the dense symmetric square root: its matrix-free sampler, `sum_of_kroneckers_sample`, is a truncated Lanczos approximation and stays an explicit opt-in. The one-off helpers `toeplitz_sample` and `kronecker_sum_sample` also remain available for callers that want them directly.

@@ -59,6 +59,10 @@ from gaussx_infer._gaussians import (
     sufficient_stats as sufficient_stats,
     to_mean_cov as to_mean_cov,
 )
+from gaussx_infer._gaussians._bayes_cg import (
+    BayesCGSolver as BayesCGSolver,
+    bayes_cg as bayes_cg,
+)
 from gaussx_infer._gaussians._conditional import (
     LinearGaussianPosterior as LinearGaussianPosterior,
     condition_linear as condition_linear,
@@ -233,6 +237,7 @@ __all__ = [
     "AbstractIntegrator",
     "AbstractLikelihood",
     "AssumedDensityFilter",
+    "BayesCGSolver",
     "BernoulliLikelihood",
     "BinomialLikelihood",
     "CallableLikelihood",
@@ -281,6 +286,7 @@ __all__ = [
     "SumSDE",
     "TaylorIntegrator",
     "UnscentedIntegrator",
+    "bayes_cg",
     "blr_diag_update",
     "blr_full_update",
     "build_prediction_cache",

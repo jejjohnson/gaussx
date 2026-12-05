@@ -77,6 +77,8 @@ A model that lets its user pick a solver, a preconditioner and a log-determinant
       show_root_toc_entry: false
       members: [compose_solver]
 
+`BayesCGSolver`, on the [distributions page](distributions.md#bayescg), is CG that also returns a Gaussian over the error of a capped solve; unlike the strategies above it does not raise at `max_steps`.
+
 ## Multigrid
 
 V-cycles over a level hierarchy the caller builds: gaussx owns the algorithm, a grid library builds the levels from its grid and mask. `MultigridSolver` is CG on the given operator, preconditioned by one V-cycle; `MultigridPreconditioner` is the V-cycle alone, for any CG.

@@ -255,7 +255,7 @@ unit = "gaussians"
 skill = "gaussians-and-recipes"
 covers = "densities, KL, entropy, conditioning, sampling"
 names = [
-    "gaussx_linalg.add_jitter", "gaussx_infer.condition_linear", "gaussx_infer.conditional", "gaussx_infer.gaussian_entropy", "gaussx_infer.gaussian_kl", "gaussx_infer.gaussian_log_prob",
+    "gaussx_linalg.add_jitter", "gaussx_infer.bayes_cg", "gaussx_infer.BayesCGSolver", "gaussx_infer.condition_linear", "gaussx_infer.conditional", "gaussx_infer.gaussian_entropy", "gaussx_infer.gaussian_kl", "gaussx_infer.gaussian_log_prob",
     "gaussx_infer.GaussianPrior", "gaussx_infer.information_diagnostics", "gaussx_infer.InformationDiagnostics", "gaussx_infer.joseph_update",
     "gaussx_infer.kl_standard_normal", "gaussx_infer.linear_gaussian_update", "gaussx_infer.LinearGaussianPosterior",
     "gaussx_linalg.project", "gaussx_linalg.quadratic_form", "gaussx_infer.sample_joint_conditional", "gaussx_infer.sample_mvn",

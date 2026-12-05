@@ -17,6 +17,7 @@ Each is a plain function of `(loc, cov_operator)`; no distribution object is nee
 | `quadratic_form(operator, x, *, solver=None)` | `xᵀ A⁻¹ x` from one solve. |
 | `conditional(loc, cov, obs_idx, obs_values, *, solver=None)` | `p(x_A \| x_B = b)` from a joint. Returns `(mean, cov_operator)` over the unobserved indices. |
 | `condition_linear(state, H, y, *, noise=None)` | Conditions a `GaussianState` on a few linear observations `H x = y` (exact when `noise=None`); the posterior covariance is a rank-M `LowRankUpdate` of the prior, so the prior is never formed. |
+| `bayes_cg(operator, vector, *, solver=BayesCGSolver(...), prior_cov=None)` | Solves `A x = b` like CG and returns `(GaussianState, SolveInfo)`: the CG answer and a low-rank covariance over the error a capped solve leaves. `BayesCGSolver(...).as_lineax()` is the lineax form, with the covariance in `stats["covariance"]`. |
 | `linear_gaussian_update(prior_mean, prior_cov, obs_operator, obs_cov, obs, *, solver=None)` | The matrix-free posterior of a linear-Gaussian observation, as a `LinearGaussianPosterior(mean, cov)` whose covariance is a lazy operator. |
 | `information_diagnostics(jacobian, noise_cov, prior_cov)` | The averaging kernel, degrees of freedom for signal, information content, posterior covariance and retrieval-noise covariance of a linear retrieval, as an `InformationDiagnostics` of dense arrays. |
 | `sample_mvn(mean, covariance, *, key, num_samples=1)` | Draws from `𝒩(mean, K)` with a factor chosen from the structure of `K`. Shape `(num_samples, *batch, N)`. |
