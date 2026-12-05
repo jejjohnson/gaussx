@@ -122,5 +122,8 @@ def lanczos_eigh(
     """
     basis, projection, _ = lanczos_projection(matvec, start_vector, depth, key)
     ritz_values, small_vectors = jnp.linalg.eigh(projection)
+    if depth == 0:
+        # einx rejects a zero-length axis; Q S is the empty N × 0 basis
+        return ritz_values, basis
     # U = Q S
     return ritz_values, einsum(basis, small_vectors, "n m, m k -> n k")
