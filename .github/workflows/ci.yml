@@ -141,8 +141,13 @@ jobs:
         with:
           enable-cache: true
           python-version: "3.12"
+      # Not `--all-packages`: that also builds the workspace root, which is
+      # not a distribution.
       - name: Build the wheel and sdist of every package
-        run: uv build --all-packages
+        run: |
+          for package in gaussx-sketch gaussx-linalg gaussx-infer gaussx; do
+            uv build --package "$package"
+          done
       - name: Check artifact contents
         run: |
           for name in gaussx gaussx_sketch gaussx_linalg gaussx_infer; do

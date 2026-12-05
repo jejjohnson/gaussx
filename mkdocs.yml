@@ -64,6 +64,9 @@ plugins:
             - packages/gaussx-linalg/src
             - packages/gaussx-infer/src
           options:
+            # `gaussx` re-exports the three packages with star imports;
+            # loading them is what lets `::: gaussx` render their objects.
+            preload_modules: [gaussx_sketch, gaussx_linalg, gaussx_infer]
             docstring_style: google
             docstring_section_style: table
             show_source: true
