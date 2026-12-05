@@ -10,7 +10,6 @@ from gaussx_linalg._builders._areal import (
     bym2_precision,
     generalized_variance_scale,
 )
-from gaussx_linalg._builders._fem import fem_matrices, fem_projector
 from gaussx_linalg._builders._spde import (
     matern_spde_params,
     spde_precision,
@@ -28,8 +27,6 @@ __all__ = [
     "ar1_precision",
     "besag_structure",
     "bym2_precision",
-    "fem_matrices",
-    "fem_projector",
     "generalized_variance_scale",
     "iid_precision",
     "matern_spde_params",

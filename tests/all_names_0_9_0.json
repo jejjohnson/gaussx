@@ -175,8 +175,6 @@
 "expectation_to_natural",
 "expectations_to_ssm",
 "expected_log_likelihood",
-"fem_matrices",
-"fem_projector",
 "fifth_order_cubature_points",
 "fisher_info",
 "fixed_point_init",

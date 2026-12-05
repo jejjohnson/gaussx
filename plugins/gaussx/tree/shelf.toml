@@ -112,8 +112,8 @@ unit = "structures-and-primitives"
 skill = "structured-gaussian-linalg"
 covers = "SPDE, random-walk, AR1, Besag and BYM2 precision builders"
 names = [
-    "gaussx_linalg.ar1_precision", "gaussx_linalg.besag_structure", "gaussx_linalg.bym2_precision", "gaussx_linalg.fem_matrices",
-    "gaussx_linalg.fem_projector", "gaussx_linalg.generalized_variance_scale", "gaussx_linalg.iid_precision",
+    "gaussx_linalg.ar1_precision", "gaussx_linalg.besag_structure", "gaussx_linalg.bym2_precision",
+    "gaussx_linalg.generalized_variance_scale", "gaussx_linalg.iid_precision",
     "gaussx_linalg.matern_spde_params", "gaussx_linalg.rw1_structure", "gaussx_linalg.rw2_structure", "gaussx_linalg.spde_precision",
     "gaussx_linalg.spde_precision_grid",
 ]

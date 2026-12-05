@@ -2,13 +2,15 @@
 
 import math
 
+import einx
 import jax
 import jax.numpy as jnp
+import lineax as lx
 import numpy as np
 import pytest
 
 import gaussx_linalg
-from gaussx_linalg._einx import rearrange
+from gaussx_linalg._einx import einsum, rearrange, repeat
 
 
 def right_triangle_mesh(n0: int, n1: int, h: float):
@@ -32,6 +34,52 @@ def right_triangle_mesh(n0: int, n1: int, h: float):
     return vertices, np.array(triangles)
 
 
+# Local (row, col) pairs of a triangle's 3 × 3 matrix, each unordered pair once.
+_LOCAL_ROWS = np.array([0, 1, 2, 0, 0, 1])
+_LOCAL_COLS = np.array([0, 1, 2, 1, 2, 2])
+
+
+def p1_matrices(vertices: np.ndarray, triangles: np.ndarray):
+    """Lumped mass C̃ and stiffness G of the P1 elements of a triangle mesh.
+
+    A test fixture: gaussx assembles no finite elements (functax and kernellib
+    do), and it sits below both, so the tests cannot import them.
+    [G^T]_ij = e_iᵀ e_j / (4 |T|) and [C̃]_vv = ∑_T∋v |T| / 3.
+    """
+    corners = vertices[triangles]  # (T, 3, D)
+    # e_0 = s_2 − s_1, e_1 = s_0 − s_2, e_2 = s_1 − s_0
+    edges = corners[:, [2, 0, 1]] - corners[:, [1, 2, 0]]
+    # e_iᵀ e_j
+    gram = einsum(edges, edges, "triangle i d, triangle j d -> triangle i j")
+    # |T|
+    area = 0.5 * np.sqrt(gram[:, 0, 0] * gram[:, 1, 1] - gram[:, 0, 1] ** 2)
+    # [G^T]_ij = e_iᵀ e_j / (4 |T|)
+    local_stiffness = einx.divide(
+        "triangle i j, triangle -> triangle i j", gram, 4.0 * area
+    )
+    n = vertices.shape[0]
+    stiffness = gaussx_linalg.SparseOperator.from_coo(
+        rearrange(triangles[:, _LOCAL_ROWS], "triangle entry -> (triangle entry)"),
+        rearrange(triangles[:, _LOCAL_COLS], "triangle entry -> (triangle entry)"),
+        jnp.asarray(
+            rearrange(
+                local_stiffness[:, _LOCAL_ROWS, _LOCAL_COLS],
+                "triangle entry -> (triangle entry)",
+            )
+        ),
+        (n, n),
+        symmetric=True,
+        tags=frozenset({lx.positive_semidefinite_tag}),
+    )
+    # [C̃]_vv = ∑_T∋v |T| / 3
+    mass = np.bincount(
+        rearrange(triangles, "triangle corner -> (triangle corner)"),
+        repeat(area / 3.0, "triangle -> (triangle corner)", corner=3),
+        minlength=n,
+    )
+    return lx.DiagonalLinearOperator(jnp.asarray(mass)), stiffness
+
+
 def boundary_distance(n0: int, n1: int) -> np.ndarray:
     i0, i1 = np.meshgrid(np.arange(n0), np.arange(n1), indexing="ij")
     return np.minimum(np.minimum(i0, n0 - 1 - i0), np.minimum(i1, n1 - 1 - i1)).ravel()
@@ -41,7 +89,7 @@ class TestSpdePrecision:
     @pytest.mark.parametrize("alpha", [1, 2, 3])
     def test_matches_dense_recursion(self, alpha):
         vertices, triangles = right_triangle_mesh(4, 5, 0.3)
-        C, G = gaussx_linalg.fem_matrices(vertices, triangles)
+        C, G = p1_matrices(vertices, triangles)
         kappa, tau = 1.7, 0.6
         Q = gaussx_linalg.spde_precision(C, G, kappa, tau, alpha)
         c = jnp.diag(C.as_matrix())
@@ -55,7 +103,7 @@ class TestSpdePrecision:
     @pytest.mark.slow
     def test_pattern_is_independent_of_parameters(self):
         vertices, triangles = right_triangle_mesh(4, 4, 1.0)
-        C, G = gaussx_linalg.fem_matrices(vertices, triangles)
+        C, G = p1_matrices(vertices, triangles)
         Q1 = gaussx_linalg.spde_precision(C, G, 0.5, 1.0, 2)
         Q2 = gaussx_linalg.spde_precision(C, G, 3.0, 2.0, 2)
         assert Q1.pattern == Q2.pattern
@@ -63,7 +111,7 @@ class TestSpdePrecision:
     @pytest.mark.slow
     def test_jit_and_grad(self):
         vertices, triangles = right_triangle_mesh(3, 4, 1.0)
-        C, G = gaussx_linalg.fem_matrices(vertices, triangles)
+        C, G = p1_matrices(vertices, triangles)
 
         def logdet(log_kappa):
             return gaussx_linalg.logdet(
@@ -79,7 +127,7 @@ class TestSpdePrecision:
 
     def test_bad_alpha_raises(self):
         vertices, triangles = right_triangle_mesh(3, 3, 1.0)
-        C, G = gaussx_linalg.fem_matrices(vertices, triangles)
+        C, G = p1_matrices(vertices, triangles)
         with pytest.raises(ValueError, match="alpha"):
             gaussx_linalg.spde_precision(C, G, 1.0, 1.0, 0)
 
@@ -96,7 +144,7 @@ class TestSpdePrecisionGrid:
         n0, n1, h = 7, 8, 0.5
         kappa, tau = 1.3, 0.7
         vertices, triangles = right_triangle_mesh(n0, n1, h)
-        C, G = gaussx_linalg.fem_matrices(vertices, triangles)
+        C, G = p1_matrices(vertices, triangles)
         fem = gaussx_linalg.spde_precision(C, G, kappa, tau, alpha).as_matrix()
         grid = gaussx_linalg.spde_precision_grid((n0, n1), kappa, tau, alpha, spacing=h)
         interior = boundary_distance(n0, n1) >= alpha

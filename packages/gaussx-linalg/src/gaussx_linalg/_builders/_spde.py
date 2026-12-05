@@ -67,8 +67,9 @@ def spde_precision(
         3. Scale the stored values by τ².
 
     Args:
-        C_lumped: Lumped (diagonal) mass matrix C̃, from `gaussx_linalg.fem_matrices`.
-        G: Stiffness matrix G, from `gaussx_linalg.fem_matrices`.
+        C_lumped: Lumped (diagonal) mass matrix C̃ of the mesh's P1 elements,
+            e.g. from `kernellib.mesh_fem_matrices`.
+        G: Stiffness matrix G of the same elements.
         kappa: Inverse range κ > 0 (may be traced).
         tau: Scale τ > 0 (may be traced).
         alpha: Integer order α ≥ 1; ν = α − D_s / 2.
@@ -81,13 +82,21 @@ def spde_precision(
         TypeError: If ``G`` is not a `SparseOperator`.
 
     Examples:
-        Two triangles forming the unit square, at Matérn ν = 1:
+        Two triangles forming the unit square, at Matérn ν = 1, with the mass
+        and stiffness of their P1 elements written out by hand:
 
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
         >>> import numpy as np
         >>> import gaussx_linalg
-        >>> vertices = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
-        >>> triangles = np.array([[0, 1, 2], [0, 2, 3]])
-        >>> mass, stiffness = gaussx_linalg.fem_matrices(vertices, triangles)
+        >>> mass = lx.DiagonalLinearOperator(jnp.array([2.0, 1.0, 2.0, 1.0]) / 6.0)
+        >>> stiffness = gaussx_linalg.SparseOperator.from_coo(
+        ...     np.array([0, 1, 2, 3, 0, 1, 2, 0]),
+        ...     np.array([0, 1, 2, 3, 1, 2, 3, 3]),
+        ...     jnp.array([1.0, 1.0, 1.0, 1.0, -0.5, -0.5, -0.5, -0.5]),
+        ...     (4, 4),
+        ...     symmetric=True,
+        ... )
         >>> kappa, tau, alpha = gaussx_linalg.matern_spde_params(
         ...     range=0.5, sigma=1.0, nu=1.0, d=2
         ... )

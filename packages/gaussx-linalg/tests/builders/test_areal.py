@@ -14,7 +14,7 @@ import gaussx_linalg
 
 
 GOLDEN = (
-    Path(__file__).resolve().parents[2]
+    Path(__file__).resolve().parents[4]
     / "scripts"
     / "golden"
     / "inla"
