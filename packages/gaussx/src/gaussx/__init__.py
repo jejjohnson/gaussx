@@ -12,7 +12,7 @@ from gaussx_linalg import *
 from gaussx_sketch import *
 
 
-__version__ = "0.9.0"  # x-release-please-version
+__version__ = "0.10.0"  # x-release-please-version
 
 __all__ = [*_sketch.__all__, *_linalg.__all__, *_infer.__all__]
 
