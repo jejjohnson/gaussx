@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import einx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
@@ -9,6 +10,7 @@ import lineax as lx
 import pytest
 
 from gaussx_linalg import eig, eigh_generalized, eigvals
+from gaussx_linalg._einx import reduce
 from gaussx_linalg._primitives._lanczos import lanczos_projection
 
 
@@ -31,7 +33,9 @@ def _tolerance(matrix: jax.Array) -> float:
 
 
 def _residuals(matrix, eigenvalues, eigenvectors):
-    return jnp.linalg.norm(matrix @ eigenvectors - eigenvectors * eigenvalues, axis=0)
+    residual = matrix @ eigenvectors - eigenvectors * eigenvalues
+    # ‖A u_j − θ_j u_j‖ per column
+    return jnp.sqrt(reduce(residual**2, "n k -> k", "sum"))
 
 
 @pytest.mark.parametrize("side", [6, 9])
@@ -87,7 +91,8 @@ def test_generalized_diagonal_full_rank_is_exact():
     eigenvalues, eigenvectors = eigh_generalized(
         A, B, rank=size, which="smallest", key=jr.key(0)
     )
-    residual = matrix @ eigenvectors - (weights[:, None] * eigenvectors) * eigenvalues
+    weighted = einx.multiply("n, n k -> n k", weights, eigenvectors)
+    residual = matrix @ eigenvectors - weighted * eigenvalues
     assert float(jnp.abs(residual).max()) < 10 * _tolerance(matrix)
 
 
