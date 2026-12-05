@@ -1,6 +1,6 @@
 """Gaussian inference for JAX: densities, quadrature, GP and state-space recipes."""
 
-__version__ = "0.11.0"  # x-release-please-version
+__version__ = "0.11.1"  # x-release-please-version
 
 from gaussx_infer._approximate import (
     SitePosterior as SitePosterior,

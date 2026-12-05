@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.0...gaussx-infer-v0.11.1) (2026-12-05)
+
+
+### Features
+
+* **gaussians:** condition_linear conditions a gaussian on H x = y as a low-rank update ([#951](https://github.com/jejjohnson/gaussx/issues/951)) ([41b895c](https://github.com/jejjohnson/gaussx/commit/41b895cd09972635aa7a210b8e306ec1895b0716)), closes [#908](https://github.com/jejjohnson/gaussx/issues/908)
+
 ## [0.11.0](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.10.0...gaussx-infer-v0.11.0) (2026-12-05)
 
 
