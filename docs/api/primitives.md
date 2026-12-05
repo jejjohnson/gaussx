@@ -71,6 +71,8 @@ Exact where structure allows; stochastic (Hutchinson / Hutch++ / XTrace
 probing) for matrix-free operators. `trace_and_diag` shares one probe pass
 between both estimates.
 
+`trace_with_info` and `diag_with_info` (and `diag_inv_with_info` for the diagonal of the inverse) return the same value with an `EstimateInfo`: the standard error of a stochastic estimate, $\widehat{\mathrm{se}}_i = \sqrt{\sum_p (t_i^{(p)} - \hat{d}_i)^2 / (P (P - 1))}$ over the probe terms $t^{(p)}$, how many probes it took, and whether a tolerance was met; an exact value has standard error 0. With `rtol`, Hutchinson probes are drawn in blocks until $\max_i \widehat{\mathrm{se}}_i \le \mathrm{rtol} \cdot \max_i |\hat{d}_i|$.
+
 Hutch++ (`algorithm="hutchpp"`, Meyer et al., 2021) and XTrace
 (`algorithm="xtrace"`, Epperly et al., 2024) deflate a randomized low-rank
 part, $\mathrm{tr}(\mathbf{A}) = \mathrm{tr}(\mathbf{Q}^\top \mathbf{A} \mathbf{Q}) + \mathrm{tr}((\mathbf{I} - \mathbf{Q}\mathbf{Q}^\top) \mathbf{A} (\mathbf{I} - \mathbf{Q}\mathbf{Q}^\top))$, and probe only the remainder. On a decaying spectrum they reach relative error $\varepsilon$ in $O(1/\varepsilon)$ matvecs, against Hutchinson's $O(1/\varepsilon^2)$. Examples are traces of kernel matrices, of $\mathbf{A}^{-1}\mathbf{B}$ in GP hyperparameter gradients, or of Hessians.
@@ -79,7 +81,7 @@ part, $\mathrm{tr}(\mathbf{A}) = \mathrm{tr}(\mathbf{Q}^\top \mathbf{A} \mathbf{
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [trace, diag, trace_and_diag]
+      members: [trace, diag, trace_and_diag, trace_with_info, diag_with_info, EstimateInfo]
 
 ## Inverse, square root & spectral decompositions
 
@@ -87,11 +89,13 @@ part, $\mathrm{tr}(\mathbf{A}) = \mathrm{tr}(\mathbf{Q}^\top \mathbf{A} \mathbf{
 structured solves / Lanczos; `eig`, `eigvals`, and `svd` take an optional `rank`
 for partial (Krylov) decompositions.
 
+The Lanczos path of `eig` and `eigvals` returns the K largest or, with `which="smallest"`, the K smallest eigenpairs of a symmetric operator from a Krylov depth of K plus `oversample`. A breakdown, where the Krylov space becomes invariant, restarts from a fresh orthogonal vector, so a depth of N is exact. `deflate` excludes known eigenvectors (the constant vector of a connected graph Laplacian), `rtol` makes a run whose residuals $\Vert \mathbf{A} \mathbf{u}_j - \theta_j \mathbf{u}_j \Vert_2$ exceed $\mathrm{rtol} \cdot \Vert \mathbf{A} \Vert_2$ raise, and `max_oversample` doubles the extra depth until they pass. `eig_with_info` returns the same pairs with an `EigInfo` (the depth used, the residuals, whether they passed) and never raises.
+
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [inv, sqrt, eig, eigvals, svd, frobenius_norm, submatrix]
+      members: [inv, sqrt, eig, eig_with_info, EigInfo, eigvals, svd, frobenius_norm, submatrix]
 
 `matrix_function(fn, A)` is $f(\mathbf{A}) = \mathbf{Q}\,\mathrm{diag}(f(\boldsymbol{\gamma}))\,\mathbf{Q}^\top$ for a symmetric $\mathbf{A}$, applied lazily: a diagonal $\mathbf{A}$ stays diagonal, a `BlockDiag` goes block by block, an operator with a factored eigenbasis (`KroneckerSum`, a symmetric `Kronecker`, `DiagonalizedOperator`) becomes a `SpectralFunction`, and anything else symmetric becomes a `KrylovFunction`, which applies $f(\mathbf{A})\mathbf{v} \approx \lVert\mathbf{v}\rVert_2 \mathbf{V}_m f(\mathbf{T}_m) \mathbf{e}_1$ with $m$ Lanczos steps. The heat kernel $\exp(-t\mathbf{L})$ and the Matérn kernel $(2\nu/\ell^2\,\mathbf{I} + \mathbf{L})^{-\nu}$ of a graph Laplacian are two such functions.
 

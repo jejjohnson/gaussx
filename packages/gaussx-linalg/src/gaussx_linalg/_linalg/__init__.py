@@ -8,7 +8,11 @@ U and V low-rank factors, and Σ a covariance; each module says which letters
 it uses.
 """
 
-from gaussx_linalg._linalg._diag_inv import diag_inv, diag_inv_structured
+from gaussx_linalg._linalg._diag_inv import (
+    diag_inv,
+    diag_inv_structured,
+    diag_inv_with_info,
+)
 from gaussx_linalg._linalg._eigen_factorization import (
     EigenDecomposition,
     kronecker_sum_solve,
@@ -17,6 +21,7 @@ from gaussx_linalg._linalg._gauss_newton import (
     gauss_newton_operator,
     gauss_newton_precision,
 )
+from gaussx_linalg._linalg._hessian import hessian_operator
 from gaussx_linalg._linalg._linalg import (
     cov_transform,
     diag_conditional_variance,
@@ -51,9 +56,11 @@ __all__ = [
     "diag_conditional_variance",
     "diag_inv",
     "diag_inv_structured",
+    "diag_inv_with_info",
     "discrete_lyapunov_solve",
     "gauss_newton_operator",
     "gauss_newton_precision",
+    "hessian_operator",
     "kronecker_sum_solve",
     "project",
     "quadratic_form",

@@ -33,6 +33,7 @@ from gaussx_linalg._linalg import (
     diag_conditional_variance as diag_conditional_variance,
     diag_inv as diag_inv,
     diag_inv_structured as diag_inv_structured,
+    diag_inv_with_info as diag_inv_with_info,
     discrete_lyapunov_solve as discrete_lyapunov_solve,
     kronecker_sum_solve as kronecker_sum_solve,
     safe_cholesky as safe_cholesky,
@@ -53,6 +54,7 @@ from gaussx_linalg._linalg._gauss_newton import (
     gauss_newton_operator as gauss_newton_operator,
     gauss_newton_precision as gauss_newton_precision,
 )
+from gaussx_linalg._linalg._hessian import hessian_operator as hessian_operator
 from gaussx_linalg._linalg._project import project as project
 from gaussx_linalg._linalg._quadratic import (
     add_jitter as add_jitter,
@@ -115,12 +117,16 @@ from gaussx_linalg._preconditioners import (
 )
 from gaussx_linalg._primitives import (
     DenseFallbackWarning as DenseFallbackWarning,
+    EigInfo as EigInfo,
+    EstimateInfo as EstimateInfo,
     RootDecomposition as RootDecomposition,
     SumOfKroneckersSqrt as SumOfKroneckersSqrt,
     cholesky as cholesky,
     cholesky_logdet as cholesky_logdet,
     diag as diag,
+    diag_with_info as diag_with_info,
     eig as eig,
+    eig_with_info as eig_with_info,
     eigh_generalized as eigh_generalized,
     eigvals as eigvals,
     estimate_spectral_bounds as estimate_spectral_bounds,
@@ -140,6 +146,7 @@ from gaussx_linalg._primitives import (
     svd as svd,
     trace as trace,
     trace_and_diag as trace_and_diag,
+    trace_with_info as trace_with_info,
 )
 from gaussx_linalg._primitives._curvature_diag import (
     ggn_diagonal as ggn_diagonal,
@@ -232,7 +239,9 @@ __all__ = [
     "DenseSolver",
     "DiagonalSplit",
     "DiagonalizedOperator",
+    "EigInfo",
     "EigenDecomposition",
+    "EstimateInfo",
     "FITCPreconditioner",
     "GaussxDeprecationWarning",
     "IndefiniteSLQLogdet",
@@ -294,9 +303,12 @@ __all__ = [
     "diag_conditional_variance",
     "diag_inv",
     "diag_inv_structured",
+    "diag_inv_with_info",
+    "diag_with_info",
     "diagonal_tag",
     "discrete_lyapunov_solve",
     "eig",
+    "eig_with_info",
     "eigh_generalized",
     "eigvals",
     "estimate_spectral_bounds",
@@ -308,6 +320,7 @@ __all__ = [
     "ggn_diagonal",
     "grid_coupling_indices",
     "grid_data",
+    "hessian_operator",
     "hutchinson_hessian_diag",
     "iid_precision",
     "interpolation_operator",
@@ -383,6 +396,7 @@ __all__ = [
     "trace",
     "trace_and_diag",
     "trace_product",
+    "trace_with_info",
     "tridiagonal_solve",
     "tridiagonal_solve_batched",
     "tridiagonal_tag",
