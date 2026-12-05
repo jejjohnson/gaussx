@@ -122,6 +122,35 @@ def test_rtol_mode_stops_at_the_budget():
     assert int(info.num_probes) == 30
 
 
+def test_rtol_mode_never_exceeds_a_nondivisible_budget():
+    """max_probes = 25 with blocks of 10 draws two blocks, not three."""
+    operator = _matrix_free(_spd(20, 4))
+    _, info = diag_with_info(
+        operator,
+        stochastic=True,
+        rtol=1e-8,
+        max_probes=25,
+        block_size=10,
+        key=jr.key(0),
+    )
+    assert not bool(info.converged)
+    assert int(info.num_probes) == 20
+
+
+def test_rtol_mode_on_a_complex_operator():
+    """A complex mean keeps the probe count and the squared deviations real."""
+    dtype = jnp.result_type(1j)
+    matrix = _spd(6, 2).astype(dtype) * (1.0 + 0.5j)
+    structure = jax.ShapeDtypeStruct((6,), dtype)
+    operator = lx.FunctionLinearOperator(lambda v: matrix @ v, structure)
+    value, info = trace_with_info(
+        operator, stochastic=True, sampler="normal", rtol=0.5, key=jr.key(1)
+    )
+    assert jnp.iscomplexobj(value)
+    assert not jnp.iscomplexobj(info.stderr)
+    assert float(info.stderr) > 0
+
+
 def test_fixed_mode_reproduces_the_plain_estimators():
     matrix = _spd(15, 5)
     operator = _matrix_free(matrix)

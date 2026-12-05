@@ -235,7 +235,8 @@ def diag_with_info(
         num_probes: Probes P of the fixed-count mode, at least 2.
         rtol: Relative tolerance of the stopping mode, or ``None``.
             Reverse-mode gradients pass only through the fixed-count mode.
-        max_probes: Probe budget of the stopping mode.
+        max_probes: Probe budget of the stopping mode, spent in whole
+            blocks of ``block_size``.
         block_size: Probes per block of the stopping mode, at least 2.
         key: PRNG key for the probes; ``None`` means ``PRNGKey(0)``.
         sampler: Probe distribution (``"signs"``, ``"normal"``,

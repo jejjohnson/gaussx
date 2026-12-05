@@ -20,6 +20,7 @@ from typing import NamedTuple
 import jax
 import jax.numpy as jnp
 import lineax as lx
+import matfree.stochtrace
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray
 
 from gaussx_linalg._einx import reduce
@@ -114,6 +115,36 @@ def mean_and_stderr(terms: Float[Array, "P ..."]) -> tuple[Array, Array]:
     return mean, jnp.sqrt(spread / (count * (count - 1)))
 
 
+def monte_carlo(
+    term: Callable[[Array], Array],
+    draw: Callable[[PRNGKeyArray, int], Array],
+    key: PRNGKeyArray,
+    count: int,
+) -> tuple[Array, Array]:
+    """matfree's Monte Carlo mean of ``count`` probe terms, with ŝe.
+
+        d̂ = (1 / P) Σ_p t⁽ᵖ⁾,   ŝe = √( Σ_p (t⁽ᵖ⁾ − d̂)² / (P (P − 1)) )
+
+    matfree's ``estimator_monte_carlo_mean_and_sem`` divides the spread by
+    P² (the biased variance); the factor √(P / (P − 1)) turns it into ŝe.
+
+    Args:
+        term: One probe's term, z ↦ t(z).
+        draw: ``(key, count)`` ↦ ``count`` probes stacked on the first axis.
+        key: PRNG key.
+        count: Probes P, at least 2.
+
+    Returns:
+        Tuple ``(mean, stderr)``, each shaped like one term.
+    """
+    estimate = matfree.stochtrace.estimator_monte_carlo_mean_and_sem(
+        lambda _matvec, probe: term(probe), lambda k: draw(k, count)
+    )
+    mean, sem = estimate(None, key)
+    # √(Σ (t − d̂)² / P²) · √(P / (P − 1))
+    return mean, sem * (count / (count - 1)) ** 0.5
+
+
 def probe_estimate(
     term: Callable[[Array], Array],
     draw: Callable[[PRNGKeyArray, int], Array],
@@ -126,14 +157,16 @@ def probe_estimate(
 ) -> tuple[Array, EstimateInfo]:
     """Monte Carlo mean of ``term`` over probes, with its standard error.
 
-    With ``rtol=None`` it draws ``num_probes`` probes at once (a ``vmap``,
-    differentiable). Otherwise it draws blocks of ``block_size`` in a
+    With ``rtol=None`` it draws ``num_probes`` probes at once through
+    matfree's Monte Carlo estimator (`monte_carlo`, differentiable).
+    Otherwise it draws blocks of ``block_size`` the same way in a
     ``while_loop``, carrying the running mean and sum of squared deviations
     (Chan et al.'s pairwise Welford update, accurate in float32), until
-    max_i ŝe_i ≤ rtol · max_i |d̂_i| or ``max_probes`` (default
-    100 · ``block_size``) is reached. Reverse-mode gradients do not pass
-    through a ``while_loop``, so the fixed-count mode is the differentiable
-    one.
+    max_i ŝe_i ≤ rtol · max_i |d̂_i| or the next block would exceed
+    ``max_probes`` (default 100 · ``block_size``), so at most the whole
+    blocks that fit in the budget are drawn. Reverse-mode gradients do not
+    pass through a ``while_loop``, so the fixed-count mode is the
+    differentiable one.
 
     Args:
         term: One probe's term, z ↦ t(z).
@@ -148,19 +181,20 @@ def probe_estimate(
         Tuple ``(estimate, info)``.
     """
     if rtol is None:
-        terms = jax.vmap(term)(draw(key, num_probes))
-        mean, stderr = mean_and_stderr(terms)
+        mean, stderr = monte_carlo(term, draw, key, num_probes)
         count = jnp.asarray(num_probes, dtype=jnp.int32)
         return mean, EstimateInfo(stderr, count, jnp.asarray(True))
 
     budget = 100 * block_size if max_probes is None else max_probes
-    max_blocks = -(-budget // block_size)
+    # whole blocks within the budget, never more probes than max_probes
+    max_blocks = budget // block_size
 
     def block(index: Array) -> tuple[Array, Array, Array]:
-        terms = jax.vmap(term)(draw(jax.random.fold_in(key, index), block_size))
-        mean = reduce(terms, "p ... -> ...", "mean")
-        squares = reduce(jnp.abs(terms - mean) ** 2, "p ... -> ...", "sum")
-        return jnp.asarray(block_size, dtype=mean.dtype), mean, squares
+        block_key = jax.random.fold_in(key, index)
+        mean, stderr = monte_carlo(term, draw, block_key, block_size)
+        # Σ_p (t⁽ᵖ⁾ − d̂)² = ŝe² P (P − 1), real even for a complex mean
+        squares = stderr**2 * (block_size * (block_size - 1))
+        return jnp.asarray(block_size, dtype=squares.dtype), mean, squares
 
     def stderr_of(count: Array, squares: Array) -> Array:
         return jnp.sqrt(squares / (count * (count - 1)))
