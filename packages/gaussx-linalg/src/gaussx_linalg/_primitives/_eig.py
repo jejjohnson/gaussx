@@ -182,14 +182,18 @@ def eig(
         [3.0, 5.0]
 
         The smallest non-trivial eigenvalues of a path-graph Laplacian,
-        2 − 2 cos(π k / N), with the constant vector deflated:
+        2 − 2 cos(π k / N), with the constant vector deflated. They are
+        clustered, so the first run (depth 22) misses the check and the
+        restart (depth 29, the whole of span(1)^⊥) is exact:
 
         >>> N = 30
         >>> degrees = jnp.full((N,), 2.0).at[0].set(1.0).at[-1].set(1.0)
         >>> L = jnp.diag(degrees) - jnp.eye(N, k=1) - jnp.eye(N, k=-1)
         >>> L = lx.MatrixLinearOperator(L, lx.symmetric_tag)
         >>> ones = jnp.ones((N, 1)) / jnp.sqrt(N)
-        >>> gamma, Q = gaussx_linalg.eig(L, rank=2, which="smallest", deflate=ones)
+        >>> gamma, Q = gaussx_linalg.eig(
+        ...     L, rank=2, which="smallest", deflate=ones, max_oversample=40
+        ... )
         >>> [round(float(g), 3) for g in gamma]
         [0.011, 0.044]
 
@@ -262,8 +266,17 @@ def eig_with_info(
         >>> matrix = jnp.diag(jnp.arange(1.0, 41.0))
         >>> A = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)
         >>> gamma, Q, info = gaussx_linalg.eig_with_info(A, rank=3, which="smallest")
+        >>> int(info.depth), bool(info.converged)
+        (23, False)
+
+        ``max_oversample`` restarts at twice the extra depth, here the whole
+        space:
+
+        >>> gamma, Q, info = gaussx_linalg.eig_with_info(
+        ...     A, rank=3, which="smallest", max_oversample=37
+        ... )
         >>> [round(float(g), 3) for g in gamma], int(info.depth), bool(info.converged)
-        ([1.0, 2.0, 3.0], 23, True)
+        ([1.0, 2.0, 3.0], 40, True)
     """
     _check_options(rank, which, "lanczos", deflate)
     options = _Partial(which, deflate, rtol, oversample, max_oversample)
