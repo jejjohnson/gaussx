@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from gaussx_infer._gaussians._chandrupatla import Chandrupatla
 from gaussx_infer._gaussians._conditional import (
     LinearGaussianPosterior,
     conditional,
@@ -46,7 +45,6 @@ from gaussx_infer._gaussians._natural import (
 )
 from gaussx_infer._gaussians._prior import GaussianPrior
 from gaussx_infer._gaussians._quantile import (
-    mixture_quantile,
     mixture_quantile_gaussian_approx,
 )
 from gaussx_infer._gaussians._sample import sample_joint_conditional, sample_mvn
@@ -54,7 +52,6 @@ from gaussx_infer._gaussians._sample import sample_joint_conditional, sample_mvn
 
 __all__ = [
     "BYM2GMRF",
-    "Chandrupatla",
     "ConstrainedGMRF",
     "GaussianExpFam",
     "GaussianMRF",
@@ -78,7 +75,6 @@ __all__ = [
     "mean_chol_to_expectation",
     "mean_chol_to_natural",
     "mean_cov_to_natural",
-    "mixture_quantile",
     "mixture_quantile_gaussian_approx",
     "natural_to_expectation",
     "natural_to_mean_chol",

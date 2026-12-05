@@ -65,7 +65,6 @@ from gaussx_infer._gaussians import (
     sufficient_stats as sufficient_stats,
     to_mean_cov as to_mean_cov,
 )
-from gaussx_infer._gaussians._chandrupatla import Chandrupatla as Chandrupatla
 from gaussx_infer._gaussians._conditional import (
     LinearGaussianPosterior as LinearGaussianPosterior,
     conditional as conditional,
@@ -90,7 +89,6 @@ from gaussx_infer._gaussians._joseph import joseph_update as joseph_update
 from gaussx_infer._gaussians._kl import gaussian_kl as gaussian_kl
 from gaussx_infer._gaussians._prior import GaussianPrior as GaussianPrior
 from gaussx_infer._gaussians._quantile import (
-    mixture_quantile as mixture_quantile,
     mixture_quantile_gaussian_approx as mixture_quantile_gaussian_approx,
 )
 from gaussx_infer._gaussians._sample import (
@@ -243,7 +241,6 @@ __all__ = [
     "BernoulliLikelihood",
     "BinomialLikelihood",
     "CallableLikelihood",
-    "Chandrupatla",
     "ConstantSDE",
     "ConstrainedGMRF",
     "CosineSDE",
@@ -370,7 +367,6 @@ __all__ = [
     "mean_expectation",
     "meanfield_kalman_filter",
     "meanfield_rts_smoother",
-    "mixture_quantile",
     "mixture_quantile_gaussian_approx",
     "moment_match",
     "moment_transform",

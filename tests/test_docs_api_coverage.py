@@ -105,10 +105,8 @@ _PAGE_EXCEPTIONS = {
     # defined in _ssm; the page that explains them is the GP one (gh-926).
     "conditional_interpolate": "gp.md",
     "rts_interpolate": "gp.md",
-    # The quantiles moved the other way, into _gaussians.
-    "mixture_quantile": "primitives.md",
+    # The Gaussian quantile approximation moved the other way, into _gaussians.
     "mixture_quantile_gaussian_approx": "primitives.md",
-    "Chandrupatla": "primitives.md",
 }
 
 
