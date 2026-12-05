@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.11.0](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.10.0...gaussx-linalg-v0.11.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **linalg:** fem_matrices and fem_projector are removed. Use kernellib.mesh_fem_matrices and kernellib.mesh_fem_projector for the operators, or functax.geometry.p1_matrices and p1_interpolation for the entries.
+
+### Code Refactoring
+
+* **linalg:** remove fem_matrices and fem_projector ([#945](https://github.com/jejjohnson/gaussx/issues/945)) ([ce07a6e](https://github.com/jejjohnson/gaussx/commit/ce07a6e31b6c62959b42ba18b4dc1eb1e04e8967)), closes [#931](https://github.com/jejjohnson/gaussx/issues/931)
+
 ## [0.10.0](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.9.0...gaussx-linalg-v0.10.0) (2026-12-05)
 
 
