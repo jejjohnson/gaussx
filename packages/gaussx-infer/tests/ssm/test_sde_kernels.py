@@ -75,8 +75,9 @@ class TestMaternSDE:
             return kern.discretise(dt)
 
         A, Q = get_AQ(jnp.array(0.1))
-        assert jnp.all(jnp.isfinite(A))
-        assert jnp.all(jnp.isfinite(Q))
+        A_ref, Q_ref = kern.discretise(jnp.array(0.1))
+        assert jnp.allclose(A, A_ref, atol=1e-6)
+        assert jnp.allclose(Q, Q_ref, atol=1e-6)
 
 
 class TestConstantSDE:
@@ -283,20 +284,6 @@ class TestProductSDE:
         assert jnp.allclose(A, A_ref, atol=1e-6)
         assert jnp.allclose(Q, Q_ref, atol=1e-6)
 
-    def test_discretise_kronecker_structure(self):
-        """A = expm(F1*dt) ⊗ expm(F2*dt) is exactly Kronecker-structured."""
-        import jax.scipy.linalg as jsl
-
-        k1 = MaternSDE(variance=jnp.array(1.0), lengthscale=jnp.array(2.0), order=1)
-        k2 = CosineSDE(variance=jnp.array(1.0), frequency=jnp.array(0.5))
-        kern = ProductSDE(kernel1=k1, kernel2=k2)
-        dt = jnp.array(0.25)
-
-        A, _ = kern.discretise(dt)
-        A1 = jsl.expm(k1.sde_params().F * dt)
-        A2 = jsl.expm(k2.sde_params().F * dt)
-        assert jnp.allclose(A, jnp.kron(A1, A2), atol=1e-10)
-
 
 class TestQuasiPeriodicSDE:
     def test_is_product(self):
@@ -319,6 +306,10 @@ class TestDiscretiseSequence:
         A_seq, Q_seq = kern.discretise_sequence(dts)
         assert A_seq.shape == (3, 2, 2)
         assert Q_seq.shape == (3, 2, 2)
+        for i in range(3):
+            A_i, Q_i = kern.discretise(dts[i])
+            assert jnp.allclose(A_seq[i], A_i, atol=1e-12)
+            assert jnp.allclose(Q_seq[i], Q_i, atol=1e-12)
 
 
 class TestDiscretiseSharesProcessNoiseHelper:
@@ -940,7 +931,9 @@ class TestIntegratedWienerSDE:
             return kern.discretise(dt)
 
         A, Q = get_AQ(jnp.array(0.5))
-        assert jnp.all(jnp.isfinite(A)) and jnp.all(jnp.isfinite(Q))
+        A_ref, Q_ref = kern.discretise(jnp.array(0.5))
+        assert jnp.allclose(A, A_ref, atol=1e-12)
+        assert jnp.allclose(Q, Q_ref, atol=1e-12)
 
         def loss(diffusion):
             _A, Q = IntegratedWienerSDE(diffusion=diffusion).discretise(jnp.array(0.5))

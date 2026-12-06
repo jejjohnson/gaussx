@@ -116,17 +116,6 @@ def test_solve_shifted_drop_projects_out_null_mode():
 
 
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
-def test_kronecker_sum_solve_2d_is_sylvester(mat_a, mat_b):
-    """A X + X Bᵀ − σX = R with non-symmetric A, B."""
-    fa = gaussx_linalg.EigenDecomposition.from_matrix(mat_a)
-    fb = gaussx_linalg.EigenDecomposition.from_matrix(mat_b)
-    R = jr.normal(jr.key(8), (6, 5))
-    X = gaussx_linalg.kronecker_sum_solve((fa, fb), R, 0.4)
-    residual = mat_a @ X + X @ mat_b.T - 0.4 * X - R
-    assert jnp.max(jnp.abs(residual)) < 1e-11
-
-
-@pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_kronecker_sum_solve_matches_dense_kron(mat_a, mat_b):
     """Row-major vec: (A ⊗ I + I ⊗ B − σI) vec(X) = vec(R)."""
     fa = gaussx_linalg.EigenDecomposition.from_matrix(mat_a)

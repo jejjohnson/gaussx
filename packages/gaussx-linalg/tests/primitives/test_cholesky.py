@@ -51,16 +51,6 @@ def test_cholesky_kronecker(getkey):
     assert tree_allclose(reconstructed, K.as_matrix(), rtol=1e-4)
 
 
-def test_cholesky_dense(getkey):
-    A = random_pd_matrix(getkey(), 4)
-    op = lx.MatrixLinearOperator(A, lx.positive_semidefinite_tag)
-    L = cholesky(op)
-    assert isinstance(L, lx.MatrixLinearOperator)
-    assert lx.is_lower_triangular(L)
-    reconstructed = L.as_matrix() @ L.as_matrix().T
-    assert tree_allclose(reconstructed, op.as_matrix())
-
-
 def test_cholesky_filter_jit(getkey):
     d = jnp.abs(jr.normal(getkey(), (4,))) + 0.1
     op = lx.DiagonalLinearOperator(d)

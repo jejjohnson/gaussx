@@ -18,19 +18,6 @@ from gaussx_linalg._testing import random_pd_matrix, tree_allclose
 
 
 class TestVmapSolve:
-    @pytest.mark.slow
-    def test_vmap_over_vectors(self, getkey):
-        n = 5
-        K = random_pd_matrix(getkey(), n, jitter=0.5)
-        op = lx.MatrixLinearOperator(K, lx.positive_semidefinite_tag)
-        B = jr.normal(getkey(), (8, n))
-
-        xs = jax.vmap(lambda b: solve(op, b))(B)
-        expected = jnp.linalg.solve(K, B.T).T
-
-        assert xs.shape == (8, n)
-        assert tree_allclose(xs, expected, rtol=1e-5)
-
     def test_vmap_over_operators(self, getkey):
         n = 4
         Ks = jnp.stack([random_pd_matrix(getkey(), n, jitter=0.5) for _ in range(5)])

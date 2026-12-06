@@ -68,6 +68,14 @@ class TestPredictionCache:
         rebuilt = jax.tree_util.tree_unflatten(treedef, leaves)
         assert isinstance(rebuilt, PredictionCache)
         assert cache.factor is not None
+        K_cross = jr.normal(jr.key(4), (3, K.shape[0]))
+        kd = jnp.ones(3)
+        assert jnp.allclose(rebuilt.alpha, cache.alpha, rtol=1e-12)
+        assert jnp.allclose(
+            predict_variance(rebuilt, K_cross, kd),
+            predict_variance(cache, K_cross, kd),
+            rtol=1e-12,
+        )
 
 
 class TestCachedFactor:

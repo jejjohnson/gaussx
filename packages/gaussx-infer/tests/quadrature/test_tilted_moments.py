@@ -46,9 +46,14 @@ class TestEPTiltedMoments:
         t_mean, t_var = ep_tilted_moments(
             log_lik, jnp.array(0.0), jnp.array(1.0), order=30
         )
-        assert t_mean > 0.0
-        assert t_var < 1.0
-        assert t_var > 0.0
+        # Dense reference: moments of sigmoid(f) N(f; 0, 1) on a fine grid.
+        f = jnp.linspace(-12.0, 12.0, 20001)
+        w = jnp.exp(jax.nn.log_sigmoid(f) - 0.5 * f**2)
+        w = w / jnp.sum(w)
+        ref_mean = jnp.sum(w * f)
+        ref_var = jnp.sum(w * (f - ref_mean) ** 2)
+        assert jnp.allclose(t_mean, ref_mean, atol=1e-6)
+        assert jnp.allclose(t_var, ref_var, atol=1e-6)
 
     def test_jit_compatible(self):
         def log_lik(f):
@@ -59,8 +64,11 @@ class TestEPTiltedMoments:
             return ep_tilted_moments(log_lik, cav_mean, cav_var)
 
         t_mean, t_var = compute(jnp.array(0.0), jnp.array(1.0))
-        assert jnp.isfinite(t_mean)
-        assert jnp.isfinite(t_var)
+        eager_mean, eager_var = ep_tilted_moments(
+            log_lik, jnp.array(0.0), jnp.array(1.0)
+        )
+        assert jnp.allclose(t_mean, eager_mean, rtol=1e-10)
+        assert jnp.allclose(t_var, eager_var, rtol=1e-10)
 
     def test_integration_with_site_naturals(self):
         def log_lik(f):
@@ -70,8 +78,10 @@ class TestEPTiltedMoments:
         nat1, nat2 = site_natural_from_tilted(
             t_mean, t_var, jnp.array(0.0), jnp.array(2.0)
         )
+        # Cavity N(0, 2): Λμ = μ_tilt / σ_tilt² and Λ = 1 / σ_tilt² − 1 / 2.
+        assert jnp.allclose(nat1, t_mean / t_var, rtol=1e-10)
+        assert jnp.allclose(nat2, 1.0 / t_var - 0.5, rtol=1e-10)
         assert nat2 > 0.0
-        assert jnp.isfinite(nat1)
 
 
 # gh-357: a negative cavity variance must not poison the EP sites.

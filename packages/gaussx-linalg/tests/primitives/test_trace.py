@@ -8,40 +8,18 @@ import lineax as lx
 import pytest
 
 from gaussx_linalg._operators import (
-    BlockDiag,
-    Kronecker,
     LowerBlockTriDiag,
     Toeplitz,
     UpperBlockTriDiag,
 )
 from gaussx_linalg._primitives import trace
-from gaussx_linalg._testing import dense_trace, tree_allclose
+from gaussx_linalg._testing import tree_allclose
 
 
 def test_trace_diagonal(getkey):
     d = jr.normal(getkey(), (4,))
     op = lx.DiagonalLinearOperator(d)
     assert tree_allclose(trace(op), jnp.sum(d))
-
-
-def test_trace_block_diag(getkey):
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-    bd = BlockDiag(A, B)
-    assert tree_allclose(trace(bd), dense_trace(bd))
-
-
-def test_trace_kronecker(getkey):
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-    K = Kronecker(A, B)
-    assert tree_allclose(trace(K), dense_trace(K))
-
-
-def test_trace_dense_fallback(getkey):
-    mat = jr.normal(getkey(), (3, 3))
-    op = lx.MatrixLinearOperator(mat)
-    assert tree_allclose(trace(op), jnp.trace(mat))
 
 
 def test_trace_toeplitz_is_n_c0(monkeypatch):

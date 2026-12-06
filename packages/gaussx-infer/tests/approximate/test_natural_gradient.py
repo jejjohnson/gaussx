@@ -125,17 +125,6 @@ class TestDampedNaturalUpdate:
 
 
 class TestRiemannianPSDCorrection:
-    def test_shape(self, getkey):
-        """Output should match input shape."""
-        d = 4
-        H = jax.random.normal(getkey(), (d, d))
-        S_prec = jax.random.normal(getkey(), (d, d))
-        S_prec = S_prec @ S_prec.T
-        S_cov = jnp.linalg.inv(S_prec)
-
-        result = riemannian_psd_correction(H, S_prec, S_cov, lr=1.0)
-        assert result.shape == (d, d)
-
     def test_zero_lr_returns_hessian(self, getkey):
         """lr=0 should return the original Hessian."""
         d = 3

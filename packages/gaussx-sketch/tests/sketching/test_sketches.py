@@ -56,12 +56,13 @@ def _dense(S):
 @pytest.mark.parametrize("rest", [(), (3,), (2, 3)])
 def test_apply_shapes(sketch, rest):
     A = jr.normal(jr.key(1), (M, *rest))
-    assert sketch.apply(A).shape == (D, *rest)
-    assert sketch.apply_transpose(jr.normal(jr.key(2), (D, *rest))).shape == (
-        M,
-        *rest,
-    )
+    Y = jr.normal(jr.key(2), (D, *rest))
+    SA, STY = sketch.apply(A), sketch.apply_transpose(Y)
+    assert SA.shape == (D, *rest)
+    assert STY.shape == (M, *rest)
     assert (sketch.in_size, sketch.out_size) == (M, D)
+    assert jnp.allclose(SA, jnp.tensordot(_dense(sketch), A, axes=1), atol=1e-10)
+    assert jnp.allclose(STY, jnp.tensordot(_dense(sketch).T, Y, axes=1), atol=1e-10)
 
 
 def test_apply_is_linear_on_columns(sketch):
@@ -211,8 +212,10 @@ def test_row_sampling_weights():
 def test_float32_input_stays_float32(sketch):
     A = jnp.ones((M, 2), dtype=jnp.float32)
     assert sketch.apply(A).dtype == jnp.float32
+    assert jnp.allclose(sketch.apply(A), _dense(sketch) @ A, atol=1e-5)
     Y = jnp.ones((D, 2), dtype=jnp.float32)
     assert sketch.apply_transpose(Y).dtype == jnp.float32
+    assert jnp.allclose(sketch.apply_transpose(Y), _dense(sketch).T @ Y, atol=1e-5)
 
 
 def test_sketch_is_a_pytree_under_jit(sketch):

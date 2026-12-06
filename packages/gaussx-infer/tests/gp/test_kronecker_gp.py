@@ -41,36 +41,8 @@ class TestKroneckerMLL:
         alpha = jnp.linalg.solve(K_full, y)
         mll_ref = -0.5 * (y @ alpha + logdet + N * jnp.log(2 * jnp.pi))
 
-        assert jnp.allclose(mll, mll_ref, atol=1e-4)
-
-    def test_scalar(self):
-        """Should return a scalar."""
-        nextkey = key_sequence(0)
-        n1, n2 = 3, 3
-        K1 = random_pd_matrix(nextkey(), n1)
-        K2 = random_pd_matrix(nextkey(), n2)
-        y = jax.random.normal(nextkey(), (n1 * n2,))
-
-        K1_op = lx.MatrixLinearOperator(K1, lx.positive_semidefinite_tag)
-        K2_op = lx.MatrixLinearOperator(K2, lx.positive_semidefinite_tag)
-
-        mll = kronecker_mll([K1_op, K2_op], y, 0.1, (n1, n2))
         assert mll.shape == ()
-        assert jnp.isfinite(mll)
-
-    def test_negative(self):
-        """MLL should be negative (log of probability density)."""
-        nextkey = key_sequence(0)
-        n1, n2 = 4, 3
-        K1 = random_pd_matrix(nextkey(), n1)
-        K2 = random_pd_matrix(nextkey(), n2)
-        y = jax.random.normal(nextkey(), (n1 * n2,))
-
-        K1_op = lx.MatrixLinearOperator(K1, lx.positive_semidefinite_tag)
-        K2_op = lx.MatrixLinearOperator(K2, lx.positive_semidefinite_tag)
-
-        mll = kronecker_mll([K1_op, K2_op], y, 0.1, (n1, n2))
-        assert mll < 0
+        assert jnp.allclose(mll, mll_ref, atol=1e-4)
 
     @pytest.mark.slow
     def test_three_factors(self):
@@ -153,18 +125,27 @@ class TestKroneckerPosteriorPredictive:
         assert jnp.allclose(mean, mean_ref, atol=1e-4)
         assert jnp.allclose(var, var_ref, atol=1e-4)
 
-    def test_shapes(self):
-        """Output shapes should match test grid."""
+    def test_non_square_grid_matches_dense(self):
+        """Non-square test grid: mean and variance match the dense Kronecker GP."""
         nextkey = key_sequence(0)
         n1, n2 = 4, 3
         n1_test, n2_test = 2, 3
         N_test = n1_test * n2_test
 
-        K1 = random_pd_matrix(nextkey(), n1)
-        K2 = random_pd_matrix(nextkey(), n2)
+        x1 = jnp.linspace(-1.0, 1.0, n1)
+        x2 = jnp.linspace(-1.5, 1.5, n2)
+        x1_test = jnp.linspace(-0.75, 0.75, n1_test)
+        x2_test = jnp.linspace(-1.0, 1.0, n2_test)
+        # RBF factors: a valid cross-covariance, so the variances are positive
+        K1 = jax.vmap(lambda x: jax.vmap(lambda y: _rbf_kernel(x, y))(x1))(x1)
+        K2 = jax.vmap(lambda x: jax.vmap(lambda y: _rbf_kernel(x, y))(x2))(x2)
+        K_cross_1 = jax.vmap(lambda x: jax.vmap(lambda y: _rbf_kernel(x, y))(x1))(
+            x1_test
+        )
+        K_cross_2 = jax.vmap(lambda x: jax.vmap(lambda y: _rbf_kernel(x, y))(x2))(
+            x2_test
+        )
         y = jax.random.normal(nextkey(), (n1 * n2,))
-        K_cross_1 = jax.random.normal(nextkey(), (n1_test, n1))
-        K_cross_2 = jax.random.normal(nextkey(), (n2_test, n2))
 
         K1_op = lx.MatrixLinearOperator(K1, lx.positive_semidefinite_tag)
         K2_op = lx.MatrixLinearOperator(K2, lx.positive_semidefinite_tag)
@@ -178,8 +159,16 @@ class TestKroneckerPosteriorPredictive:
             K_test_diag_factors=[jnp.ones(n1_test), jnp.ones(n2_test)],
         )
 
+        K_full = jnp.kron(K1, K2) + 0.1 * jnp.eye(n1 * n2)
+        K_cross_full = jnp.kron(K_cross_1, K_cross_2)
+        mean_ref = K_cross_full @ jnp.linalg.solve(K_full, y)
+        solve_cross = jnp.linalg.solve(K_full, K_cross_full.T)
+        var_ref = jnp.ones(N_test) - jnp.sum(K_cross_full * solve_cross.T, axis=1)
+
         assert mean.shape == (N_test,)
         assert var.shape == (N_test,)
+        assert jnp.allclose(mean, mean_ref, atol=1e-4)
+        assert jnp.allclose(var, var_ref, atol=1e-4)
 
     def test_nonnegative_variance(self):
         """Predictive variances should be non-negative."""

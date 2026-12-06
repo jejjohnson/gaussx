@@ -11,6 +11,7 @@ from gaussx_infer._quadrature._expectations import (
     log_likelihood_expectation,
     mean_expectation,
 )
+from gaussx_infer._quadrature._gauss_hermite import GaussHermiteIntegrator
 from gaussx_infer._quadrature._monte_carlo import MonteCarloIntegrator
 from gaussx_infer._quadrature._taylor import TaylorIntegrator
 from gaussx_infer._quadrature._types import GaussianState
@@ -40,15 +41,6 @@ class TestMeanExpectation:
         expected = A @ state.mean + b
         assert jnp.allclose(result, expected, atol=1e-10)
 
-    def test_output_shape(self):
-        """Output shape should match function output."""
-        state = _make_state()
-        integrator = TaylorIntegrator(order=1)
-
-        fn = lambda x: jnp.array([x[0], x[1], x[0] + x[1]])
-        result = mean_expectation(fn, state, integrator)
-        assert result.shape == (3,)
-
 
 class TestGradientExpectation:
     def test_linear_fn(self):
@@ -74,24 +66,24 @@ class TestGradientExpectation:
 
 
 class TestLogLikelihoodExpectation:
-    def test_returns_scalar(self):
-        """Should return a finite scalar."""
+    def test_quadratic_log_likelihood_is_exact(self):
+        """E[-½|x|²] = -½(|μ|² + tr Σ) = -3.5 for μ = (1, 2) and Σ = I."""
         state = _make_state()
-        integrator = TaylorIntegrator(order=1)
+        integrator = GaussHermiteIntegrator(order=5)
 
         def log_lik(x):
             return -0.5 * jnp.sum(x**2)
 
         result = log_likelihood_expectation(log_lik, state, integrator)
         assert result.shape == ()
-        assert jnp.isfinite(result)
+        assert jnp.allclose(result, -3.5, atol=1e-6)
 
 
 class TestCostExpectation:
-    def test_quadratic_cost(self):
-        """Expected quadratic cost should be finite and positive."""
+    def test_quadratic_cost_is_exact(self):
+        """E|x − 0|² = |μ|² + tr Σ = 5 + 2 = 7 for μ = (1, 2) and Σ = I."""
         state = _make_state()
-        integrator = TaylorIntegrator(order=1)
+        integrator = GaussHermiteIntegrator(order=5)
 
         pred_fn = lambda x: x  # identity prediction
         cost_fn = lambda pred, target: jnp.sum((pred - target) ** 2)
@@ -99,8 +91,7 @@ class TestCostExpectation:
 
         result = cost_expectation(pred_fn, cost_fn, state, target, integrator)
         assert result.shape == ()
-        assert jnp.isfinite(result)
-        assert result > 0  # state mean != target
+        assert jnp.allclose(result, 7.0, atol=1e-6)
 
 
 # gh-323: mean-only path and the contraction in assemble_propagation_result.

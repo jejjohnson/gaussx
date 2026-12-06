@@ -764,30 +764,6 @@ def test_jit_and_grad(getkey, deterministic):
     assert jnp.any(grad != 0.0)
 
 
-def test_dt_may_be_traced(getkey):
-    """An adaptive schedule stays inside ``jit``: ``dt`` is not static."""
-    particles = jr.normal(getkey(), (6, 4))
-    obs_particles = jr.normal(getkey(), (6, 3))
-    observation = jr.normal(getkey(), (3,))
-    obs_noise = lx.DiagonalLinearOperator(jnp.linspace(0.2, 1.0, 3))
-
-    @jax.jit
-    def run(remaining):
-        dt = discrepancy_step_size(
-            obs_particles, observation, obs_noise, remaining=remaining
-        )
-        return eki_step(
-            particles,
-            obs_particles,
-            observation,
-            obs_noise,
-            dt=dt,
-            deterministic=True,
-        )
-
-    assert run(jnp.asarray(1.0)).shape == (6, 4)
-
-
 # ---------------------------------------------------------------------------
 # Argument validation
 # ---------------------------------------------------------------------------
@@ -929,16 +905,27 @@ def test_a_shaped_diagonal_noise_draws_stochastic_perturbations(getkey):
     obs_particles = jr.normal(getkey(), (32, 6), dtype)
     observation = jr.normal(getkey(), (6,), dtype)
     variances = jnp.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], dtype)
+    key = getkey()
     updated = eki_step(
         particles,
         obs_particles,
         observation,
         lx.DiagonalLinearOperator(variances),
         dt=0.5,
-        key=getkey(),
+        key=key,
     )
     assert updated.shape == particles.shape
     assert jnp.all(jnp.isfinite(updated))
+    # The same variances, flattened to six, draw the same perturbations.
+    flat = eki_step(
+        particles,
+        obs_particles,
+        observation,
+        lx.DiagonalLinearOperator(variances.reshape(6)),
+        dt=0.5,
+        key=key,
+    )
+    assert tree_allclose(updated, flat, rtol=1e-12, atol=1e-12)
 
 
 @pytest.mark.parametrize("noise_kind", ["diagonal", "dense"])

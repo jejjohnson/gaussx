@@ -120,21 +120,6 @@ class TestTaylorIntegrator:
             atol=1e-10,
         )
 
-    def test_second_order_default_larger_than_first(self):
-        """order=2 default gives larger variance than first-order."""
-        state = _make_state()
-
-        def quadratic_fn(x):
-            return jnp.array([x[0] ** 2, x[1]])
-
-        result_1st = TaylorIntegrator(order=1).integrate(quadratic_fn, state)
-        result_2nd = TaylorIntegrator(order=2).integrate(quadratic_fn, state)
-
-        # Diagonal variances should be >= first-order (correction is PSD)
-        diag_1st = jnp.diag(result_1st.state.cov.as_matrix())
-        diag_2nd = jnp.diag(result_2nd.state.cov.as_matrix())
-        assert jnp.all(diag_2nd >= diag_1st - 1e-10)
-
     def test_jit(self):
         """Should be JIT-compatible."""
         state = _make_state()
@@ -168,11 +153,13 @@ class TestUnscentedIntegrator:
         assert jnp.allclose(result.state.cov.as_matrix(), expected_cov, atol=1e-5)
 
     def test_cross_covariance_shape(self):
-        """Cross-covariance should have correct shape."""
+        """Cross-covariance of a linear map is Σ Aᵀ, with shape (2, 2)."""
         state = _make_state()
         integrator = UnscentedIntegrator()
         result = integrator.integrate(_linear_fn, state)
+        A = jnp.array([[2.0, 1.0], [0.0, 3.0]])
         assert result.cross_cov.shape == (2, 2)
+        assert jnp.allclose(result.cross_cov, state.cov.as_matrix() @ A.T, atol=1e-6)
 
     def test_output_shapes(self):
         """Output dimension can differ from input."""
@@ -183,9 +170,15 @@ class TestUnscentedIntegrator:
             return jnp.array([x[0], x[1], x[0] + x[1]])
 
         result = integrator.integrate(expand_fn, state)
+        # expand_fn is linear with Jacobian J, so the moments are exact.
+        J = jnp.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+        Sigma = state.cov.as_matrix()
         assert result.state.mean.shape == (3,)
         assert result.state.cov.as_matrix().shape == (3, 3)
         assert result.cross_cov.shape == (2, 3)
+        assert jnp.allclose(result.state.mean, J @ state.mean, atol=1e-6)
+        assert jnp.allclose(result.state.cov.as_matrix(), J @ Sigma @ J.T, atol=1e-5)
+        assert jnp.allclose(result.cross_cov, Sigma @ J.T, atol=1e-5)
 
     def test_jit(self):
         """Should be JIT-compatible."""
@@ -207,23 +200,14 @@ class TestMonteCarloIntegrator:
         expected_mean = _linear_fn(state.mean)
         assert jnp.allclose(result.state.mean, expected_mean, atol=0.1)
 
-    def test_output_shapes(self):
-        """Should produce correct output shapes."""
-        state = _make_state()
-        integrator = MonteCarloIntegrator(n_samples=100, key=jax.random.key(0))
-        result = integrator.integrate(_linear_fn, state)
-
-        assert result.state.mean.shape == (2,)
-        assert result.state.cov.as_matrix().shape == (2, 2)
-        assert result.cross_cov.shape == (2, 2)
-
     def test_cross_covariance(self):
-        """Cross-covariance should exist and be finite."""
+        """Cross-covariance estimates Σ Aᵀ for the linear map."""
         state = _make_state()
         integrator = MonteCarloIntegrator(n_samples=1000, key=jax.random.key(1))
         result = integrator.integrate(_linear_fn, state)
-        assert result.cross_cov is not None
-        assert jnp.all(jnp.isfinite(result.cross_cov))
+        A = jnp.array([[2.0, 1.0], [0.0, 3.0]])
+        assert result.cross_cov.shape == (2, 2)
+        assert jnp.allclose(result.cross_cov, state.cov.as_matrix() @ A.T, atol=0.2)
 
     def test_jit(self):
         """Should be JIT-compatible via eqx.filter_jit."""
@@ -247,7 +231,7 @@ class TestAssumedDensityFilter:
         result = integrator.integrate(_linear_fn, state)
 
         assert result.state.mean.shape == (2,)
-        assert jnp.all(jnp.isfinite(result.state.mean))
+        assert jnp.allclose(result.state.mean, _linear_fn(state.mean), atol=0.15)
         # Covariance should be PSD
         eigvals = jnp.linalg.eigvalsh(result.state.cov.as_matrix())
         assert jnp.all(eigvals > 0)
@@ -291,9 +275,11 @@ class TestAssumedDensityFilter:
         result_adaptive = adf_adaptive.integrate(_linear_fn, state)
         result_fixed = adf_fixed.integrate(_linear_fn, state)
 
-        # Both should produce valid results
-        assert jnp.all(jnp.isfinite(result_adaptive.state.mean))
-        assert jnp.all(jnp.isfinite(result_fixed.state.mean))
+        A = jnp.array([[2.0, 1.0], [0.0, 3.0]])
+        exact_cov = A @ state.cov.as_matrix() @ A.T
+        for result in (result_adaptive, result_fixed):
+            assert jnp.allclose(result.state.mean, _linear_fn(state.mean), atol=0.15)
+            assert jnp.allclose(result.state.cov.as_matrix(), exact_cov, atol=0.5)
 
     def test_jit(self):
         """Should be JIT-compatible via eqx.filter_jit."""

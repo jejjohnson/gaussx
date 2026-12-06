@@ -12,12 +12,6 @@ from gaussx_infer._quadrature._quadrature import (
 
 
 class TestGaussHermitePoints:
-    def test_1d_shapes(self):
-        """1D should return (order, 1) points and (order,) weights."""
-        pts, wts = gauss_hermite_points(5, 1)
-        assert pts.shape == (5, 1)
-        assert wts.shape == (5,)
-
     def test_2d_shapes(self):
         """2D with order 3 should return (9, 2) points and (9,) weights."""
         pts, wts = gauss_hermite_points(3, 2)
@@ -48,17 +42,6 @@ class TestGaussHermitePoints:
 
 
 class TestSigmaPoints:
-    def test_shapes(self):
-        """Should produce 2N+1 points."""
-        N = 3
-        mean = jnp.zeros(N)
-        cov = lx.MatrixLinearOperator(jnp.eye(N), lx.positive_semidefinite_tag)
-
-        chi, w_m, w_c = sigma_points(mean, cov)
-        assert chi.shape == (2 * N + 1, N)
-        assert w_m.shape == (2 * N + 1,)
-        assert w_c.shape == (2 * N + 1,)
-
     def test_mean_weights_sum_one(self):
         """Mean weights should sum to 1."""
         N = 4
@@ -89,25 +72,6 @@ class TestSigmaPoints:
 
 
 class TestCubaturePoints:
-    def test_shapes(self):
-        """Should produce 2N points."""
-        N = 4
-        mean = jnp.zeros(N)
-        cov = lx.MatrixLinearOperator(jnp.eye(N), lx.positive_semidefinite_tag)
-
-        chi, wts = cubature_points(mean, cov)
-        assert chi.shape == (2 * N, N)
-        assert wts.shape == (2 * N,)
-
-    def test_weights_sum_one(self):
-        """Weights should sum to 1."""
-        N = 3
-        mean = jnp.zeros(N)
-        cov = lx.MatrixLinearOperator(jnp.eye(N), lx.positive_semidefinite_tag)
-
-        _, wts = cubature_points(mean, cov)
-        assert jnp.allclose(jnp.sum(wts), 1.0, atol=1e-10)
-
     def test_equal_weights(self):
         """All weights should be 1/(2N)."""
         N = 5
@@ -137,10 +101,10 @@ class TestFloat32Preservation:
     it. Regression coverage for gh-219.
     """
 
-    def _state(self, N=3):
-        mean = jnp.zeros(N, dtype=jnp.float32)
+    def _state(self, N=3, dtype=jnp.float32):
+        mean = jnp.zeros(N, dtype=dtype)
         cov = lx.MatrixLinearOperator(
-            jnp.eye(N, dtype=jnp.float32), lx.positive_semidefinite_tag
+            jnp.eye(N, dtype=dtype), lx.positive_semidefinite_tag
         )
         return mean, cov
 
@@ -150,18 +114,28 @@ class TestFloat32Preservation:
         assert chi.dtype == jnp.float32
         assert w_m.dtype == jnp.float32
         assert w_c.dtype == jnp.float32
+        ref = sigma_points(*self._state(dtype=jnp.float64), alpha=1.0)
+        assert jnp.allclose(chi, ref[0], atol=1e-6)
+        assert jnp.allclose(w_m, ref[1], atol=1e-6)
+        assert jnp.allclose(w_c, ref[2], atol=1e-6)
 
     def test_cubature_points_stay_float32(self):
         mean, cov = self._state()
         chi, wts = cubature_points(mean, cov)
         assert chi.dtype == jnp.float32
         assert wts.dtype == jnp.float32
+        ref = cubature_points(*self._state(dtype=jnp.float64))
+        assert jnp.allclose(chi, ref[0], atol=1e-6)
+        assert jnp.allclose(wts, ref[1], atol=1e-6)
 
     def test_fifth_order_points_stay_float32(self):
         mean, cov = self._state()
         chi, wts = fifth_order_cubature_points(mean, cov)
         assert chi.dtype == jnp.float32
         assert wts.dtype == jnp.float32
+        ref = fifth_order_cubature_points(*self._state(dtype=jnp.float64))
+        assert jnp.allclose(chi, ref[0], atol=1e-6)
+        assert jnp.allclose(wts, ref[1], atol=1e-6)
 
     def test_gauss_hermite_honours_dtype(self):
         """``gauss_hermite_points`` has no mean, so dtype is explicit."""
@@ -170,5 +144,7 @@ class TestFloat32Preservation:
         assert wts32.dtype == jnp.float32
 
         # Default is unchanged: JAX's default float dtype.
-        pts_default, _ = gauss_hermite_points(3, 2)
+        pts_default, wts_default = gauss_hermite_points(3, 2)
         assert pts_default.dtype == jnp.zeros(()).dtype
+        assert jnp.allclose(pts32, pts_default, atol=1e-6)
+        assert jnp.allclose(wts32, wts_default, atol=1e-6)

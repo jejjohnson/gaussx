@@ -13,19 +13,6 @@ from gaussx_linalg import BlockDiag, Kronecker, LowRankUpdate, submatrix
 from gaussx_linalg._testing import random_pd_matrix, tree_allclose
 
 
-class TestSubmatrixDense:
-    def test_matches_ix_indexing(self, getkey):
-        n = 6
-        A = random_pd_matrix(getkey(), n)
-        op = lx.MatrixLinearOperator(A, lx.positive_semidefinite_tag)
-        rows = jnp.array([1, 3, 5])
-        cols = jnp.array([0, 2, 4])
-
-        result = submatrix(op, rows, cols)
-        expected = A[jnp.ix_(rows, cols)]
-        assert jnp.allclose(result, expected)
-
-
 class TestSubmatrixDiagonal:
     def test_matches_dense(self):
         d = jnp.array([1.0, 2.0, 3.0, 4.0, 5.0])
@@ -45,26 +32,6 @@ class TestSubmatrixDiagonal:
 
 
 class TestSubmatrixBlockDiag:
-    @pytest.mark.slow
-    def test_matches_dense(self, getkey):
-        # Build BlockDiag with two PSD blocks of sizes 3 and 4.
-        a = random_pd_matrix(getkey(), 3)
-        b = random_pd_matrix(getkey(), 4)
-        block_diag = BlockDiag(
-            lx.MatrixLinearOperator(a, lx.positive_semidefinite_tag),
-            lx.MatrixLinearOperator(b, lx.positive_semidefinite_tag),
-        )
-        full = block_diag.as_matrix()
-
-        # Mix indices across both blocks.
-        key = jr.PRNGKey(0)
-        rows = jr.permutation(key, jnp.arange(7))[:5]
-        cols = jr.permutation(jr.fold_in(key, 1), jnp.arange(7))[:5]
-
-        assert jnp.allclose(
-            submatrix(block_diag, rows, cols), full[jnp.ix_(rows, cols)]
-        )
-
     def test_within_single_block(self, getkey):
         a = random_pd_matrix(getkey(), 4)
         b = random_pd_matrix(getkey(), 3)

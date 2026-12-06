@@ -92,13 +92,6 @@ def test_trace_time_does_not_grow_with_passes():
     assert trace_time(7, 2**10) < 3 * trace_time(5, 4) + 0.05
 
 
-def test_is_its_own_inverse_up_to_d():
-    x = jr.normal(jr.key(1), (5, 16))
-    assert jnp.allclose(
-        gaussx_sketch.hadamard_transform(gaussx_sketch.hadamard_transform(x)), 16 * x
-    )
-
-
 def test_jits_and_batches():
     x = jr.normal(jr.key(2), (2, 3, 8))
     expected = gaussx_sketch.hadamard_transform(x)

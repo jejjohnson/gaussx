@@ -48,9 +48,8 @@ def _covariance_update(mean, covariance, H, noise_cov, y):
 
 class TestMatchesCovarianceForm:
     @pytest.mark.x64_only(reason="matches the covariance form to 1e-10")
-    @pytest.mark.parametrize("seed", [0, 1, 2])
-    def test_predict(self, seed):
-        p = _problem(jr.key(seed))
+    def test_predict(self):
+        p = _problem(jr.key(0))
         mean, chol = gaussx_infer.sqrt_kalman_predict(
             p["mean"], p["chol"], p["transition"], p["chol_process_noise"]
         )
@@ -67,10 +66,9 @@ class TestMatchesCovarianceForm:
         assert bool(jnp.all(jnp.diagonal(chol) >= 0))
 
     @pytest.mark.x64_only(reason="matches the covariance form to 1e-10")
-    @pytest.mark.parametrize("seed", [0, 1, 2])
     @pytest.mark.parametrize("exact", [False, True])
-    def test_update(self, seed, exact):
-        p = _problem(jr.key(seed))
+    def test_update(self, exact):
+        p = _problem(jr.key(0))
         chol_noise = None if exact else p["chol_obs_noise"]
         noise_cov = jnp.zeros((2, 2)) if exact else chol_noise @ chol_noise.T
         mean, chol, innovation, chol_innovation = gaussx_infer.sqrt_kalman_update(

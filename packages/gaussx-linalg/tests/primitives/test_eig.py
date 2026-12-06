@@ -47,14 +47,6 @@ def test_eig_dense(getkey):
         assert tree_allclose(lhs, rhs, atol=1e-4)
 
 
-def test_eigvals_symmetric(getkey):
-    mat = random_pd_matrix(getkey(), 5)
-    op = lx.MatrixLinearOperator(mat, lx.symmetric_tag)
-    vals = eigvals(op)
-    expected = jnp.linalg.eigvalsh(mat)
-    assert tree_allclose(jnp.sort(vals), jnp.sort(expected), rtol=1e-5)
-
-
 def test_eig_block_diag(getkey):
     A = random_pd_matrix(getkey(), 2)
     B = random_pd_matrix(getkey(), 3)
@@ -124,25 +116,6 @@ def test_eig_kronecker_sum_matches_dense(getkey):
         lx.MatrixLinearOperator(B, lx.positive_semidefinite_tag),
     )
     vals, _vecs = eig(op)
-    vals_ref = jnp.linalg.eigvalsh(op.as_matrix())
-    assert jnp.allclose(jnp.sort(vals), jnp.sort(vals_ref), atol=1e-6)
-
-
-def test_eigvals_kronecker_sum_matches_dense(getkey):
-    """eigvals(A ⊕ B) avoids materializing the full (n_a·n_b)² matrix."""
-    import jax.numpy as jnp
-    import lineax as lx
-
-    from gaussx_linalg import KroneckerSum, eigvals
-    from gaussx_linalg._testing import random_pd_matrix
-
-    A = random_pd_matrix(getkey(), 3)
-    B = random_pd_matrix(getkey(), 5)
-    op = KroneckerSum(
-        lx.MatrixLinearOperator(A, lx.positive_semidefinite_tag),
-        lx.MatrixLinearOperator(B, lx.positive_semidefinite_tag),
-    )
-    vals = eigvals(op)
     vals_ref = jnp.linalg.eigvalsh(op.as_matrix())
     assert jnp.allclose(jnp.sort(vals), jnp.sort(vals_ref), atol=1e-6)
 
@@ -220,11 +193,11 @@ def test_eig_tagged_kronecker_of_rectangular_factors():
     A = jnp.array([[1.0, 2.0]])
     K = Kronecker(lx.MatrixLinearOperator(A), lx.MatrixLinearOperator(A.T))
     op = lx.TaggedLinearOperator(K, lx.symmetric_tag)
+    expected = jnp.sort(jnp.linalg.eigvals(K.as_matrix()).real)
     vals = eigvals(op)
-    assert tree_allclose(
-        jnp.sort(vals), jnp.sort(jnp.linalg.eigvals(K.as_matrix()).real)
-    )
-    eig(op)
+    assert tree_allclose(jnp.sort(vals), expected)
+    eig_vals, _ = eig(op)
+    assert tree_allclose(jnp.sort(jnp.real(eig_vals)), expected)
 
 
 def test_eig_psd_tagged_pytree_operator():
@@ -281,3 +254,13 @@ def test_eig_rank_shape_and_top_values(build):
     top = jnp.sort(jnp.linalg.eigvalsh(op.as_matrix()))[::-1][:k]
     assert tree_allclose(vals, top)
     assert tree_allclose(ev, top)
+
+
+def test_eig_rank_dense_full_rank_is_exact():
+    # A full-rank Lanczos run is the whole decomposition (the truncated dense
+    # case above only fixes shapes).
+    mat = random_pd_matrix(jr.key(2), 6)
+    op = lx.MatrixLinearOperator(mat, lx.symmetric_tag)
+    vals, vecs = eig(op, rank=6)
+    assert tree_allclose(jnp.sort(vals), jnp.linalg.eigvalsh(mat))
+    assert tree_allclose(einsum(vecs * vals, vecs, "i k, j k -> i j"), mat)

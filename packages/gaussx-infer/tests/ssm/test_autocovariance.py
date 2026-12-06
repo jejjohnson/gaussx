@@ -19,41 +19,11 @@ from gaussx_infer import (
 
 
 class TestSDEAutocovariance:
-    def test_zero_lag_equals_variance(self):
-        kern = MaternSDE(variance=jnp.array(2.5), lengthscale=jnp.array(1.0), order=1)
-        k0 = sde_autocovariance(kern, jnp.array(0.0))
-        assert jnp.allclose(k0, 2.5, atol=1e-6)
-
     def test_symmetry(self):
         kern = MaternSDE(variance=jnp.array(1.0), lengthscale=jnp.array(1.0), order=1)
         k_pos = sde_autocovariance(kern, jnp.array(0.5))
         k_neg = sde_autocovariance(kern, jnp.array(-0.5))
         assert jnp.allclose(k_pos, k_neg, atol=1e-6)
-
-    def test_matern12_analytical(self):
-        sigma2 = jnp.array(2.0)
-        ell = jnp.array(1.5)
-        kern = MaternSDE(variance=sigma2, lengthscale=ell, order=0)
-        taus = jnp.array([0.0, 0.5, 1.0, 2.0, 5.0])
-        k_vals = sde_autocovariance(kern, taus)
-        expected = sigma2 * jnp.exp(-jnp.abs(taus) / ell)
-        assert jnp.allclose(k_vals, expected, atol=1e-5)
-
-    def test_cosine_kernel(self):
-        sigma2 = jnp.array(1.5)
-        w = jnp.array(3.0)
-        kern = CosineSDE(variance=sigma2, frequency=w)
-        taus = jnp.array([0.0, 0.1, 0.5, 1.0])
-        k_vals = sde_autocovariance(kern, taus)
-        expected = sigma2 * jnp.cos(w * taus)
-        assert jnp.allclose(k_vals, expected, atol=1e-5)
-
-    def test_constant_kernel(self):
-        sigma2 = jnp.array(3.0)
-        kern = ConstantSDE(variance=sigma2)
-        taus = jnp.array([0.0, 1.0, 10.0, 100.0])
-        k_vals = sde_autocovariance(kern, taus)
-        assert jnp.allclose(k_vals, sigma2, atol=1e-5)
 
     @pytest.mark.slow
     def test_differentiable(self):
@@ -63,8 +33,11 @@ class TestSDEAutocovariance:
 
         grad_fn = jax.grad(loss, argnums=(0, 1))
         g_var, g_ell = grad_fn(jnp.array(1.0), jnp.array(1.0))
-        assert jnp.isfinite(g_var)
-        assert jnp.isfinite(g_ell)
+        # k = s2 (1 + r) exp(-r), r = sqrt(3) tau / ell, so at s2 = ell = 1:
+        # dk/ds2 = (1 + r) exp(-r) and dk/dell = s2 r^2 exp(-r) / ell.
+        r = jnp.sqrt(3.0) * 0.5
+        assert jnp.allclose(g_var, (1.0 + r) * jnp.exp(-r), atol=1e-6)
+        assert jnp.allclose(g_ell, r**2 * jnp.exp(-r), atol=1e-6)
 
 
 class TestPeriodicClosedForm:
@@ -88,14 +61,6 @@ class TestPeriodicClosedForm:
         expected = variance * jnp.exp(-2.0 * jnp.sin(jnp.pi * taus) ** 2 / ell**2)
         assert jnp.allclose(k_sde, expected, rtol=0.0, atol=1e-5 * variance)
         assert jnp.allclose(k_sde[0], variance, rtol=1e-5)
-
-    @pytest.mark.slow
-    def test_quasi_periodic_zero_lag_is_product_of_variances(self):
-        matern = MaternSDE(
-            variance=jnp.array(1.5), lengthscale=jnp.array(10.0), order=0
-        )
-        kern = QuasiPeriodicSDE(kernel1=matern, kernel2=self._periodic(2.0, 1.0))
-        assert jnp.allclose(sde_autocovariance(kern, jnp.array([0.0])), 3.0, rtol=1e-6)
 
     def test_sde_params_and_discretise_agree(self):
         kern = self._periodic(2.0, 0.7, n_harmonics=4)

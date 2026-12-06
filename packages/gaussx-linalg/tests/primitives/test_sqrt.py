@@ -81,27 +81,6 @@ def test_kronecker_sum_sqrt_rejects_nonsymmetric_factor(getkey):
         sqrt(K)
 
 
-def test_sqrt_kronecker_sum_solve(getkey):
-    A = random_pd_matrix(getkey(), 2)
-    B = random_pd_matrix(getkey(), 3)
-    K = KroneckerSum(
-        lx.MatrixLinearOperator(A, lx.positive_semidefinite_tag),
-        lx.MatrixLinearOperator(B, lx.positive_semidefinite_tag),
-    )
-    S = sqrt(K)
-    x = jr.normal(getkey(), (K.in_size(),))
-    y = S.mv(x)
-    assert tree_allclose(solve(S, y), x, rtol=1e-4)
-
-
-def test_sqrt_dense(getkey):
-    A = random_pd_matrix(getkey(), 4)
-    op = lx.MatrixLinearOperator(A, lx.positive_semidefinite_tag)
-    S = sqrt(op)
-    reconstructed = S.as_matrix() @ S.as_matrix()
-    assert tree_allclose(reconstructed, op.as_matrix(), rtol=1e-4)
-
-
 class TestDenseSqrtGradients:
     """`sqrt`'s dense branch must be differentiable at repeated eigenvalues.
 

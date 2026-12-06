@@ -193,7 +193,10 @@ def test_matheron_update_is_public_api():
         lx.MatrixLinearOperator(K_mm, lx.positive_semidefinite_tag),
     )
 
+    # Zero prior draws leave only the correction K_sm K_mm⁻¹ β for each row.
+    expected = K_sm @ jnp.linalg.solve(K_mm, observed_value)
     assert samples.shape == prior_target.shape
+    assert jnp.allclose(samples, jnp.broadcast_to(expected, samples.shape), atol=1e-10)
 
 
 def test_matheron_update_accepts_explicit_solver():
@@ -205,13 +208,6 @@ def test_matheron_update_accepts_explicit_solver():
     prior_target = jr.normal(nextkey(), (3, K_sm.shape[0]))
     prior_conditioning = jr.normal(nextkey(), (3, K_mm.shape[0]))
 
-    default = matheron_update(
-        prior_target,
-        prior_conditioning,
-        observed_value,
-        lx.MatrixLinearOperator(K_sm),
-        lx.MatrixLinearOperator(K_mm, lx.positive_semidefinite_tag),
-    )
     explicit = matheron_update(
         prior_target,
         prior_conditioning,
@@ -221,4 +217,6 @@ def test_matheron_update_accepts_explicit_solver():
         solver=DenseSolver(),
     )
 
-    assert jnp.allclose(default, explicit, atol=1e-8)
+    residuals = observed_value[None, :] - prior_conditioning
+    expected = prior_target + residuals @ jnp.linalg.solve(K_mm, K_sm.T)
+    assert jnp.allclose(explicit, expected, atol=1e-8)

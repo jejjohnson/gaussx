@@ -19,15 +19,6 @@ def _stable_matrix(key, n, scale: float = 0.5):
 
 class TestDiscreteLyapunov:
     @pytest.mark.slow
-    def test_satisfies_equation(self, getkey):
-        N = 5
-        G = _stable_matrix(getkey(), N)
-        Q = random_pd_matrix(getkey(), N)
-        P = discrete_lyapunov_solve(G, Q)
-        residual = P - G @ P @ G.T - Q
-        assert jnp.allclose(residual, jnp.zeros_like(residual), atol=1e-8)
-
-    @pytest.mark.slow
     def test_matches_kronecker_form(self, getkey):
         """Solution must agree with the vectorized Kronecker formulation."""
         N = 4

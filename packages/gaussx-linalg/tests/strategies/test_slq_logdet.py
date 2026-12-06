@@ -73,7 +73,9 @@ def test_slq_logdet_with_key(getkey):
     slq = SLQLogdet(num_probes=10, lanczos_order=8)
     key = jr.PRNGKey(42)
     result = slq.logdet(op, key=key)
-    assert jnp.isfinite(result)
+    estimate, _ = slq.logdet_and_error(op, key=key)
+    assert tree_allclose(result, estimate)
+    assert not tree_allclose(result, slq.logdet(op, key=jr.PRNGKey(43)))
 
 
 # ── IndefiniteSLQLogdet ────────────────────────────────────────────
@@ -151,16 +153,12 @@ def test_dense_logdet_jit(getkey):
 @pytest.mark.slow
 def test_composed_with_slq_logdet(getkey):
     """ComposedSolver should accept SLQLogdet as logdet_strategy."""
-    op, _M = _operator_and_matrix(getkey(), 8)
+    op, M = _operator_and_matrix(getkey(), 8)
     v = jr.normal(getkey(), (8,))
-    composed = ComposedSolver(
-        solve_strategy=DenseSolver(),
-        logdet_strategy=SLQLogdet(num_probes=30, lanczos_order=8),
-    )
-    sol = composed.solve(op, v)
-    ld = composed.logdet(op)
-    assert jnp.isfinite(sol).all()
-    assert jnp.isfinite(ld)
+    slq = SLQLogdet(num_probes=30, lanczos_order=8)
+    composed = ComposedSolver(solve_strategy=DenseSolver(), logdet_strategy=slq)
+    assert tree_allclose(composed.solve(op, v), jnp.linalg.solve(M, v))
+    assert tree_allclose(composed.logdet(op), slq.logdet(op))
 
 
 def test_composed_with_dense_logdet(getkey):

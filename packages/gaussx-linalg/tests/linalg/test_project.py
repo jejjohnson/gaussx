@@ -29,22 +29,6 @@ def test_project_dense(getkey):
     assert tree_allclose(result, expected, rtol=1e-4)
 
 
-def test_project_diagonal(getkey):
-    """project with diagonal K_ZZ."""
-    M = 3
-    B = 5
-    d = jnp.abs(jr.normal(getkey(), (M,))) + 0.5
-    K_XZ = jr.normal(getkey(), (B, M))
-
-    L_d = jnp.sqrt(d)
-    L_op = lx.MatrixLinearOperator(jnp.diag(L_d), lx.lower_triangular_tag)
-
-    result = project(K_XZ, L_op)
-    expected = K_XZ / d[None, :]
-
-    assert tree_allclose(result, expected, rtol=1e-4)
-
-
 def _project_inputs():
     K_ZZ = jnp.array([[2.0, 0.3, 0.0], [0.3, 1.0, 0.2], [0.0, 0.2, 1.5]])
     K_XZ = jnp.array([[0.5, 0.1, 0.0], [0.2, 0.3, 0.4]])

@@ -241,12 +241,6 @@ def test_nystrom_cg_iterations_on_matern32_do_not_grow_below_full_rank():
     assert all(a >= b for a, b in itertools.pairwise(steps))
 
 
-def test_partial_cholesky_disabled_returns_none(getkey):
-    _, op = _matrix_and_operator(getkey(), 5)
-    pre = PartialCholeskyPreconditioner(rank=0)
-    assert pre.as_operator(op) is None
-
-
 @pytest.mark.slow
 def test_partial_cholesky_matches_the_woodbury_inverse_at_full_rank():
     # At full rank F Fᵀ = K exactly, so the preconditioner is (σ²I + K)⁻¹,

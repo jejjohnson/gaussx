@@ -15,7 +15,6 @@ from gaussx_infer._quadrature._likelihood import (
     AbstractLikelihood,
     GaussianLikelihood,
 )
-from gaussx_infer._quadrature._taylor import TaylorIntegrator
 from gaussx_infer._quadrature._types import GaussianState
 
 
@@ -29,15 +28,6 @@ def _make_state():
 
 
 class TestGaussianLikelihood:
-    def test_log_prob_shape(self):
-        """log_prob should return a scalar."""
-        y = jnp.array([1.0, 2.0])
-        lik = GaussianLikelihood(y=y, noise_var=0.1)
-        f = jnp.array([1.1, 1.9])
-        result = lik.log_prob(f)
-        assert result.shape == ()
-        assert jnp.isfinite(result)
-
     def test_log_prob_value(self):
         """log_prob should match manual Gaussian log-density."""
         y = jnp.array([1.0, 2.0])
@@ -49,6 +39,7 @@ class TestGaussianLikelihood:
         # log N(y|f, sigma^2 I) with y==f: -0.5 * N * log(2*pi*sigma^2)
         N = 2
         expected = -0.5 * N * jnp.log(2 * jnp.pi * noise_var)
+        assert result.shape == ()
         assert jnp.allclose(result, expected, atol=1e-6)
 
     def test_has_analytical_ell(self):
@@ -80,8 +71,12 @@ class TestExpectedLogLikelihood:
         state = _make_state()
         lik = GaussianLikelihood(y=jnp.array([1.0, 2.0]), noise_var=0.1)
         result = expected_log_likelihood(lik, state)
+        # log_prob is quadratic in f, so a degree-5 rule is exact here.
+        reference = log_likelihood_expectation(
+            lik.log_prob, state, GaussHermiteIntegrator(order=5)
+        )
         assert result.shape == ()
-        assert jnp.isfinite(result)
+        assert jnp.allclose(result, reference, atol=1e-8)
 
     def test_non_conjugate_requires_integrator(self):
         """Non-conjugate likelihood without integrator should raise."""
@@ -107,10 +102,11 @@ class TestExpectedLogLikelihood:
                 return -0.5 * jnp.sum(f**2)
 
         lik = QuadLikelihood()
-        integrator = TaylorIntegrator(order=1)
+        integrator = GaussHermiteIntegrator(order=5)
         result = expected_log_likelihood(lik, state, integrator)
+        # E[-½|f|²] = -½(|μ|² + tr Σ) = -3.5 for μ = (1, 2) and Σ = I.
         assert result.shape == ()
-        assert jnp.isfinite(result)
+        assert jnp.allclose(result, -3.5, atol=1e-6)
 
     def test_analytical_matches_sugar(self):
         """Analytical ELL should match the existing sugar function."""
@@ -158,14 +154,4 @@ class TestElbo:
 
         result = elbo(lik, state, kl, integrator)
         assert result.shape == ()
-        assert jnp.isfinite(result)
-
-    def test_elbo_less_than_ell(self):
-        """ELBO should be less than ELL for positive KL."""
-        state = _make_state()
-        lik = GaussianLikelihood(y=jnp.array([1.0, 2.0]), noise_var=0.1)
-        kl = jnp.array(2.0)
-
-        ell = expected_log_likelihood(lik, state)
-        result = elbo(lik, state, kl)
-        assert result < ell
+        assert jnp.allclose(result, -3.5 - 1.0, atol=1e-6)

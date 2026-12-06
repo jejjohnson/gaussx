@@ -309,10 +309,13 @@ def test_etkf_does_not_materialise_structured_noise(monkeypatch):
         lx.DiagonalLinearOperator(variances[:3]),
         lx.MatrixLinearOperator(jnp.diag(variances[3:]), lx.positive_semidefinite_tag),
     )
+    dense = lx.MatrixLinearOperator(jnp.diag(variances), lx.positive_semidefinite_tag)
     _forbid_as_matrix(monkeypatch, lx.DiagonalLinearOperator, gaussx_linalg.BlockDiag)
+    w_ref, t_ref = etkf_transform(obs_particles, y, dense)
     for R_op in (diag, block):
         w_mean, transform = etkf_transform(obs_particles, y, R_op)
-        assert jnp.all(jnp.isfinite(w_mean)) and jnp.all(jnp.isfinite(transform))
+        assert tree_allclose(w_mean, w_ref, rtol=1e-8, atol=1e-10)
+        assert tree_allclose(transform, t_ref, rtol=1e-8, atol=1e-10)
 
 
 def _reference_etkf(obs_particles, y, R, inflation=1.0):
@@ -456,7 +459,9 @@ def test_etkf_jit(getkey):
     R = random_pd_matrix(getkey(), M)
     R_op = lx.MatrixLinearOperator(R, lx.positive_semidefinite_tag)
     w, t = jax.jit(lambda o, yy: etkf_transform(o, yy, R_op))(obs_particles, y)
-    assert w.shape == (J,) and t.shape == (J, J)
+    w_eager, t_eager = etkf_transform(obs_particles, y, R_op)
+    assert tree_allclose(w, w_eager, rtol=1e-10, atol=1e-12)
+    assert tree_allclose(t, t_eager, rtol=1e-10, atol=1e-12)
 
 
 # gh-341: etkf_transform validates its inputs like its siblings.
@@ -757,9 +762,13 @@ def test_etkf_analysis_does_not_materialise_structured_noise(monkeypatch):
     particles, obs_map, y, _ = _rank_route_problem(10, 4)
     R_op = lx.DiagonalLinearOperator(0.5 * jnp.ones(4))
     obs_particles = _apply_map(particles, obs_map)
+    dense = lx.MatrixLinearOperator(
+        jnp.diag(R_op.diagonal), lx.positive_semidefinite_tag
+    )
+    expected = gaussx_infer.etkf_analysis(particles, obs_particles, y, dense)
     _forbid_as_matrix(monkeypatch, lx.DiagonalLinearOperator)
     analysis = gaussx_infer.etkf_analysis(particles, obs_particles, y, R_op)
-    assert jnp.all(jnp.isfinite(analysis))
+    assert tree_allclose(analysis, expected, rtol=1e-8, atol=1e-10)
 
 
 def test_etkf_analysis_rejects_mismatched_and_degenerate_ensembles():

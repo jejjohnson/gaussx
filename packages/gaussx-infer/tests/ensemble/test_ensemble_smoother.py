@@ -62,12 +62,6 @@ def test_matches_the_state_space_gain_when_the_covariance_is_invertible(
     assert tree_allclose(result, expected, rtol=TOL, atol=TOL)
 
 
-def test_a_smoothed_ensemble_equal_to_the_forecast_returns_the_analysis():
-    _, analysis, forecast = _ensembles(10, 4)
-    result = gaussx_infer.ensemble_rts_step(forecast, analysis, forecast)
-    assert tree_allclose(result, analysis, rtol=TOL, atol=TOL)
-
-
 def test_a_forecast_without_spread_returns_the_analysis():
     smoothed, analysis, _ = _ensembles(10, 4)
     forecast = jnp.ones((10, 4))

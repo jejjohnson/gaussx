@@ -31,6 +31,9 @@ class TestSafeCholesky:
         op = lx.MatrixLinearOperator(K, lx.positive_semidefinite_tag)
         L = safe_cholesky(op, initial_jitter=1e-6)
         assert not jnp.any(jnp.isnan(L))
+        assert jnp.all(jnp.diag(L) > 0)
+        # The factor reconstructs K up to the (tiny) jitter the retries added.
+        assert jnp.allclose(L @ L.T, K, atol=1e-4)
 
     def test_lower_triangular(self, getkey):
         """Result is lower triangular."""
@@ -107,7 +110,7 @@ class TestSafeCholesky:
         A = jax.random.normal(jax.random.key(1), (N, N))
         K = A @ A.T + jnp.eye(N)
         grad = jax.jit(jax.grad(loss))(K)
-        assert jnp.all(jnp.isfinite(grad))
+        assert jnp.allclose(grad, jax.grad(loss)(K), rtol=1e-5, atol=1e-6)
 
 
 def test_happy_path_does_not_materialise_structured_operator(monkeypatch):

@@ -6,7 +6,6 @@ import jax.random as jr
 import pytest
 
 from gaussx_linalg._linalg._udl import (
-    UDLDecomposition,
     udl_decomposition,
 )
 from gaussx_linalg._operators._block_tridiag import BlockTriDiag
@@ -14,17 +13,6 @@ from gaussx_linalg._testing import random_spd_block_tridiag
 
 
 class TestUDLDecomposition:
-    @pytest.mark.slow
-    def test_shapes(self):
-        T, d = 6, 3
-        udl = udl_decomposition(random_spd_block_tridiag(jr.key(0), T, d))
-        assert isinstance(udl, UDLDecomposition)
-        assert udl.U_sub.shape == (T - 1, d, d)
-        assert udl.D_diag.shape == (T, d, d)
-        assert udl.chol_D.shape == (T, d, d)
-        assert udl.num_blocks == T
-        assert udl.block_size == d
-
     @pytest.mark.slow
     def test_factors_reproduce_precision_densely(self):
         """Lambda == U D~ U^T with U unit upper block-bidiagonal."""
@@ -55,11 +43,6 @@ class TestUDLDecomposition:
         udl = udl_decomposition(random_spd_block_tridiag(jr.key(3), 4, 2))
         rebuilt = jax.vmap(lambda L: L @ L.T)(udl.chol_D)
         assert jnp.allclose(rebuilt, udl.D_diag, atol=1e-10)
-
-    def test_not_the_cholesky_factor(self):
-        """UDL is a distinct factorisation: D~ is not the identity."""
-        udl = udl_decomposition(random_spd_block_tridiag(jr.key(4), 4, 2))
-        assert not jnp.allclose(udl.D_diag, jnp.eye(2)[None])
 
     @pytest.mark.slow
     def test_solve_matches_dense(self):

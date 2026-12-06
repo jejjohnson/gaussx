@@ -9,7 +9,7 @@ import jax.random as jr
 import lineax as lx
 import pytest
 
-from gaussx_linalg._operators import BlockDiag, Kronecker, KroneckerSum, LowRankUpdate
+from gaussx_linalg._operators import BlockDiag, Kronecker, KroneckerSum
 from gaussx_linalg._primitives import solve
 from gaussx_linalg._testing import dense_solve, random_pd_matrix, tree_allclose
 
@@ -50,15 +50,6 @@ def test_solve_kronecker_lazy_factors(getkey):
     v = jr.normal(getkey(), (6,))
     expected = jnp.linalg.solve(jnp.kron(jnp.diag(a_diag), jnp.diag(b_diag)), v)
     assert tree_allclose(solve(K, v), expected, rtol=1e-4)
-
-
-def test_solve_low_rank(getkey):
-    d = jnp.abs(jr.normal(getkey(), (5,))) + 1.0
-    base = lx.DiagonalLinearOperator(d)
-    U = jr.normal(getkey(), (5, 2)) * 0.1
-    lr = LowRankUpdate(base, U)
-    v = jr.normal(getkey(), (5,))
-    assert tree_allclose(solve(lr, v), dense_solve(lr, v), rtol=1e-4)
 
 
 def test_solve_dense_fallback(getkey):

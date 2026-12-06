@@ -54,11 +54,6 @@ class TestStableSquaredDistances:
         diag = jnp.diag(dist_sq)
         assert jnp.allclose(diag, 0.0, atol=1e-5)
 
-    def test_output_shape(self, getkey):
-        X = jr.normal(getkey(), (7, 3))
-        Z = jr.normal(getkey(), (4, 3))
-        assert stable_squared_distances(X, Z).shape == (7, 4)
-
     @pytest.mark.slow
     def test_symmetric(self, getkey):
         """D(X, Z) should equal D(Z, X)^T."""

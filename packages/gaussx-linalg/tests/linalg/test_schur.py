@@ -98,18 +98,3 @@ def test_conditional_variance_with_su(getkey):
     expected = schur_diag + jnp.diag(A_X @ S_mat @ A_X.T)
 
     assert tree_allclose(result, expected, rtol=1e-5)
-
-
-def test_conditional_variance_identity_su(getkey):
-    """With S_u = I, should give Schur diagonal + diag(A A^T)."""
-    N, M = 6, 2
-    K_XX_diag = jnp.abs(jr.normal(getkey(), (N,))) + 2.0
-    K_XZ = jr.normal(getkey(), (N, M)) * 0.3
-    A_X = jr.normal(getkey(), (N, M)) * 0.3
-    S_u = lx.MatrixLinearOperator(jnp.eye(M))
-
-    result = conditional_variance(K_XX_diag, K_XZ, A_X, S_u)
-    schur_diag = jnp.clip(K_XX_diag - jnp.sum(A_X * K_XZ, axis=1), 0.0)
-    expected = schur_diag + jnp.sum(A_X**2, axis=1)
-
-    assert tree_allclose(result, expected, rtol=1e-5)

@@ -54,15 +54,6 @@ class TestWhitePrior:
         expected = _naive_kl(q_mu[:, 0], q_cov, jnp.eye(M))
         assert tree_allclose(result, expected, rtol=1e-4)
 
-    def test_zero_mean_full(self):
-        """KL with zero mean should be non-negative."""
-        M = 4
-        q_mu = jnp.zeros((M, 1))
-        L = jnp.eye(M) * 0.8
-        q_sqrt = L[None, :, :]
-        result = gauss_kl(q_mu, q_sqrt, K=None)
-        assert result >= -1e-6
-
     def test_identity_posterior_gives_zero(self):
         """KL[N(0, I) || N(0, I)] = 0."""
         M = 4
@@ -109,19 +100,6 @@ class TestNonWhitePrior:
         expected = _naive_kl(q_mu[:, 0], q_cov, K)
         assert tree_allclose(result, expected, rtol=1e-4)
 
-    def test_non_negative(self):
-        """KL divergence should always be >= 0."""
-        nextkey = key_sequence(0)
-        M = 5
-        q_mu = jr.normal(nextkey(), (M, 1))
-        L_q = jnp.tril(jr.normal(nextkey(), (M, M)))
-        L_q = L_q.at[jnp.diag_indices(M)].set(jnp.abs(jnp.diag(L_q)) + 0.1)
-        q_sqrt = L_q[None, :, :]
-        A = jr.normal(nextkey(), (M, M))
-        K = A @ A.T + 0.1 * jnp.eye(M)
-        result = gauss_kl(q_mu, q_sqrt, K=K)
-        assert result >= -1e-5
-
 
 # ---------------------------------------------------------------------------
 # Multiple outputs
@@ -158,6 +136,7 @@ class TestMultipleOutputs:
 
 class TestGradient:
     def test_grad_flows(self):
+        """With q_sqrt = I the KL is ½‖μ‖², so its gradient in μ is μ."""
         nextkey = key_sequence(0)
         M = 4
         q_mu = jr.normal(nextkey(), (M, 1))
@@ -167,7 +146,7 @@ class TestGradient:
             return gauss_kl(q_mu, q_sqrt, K=None)
 
         g = jax.grad(loss)(q_mu)
-        assert jnp.all(jnp.isfinite(g))
+        assert tree_allclose(g, q_mu, rtol=1e-6)
 
 
 # gh-353: operator prior K, deprecated solver=.

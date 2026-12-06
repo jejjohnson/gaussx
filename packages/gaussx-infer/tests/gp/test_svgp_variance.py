@@ -3,27 +3,12 @@
 import jax
 import jax.numpy as jnp
 import lineax as lx
-import pytest
 
 from gaussx_infer._gp._svgp_variance import svgp_variance_adjustment
 from gaussx_linalg._testing import key_sequence
 
 
 class TestSVGPVarianceAdjustment:
-    @pytest.mark.slow
-    def test_basic_shape(self):
-        """Output operator should have correct shape."""
-        nextkey = key_sequence(0)
-        M = 5
-        K_zz = jax.random.normal(nextkey(), (M, M))
-        K_zz = K_zz @ K_zz.T + 0.1 * jnp.eye(M)
-        K_zz_op = lx.MatrixLinearOperator(K_zz, lx.positive_semidefinite_tag)
-        S_u = lx.MatrixLinearOperator(jnp.eye(M), lx.positive_semidefinite_tag)
-
-        Q = svgp_variance_adjustment(K_zz_op, S_u)
-        Q_mat = Q.as_matrix()
-        assert Q_mat.shape == (M, M)
-
     def test_identity_covariance(self):
         """With S_u = K_zz, Q should be zero (posterior = prior)."""
         nextkey = key_sequence(0)
@@ -88,6 +73,9 @@ class TestSVGPVarianceAdjustment:
         Q = svgp_variance_adjustment(K_zz_op, S_u_op)
 
         assert Q.as_matrix().dtype == jnp.float32
+        K_inv = jnp.linalg.inv(K_zz)
+        expected = K_inv @ S_u @ K_inv - K_inv
+        assert jnp.allclose(Q.as_matrix(), expected, atol=1e-5)
 
     def test_jit(self):
         """Should be JIT-compatible."""

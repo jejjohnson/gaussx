@@ -8,41 +8,19 @@ import lineax as lx
 import pytest
 
 from gaussx_linalg._operators import (
-    BlockDiag,
     DiagonalizedOperator,
-    Kronecker,
     Toeplitz,
     circulant,
     circulant_from_symbol,
 )
 from gaussx_linalg._primitives import diag
-from gaussx_linalg._testing import dense_diag, tree_allclose
+from gaussx_linalg._testing import tree_allclose
 
 
 def test_diag_diagonal(getkey):
     d = jr.normal(getkey(), (4,))
     op = lx.DiagonalLinearOperator(d)
     assert tree_allclose(diag(op), d)
-
-
-def test_diag_block_diag(getkey):
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-    bd = BlockDiag(A, B)
-    assert tree_allclose(diag(bd), dense_diag(bd))
-
-
-def test_diag_kronecker(getkey):
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-    K = Kronecker(A, B)
-    assert tree_allclose(diag(K), dense_diag(K))
-
-
-def test_diag_dense_fallback(getkey):
-    mat = jr.normal(getkey(), (3, 3))
-    op = lx.MatrixLinearOperator(mat)
-    assert tree_allclose(diag(op), jnp.diag(mat))
 
 
 def _forbid_as_matrix(monkeypatch, cls):

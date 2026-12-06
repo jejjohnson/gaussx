@@ -26,20 +26,6 @@ def _make_prior_precision(key, N, d):
 
 class TestSpInGPPosterior:
     @pytest.mark.slow
-    def test_basic_shapes(self, getkey):
-        """Posterior mean and precision should have correct shapes."""
-        N, d, d_obs = 5, 2, 1
-        prior_prec = _make_prior_precision(getkey(), N, d)
-        H = jnp.array([[1.0, 0.0]])  # (d_obs, d)
-        R = lx.MatrixLinearOperator(0.1 * jnp.eye(d_obs))
-        y = jax.random.normal(getkey(), (N, d_obs))
-
-        post_mean, post_prec = spingp_posterior(prior_prec, H, R, y)
-        assert post_mean.shape == (N * d,)
-        assert post_prec._num_blocks == N
-        assert post_prec._block_size == d
-
-    @pytest.mark.slow
     def test_posterior_precision_larger_than_prior(self, getkey):
         """Posterior precision should be >= prior (added info)."""
         N, d, d_obs = 4, 2, 1
@@ -99,8 +85,16 @@ class TestSpInGPPosterior:
         y = jax.random.normal(getkey(), (N, d_obs))
 
         post_mean, post_prec = spingp_posterior(prior_prec, H, R, y)
-        assert post_mean.shape == (N * d,)
-        assert post_prec._num_blocks == N
+        H_full = jax.scipy.linalg.block_diag(*H)
+        R_inv = jnp.kron(jnp.eye(N), jnp.linalg.inv(R.as_matrix()))
+        # Dense posterior: Λ_post = Λ_prior + H_fullᵀ R⁻¹ H_full
+        # μ_post = Λ_post⁻¹ H_fullᵀ R⁻¹ y
+        expected_prec = prior_prec.as_matrix() + H_full.T @ R_inv @ H_full
+        expected_mean = jnp.linalg.solve(
+            expected_prec, H_full.T @ R_inv @ rearrange(y, "N M -> (N M)")
+        )
+        assert jnp.allclose(post_prec.as_matrix(), expected_prec, atol=1e-8)
+        assert jnp.allclose(post_mean, expected_mean, atol=1e-8)
 
 
 class TestSpInGPLogLikelihood:
@@ -114,7 +108,7 @@ class TestSpInGPLogLikelihood:
 
         ll = spingp_log_likelihood(prior_prec, H, R, y)
         assert ll.shape == ()
-        assert jnp.isfinite(ll)
+        assert jnp.allclose(ll, _dense_log_likelihood(prior_prec, H, R.as_matrix(), y))
 
     @pytest.mark.slow
     def test_more_noise_lower_ll(self, getkey):
@@ -130,43 +124,12 @@ class TestSpInGPLogLikelihood:
         ll_small = spingp_log_likelihood(prior_prec, H, R_small, y)
         ll_large = spingp_log_likelihood(prior_prec, H, R_large, y)
 
-        # Both should be finite
-        assert jnp.isfinite(ll_small)
-        assert jnp.isfinite(ll_large)
-
-    @pytest.mark.slow
-    def test_consistent_with_dense(self, getkey):
-        """SpInGP log-likelihood should match dense GP log-likelihood."""
-        N, d, d_obs = 3, 2, 1
-        prior_prec = _make_prior_precision(getkey(), N, d)
-        H_shared = jnp.array([[1.0, 0.0]])  # (1, 2)
-        R = lx.MatrixLinearOperator(0.5 * jnp.eye(d_obs))
-        y = 0.1 * jax.random.normal(getkey(), (N, d_obs))
-
-        ll_spingp = spingp_log_likelihood(prior_prec, H_shared, R, y)
-
-        # Dense computation
-        K_prior_inv = prior_prec.as_matrix()  # (Nd, Nd)
-        K_prior = jnp.linalg.inv(K_prior_inv)
-
-        # Build full observation matrix: H_full = block_diag(H, H, ..., H)
-        H_full = jnp.zeros((N * d_obs, N * d))
-        for k in range(N):
-            H_full = H_full.at[k * d_obs : (k + 1) * d_obs, k * d : (k + 1) * d].set(
-                H_shared
-            )
-
-        R_full = jnp.kron(jnp.eye(N), R.as_matrix())
-        # Marginal covariance in observation space
-        S = H_full @ K_prior @ H_full.T + R_full
-        y_flat = y.reshape(-1)
-        _, ld_S = jnp.linalg.slogdet(S)
-        log_2pi = jnp.log(2.0 * jnp.pi)
-        ll_dense = -0.5 * (
-            y_flat @ jnp.linalg.solve(S, y_flat) + ld_S + N * d_obs * log_2pi
+        assert jnp.allclose(
+            ll_small, _dense_log_likelihood(prior_prec, H, R_small.as_matrix(), y)
         )
-
-        assert jnp.allclose(ll_spingp, ll_dense, atol=1e-4)
+        assert jnp.allclose(
+            ll_large, _dense_log_likelihood(prior_prec, H, R_large.as_matrix(), y)
+        )
 
 
 # ---------------------------------------------------------------------------

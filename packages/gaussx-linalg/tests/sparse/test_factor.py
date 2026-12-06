@@ -110,14 +110,22 @@ def test_jit_and_vmap_over_values(grid):
     )
 
 
-def test_float32_stays_float32(grid):
+def test_float32_stays_float32_and_matches_dense(grid):
     op = grid(3, 3)
     op32 = SparseOperator(op.values.astype(jnp.float32), op.pattern)
     factor = gaussx_linalg.sparse_cholesky(op32)
+    dense = np.asarray(op.as_matrix())
+    b = jnp.ones(9, jnp.float32)
     assert factor.values.dtype == jnp.float32
     assert factor.logdet().dtype == jnp.float32
-    assert factor.solve(jnp.ones(9, jnp.float32)).dtype == jnp.float32
+    assert factor.solve(b).dtype == jnp.float32
     assert factor.diag_inv().dtype == jnp.float32
+    # float32 solves of this well-conditioned grid agree with float64 to ~1e-5.
+    np.testing.assert_allclose(factor.logdet(), np.linalg.slogdet(dense)[1], rtol=1e-5)
+    np.testing.assert_allclose(factor.solve(b), np.linalg.solve(dense, b), rtol=1e-4)
+    np.testing.assert_allclose(
+        factor.diag_inv(), np.diag(np.linalg.inv(dense)), rtol=1e-4
+    )
 
 
 @pytest.mark.parametrize("banded", [True, False])

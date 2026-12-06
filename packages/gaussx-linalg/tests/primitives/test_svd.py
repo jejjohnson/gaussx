@@ -93,5 +93,15 @@ def test_svd_rank_structured_is_exact_top_k(build):
 
 
 def test_svd_rank_dense_shape():
-    U, s, Vt = svd(_psd(jr.key(2), 12), rank=2)
+    op = _psd(jr.key(2), 12)
+    U, s, Vt = svd(op, rank=2)
     assert (U.shape, s.shape, Vt.shape) == ((12, 2), (2,), (2, 12))
+
+
+def test_svd_rank_dense_full_rank_matches_dense_svd():
+    # A truncation to K = N is the full decomposition: the Golub-Kahan
+    # estimate with N steps reproduces the dense singular values and A.
+    A = random_pd_matrix(jr.key(2), 6)
+    U, s, Vt = svd(lx.MatrixLinearOperator(A), rank=6)
+    assert tree_allclose(s, jnp.linalg.svd(A, compute_uv=False))
+    assert tree_allclose(einsum(U * s, Vt, "m k, k n -> m n"), A)

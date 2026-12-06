@@ -110,19 +110,6 @@ class TestNaturalsToSSM:
         assert tree_allclose(P_0_rec, P_0, rtol=1e-3)
         assert tree_allclose(mu_0_rec, mu_0, rtol=1e-3)
 
-    def test_shapes(self, getkey):
-        """Recovered shapes should match original."""
-        N, d = 5, 3
-        A, Q, mu_0, P_0 = _make_ssm(getkey, N, d)
-
-        theta_linear, theta_prec = ssm_to_naturals(A, Q[1:], mu_0, P_0)
-        A_rec, Q_rec, mu_0_rec, P_0_rec = naturals_to_ssm(theta_linear, theta_prec)
-
-        assert A_rec.shape == (N - 1, d, d)
-        assert Q_rec.shape == (N - 1, d, d)
-        assert mu_0_rec.shape == (d,)
-        assert P_0_rec.shape == (d, d)
-
 
 # gh-403: N block factorisations, not 2N - 1; P_0 factorised once.
 

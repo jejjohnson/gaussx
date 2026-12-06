@@ -9,61 +9,6 @@ from gaussx_linalg._testing import key_sequence
 
 
 class TestConditionalInterpolate:
-    def test_shapes(self):
-        """Output should be (d,) mean and (d, d) covariance."""
-        nextkey = key_sequence(0)
-        d = 3
-        A_fwd = 0.9 * jnp.eye(d)
-        Q_fwd = 0.1 * jnp.eye(d)
-        A_bwd = 0.9 * jnp.eye(d)
-        Q_bwd = 0.1 * jnp.eye(d)
-        mu_prev = jax.random.normal(nextkey(), (d,))
-        P_prev = 0.5 * jnp.eye(d)
-        mu_next = jax.random.normal(nextkey(), (d,))
-        P_next = 0.5 * jnp.eye(d)
-
-        m, P = conditional_interpolate(
-            A_fwd, Q_fwd, A_bwd, Q_bwd, mu_prev, P_prev, mu_next, P_next
-        )
-        assert m.shape == (d,)
-        assert P.shape == (d, d)
-
-    def test_uncertainty_reduction(self):
-        """Fused estimate should have less uncertainty than forward-only."""
-        d = 2
-        A_fwd = jnp.eye(d)
-        Q_fwd = 0.5 * jnp.eye(d)
-        A_bwd = jnp.eye(d)
-        Q_bwd = 0.5 * jnp.eye(d)
-        mu_prev = jnp.zeros(d)
-        P_prev = jnp.eye(d)
-        mu_next = jnp.ones(d)
-        P_next = jnp.eye(d)
-
-        _, P_fused = conditional_interpolate(
-            A_fwd, Q_fwd, A_bwd, Q_bwd, mu_prev, P_prev, mu_next, P_next
-        )
-
-        # Forward-only prediction covariance
-        P_fwd = A_fwd @ P_prev @ A_fwd.T + Q_fwd
-
-        # Fused should be tighter
-        assert jnp.trace(P_fused) < jnp.trace(P_fwd)
-
-    def test_symmetric_case(self):
-        """Symmetric inputs should give mean at midpoint."""
-        d = 2
-        A = jnp.eye(d)
-        Q = 0.1 * jnp.eye(d)
-        mu_prev = jnp.array([0.0, 0.0])
-        mu_next = jnp.array([2.0, 2.0])
-        P = jnp.eye(d)
-
-        m, _ = conditional_interpolate(A, Q, A, Q, mu_prev, P, mu_next, P)
-
-        # With identical dynamics and noise, mean should be near midpoint
-        assert jnp.allclose(m, jnp.array([1.0, 1.0]), atol=0.3)
-
     def test_psd_covariance(self):
         """Output covariance should be positive definite."""
         nextkey = key_sequence(0)
@@ -86,19 +31,6 @@ class TestConditionalInterpolate:
         )
         eigvals = jnp.linalg.eigvalsh(P_out)
         assert jnp.all(eigvals > -1e-6)
-
-    def test_finite(self):
-        """All outputs should be finite."""
-        nextkey = key_sequence(0)
-        d = 2
-        A = 0.9 * jnp.eye(d)
-        Q = 0.2 * jnp.eye(d)
-        mu = jax.random.normal(nextkey(), (d,))
-        P = 0.5 * jnp.eye(d)
-
-        m, P_out = conditional_interpolate(A, Q, A, Q, mu, P, mu, P)
-        assert jnp.all(jnp.isfinite(m))
-        assert jnp.all(jnp.isfinite(P_out))
 
 
 # ---------------------------------------------------------------------------

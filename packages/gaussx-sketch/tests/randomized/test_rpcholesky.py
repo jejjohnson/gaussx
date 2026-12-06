@@ -99,6 +99,12 @@ def test_float32_stays_float32():
     F, pivots = rp_cholesky(jnp.diag(mat), lambda k: mat[:, k], 5)
     assert F.dtype == jnp.float32
     assert pivots.dtype == jnp.int32
+    # The float32 factor reproduces the Nystrom approximation on its own pivots.
+    C = mat[:, pivots]
+    nystrom = einsum(
+        C, jnp.linalg.solve(mat[pivots][:, pivots], C.T), "i s, s j -> i j"
+    )
+    assert tree_allclose(_gram(F), nystrom, rtol=1e-4, atol=1e-5)
 
 
 def test_jit_and_grad():
@@ -110,7 +116,10 @@ def test_jit_and_grad():
         return jnp.sum(F * F)
 
     g = jax.grad(loss)(mat)
-    assert bool(jnp.all(jnp.isfinite(g)))
+    # Directional derivative along mat itself, against a central difference.
+    eps = 1e-6
+    fd = (loss(mat * (1 + eps)) - loss(mat * (1 - eps))) / (2 * eps)
+    assert jnp.allclose(jnp.vdot(g, mat), fd, rtol=1e-5)
 
 
 def test_bad_arguments_raise():

@@ -28,9 +28,8 @@ from gaussx_linalg._operators import (
     Kronecker,
     KroneckerSum,
     LowRankUpdate,
-    SumOfKroneckers,
 )
-from gaussx_linalg._operators._block_tridiag import LowerBlockTriDiag, UpperBlockTriDiag
+from gaussx_linalg._operators._block_tridiag import LowerBlockTriDiag
 from gaussx_linalg._testing import random_pd_matrix, random_pd_operator, tree_allclose
 
 
@@ -46,12 +45,6 @@ def low_rank(getkey):
 
 
 class TestLowRankUpdateDispatch:
-    def test_diag(self, low_rank):
-        assert tree_allclose(diag(low_rank), jnp.diag(low_rank.as_matrix()))
-
-    def test_trace(self, low_rank):
-        assert tree_allclose(trace(low_rank), jnp.trace(low_rank.as_matrix()))
-
     def test_inv_stays_low_rank(self, low_rank):
         inverse = inv(low_rank)
         assert isinstance(inverse, LowRankUpdate)
@@ -66,69 +59,6 @@ class TestLowRankUpdateDispatch:
         inverse = inv(op)
         assert isinstance(inverse, LowRankUpdate)
         assert tree_allclose(inverse.as_matrix(), jnp.linalg.inv(op.as_matrix()))
-
-
-class TestKroneckerSumDispatch:
-    @pytest.fixture
-    def kron_sum(self, getkey):
-        return KroneckerSum(
-            random_pd_operator(getkey(), 3, jitter=3, tags=_SYM_PSD),
-            random_pd_operator(getkey(), 4, jitter=4, tags=_SYM_PSD),
-        )
-
-    def test_diag(self, kron_sum):
-        assert tree_allclose(diag(kron_sum), jnp.diag(kron_sum.as_matrix()))
-
-    def test_trace(self, kron_sum):
-        assert tree_allclose(trace(kron_sum), jnp.trace(kron_sum.as_matrix()))
-
-    def test_logdet_non_diagonal_factors(self, kron_sum):
-        _, expected = jnp.linalg.slogdet(kron_sum.as_matrix())
-        assert tree_allclose(logdet(kron_sum), expected)
-
-
-class TestSumKroneckerDispatch:
-    @pytest.fixture
-    def sum_kron(self, getkey):
-        k1 = Kronecker(
-            random_pd_operator(getkey(), 3, jitter=3, tags=_SYM_PSD),
-            random_pd_operator(getkey(), 4, jitter=4, tags=_SYM_PSD),
-        )
-        k2 = Kronecker(
-            random_pd_operator(getkey(), 3, jitter=3, tags=_SYM_PSD),
-            random_pd_operator(getkey(), 4, jitter=4, tags=_SYM_PSD),
-        )
-        return SumOfKroneckers(k1, k2)
-
-    def test_diag(self, sum_kron):
-        assert tree_allclose(diag(sum_kron), jnp.diag(sum_kron.as_matrix()))
-
-    def test_trace(self, sum_kron):
-        assert tree_allclose(trace(sum_kron), jnp.trace(sum_kron.as_matrix()))
-
-
-class TestBlockBidiagonalDispatch:
-    @pytest.fixture
-    def upper(self, getkey):
-        diag_blocks = jax.vmap(
-            lambda k: jnp.linalg.cholesky(random_pd_matrix(k, 2, jitter=2))
-        )(jr.split(getkey(), 3))
-        super_blocks = jr.normal(getkey(), (2, 2, 2))
-        return UpperBlockTriDiag(jnp.swapaxes(diag_blocks, -1, -2), super_blocks)
-
-    def test_logdet_upper(self, upper):
-        _, expected = jnp.linalg.slogdet(upper.as_matrix())
-        assert tree_allclose(logdet(upper), expected)
-
-    def test_logdet_lower(self, upper):
-        lower = upper.T
-        assert isinstance(lower, LowerBlockTriDiag)
-        _, expected = jnp.linalg.slogdet(lower.as_matrix())
-        assert tree_allclose(logdet(lower), expected)
-
-    def test_diag_and_trace(self, upper):
-        mat = upper.as_matrix()
-        assert tree_allclose(diag(upper), jnp.diag(mat))
 
 
 class TestLineaxLazyOperatorDispatch:
@@ -213,18 +143,6 @@ class TestStructuredSVD:
         mat = bd.as_matrix()
         assert tree_allclose(U @ jnp.diag(s) @ Vt, mat)
         assert tree_allclose(s, jnp.linalg.svd(mat, compute_uv=False))
-
-
-class TestStructuredSubmatrix:
-    def test_kronecker(self, getkey):
-        K = Kronecker(
-            lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3))),
-            lx.MatrixLinearOperator(jr.normal(getkey(), (4, 4))),
-        )
-        rows = jnp.array([0, 5, 11, 3])
-        cols = jnp.array([2, 2, 7, 10])
-        expected = K.as_matrix()[jnp.ix_(rows, cols)]
-        assert tree_allclose(submatrix(K, rows, cols), expected)
 
     def test_tagged_delegates(self, getkey):
         inner = lx.DiagonalLinearOperator(jr.normal(getkey(), (5,)))

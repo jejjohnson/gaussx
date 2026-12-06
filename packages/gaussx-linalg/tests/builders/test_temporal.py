@@ -164,6 +164,8 @@ class TestAR1:
     def test_dtype_follows_parameters(self):
         Q = gaussx_linalg.ar1_precision(4, jnp.float32(0.5), jnp.float32(1.0))
         assert Q.diagonal.dtype == jnp.float32
+        reference = gaussx_linalg.ar1_precision(4, 0.5, 1.0).as_matrix()
+        assert jnp.allclose(Q.as_matrix(), reference, atol=1e-6)
 
 
 @pytest.mark.x64_only(reason="promotion to float64 needs x64")

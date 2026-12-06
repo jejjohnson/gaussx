@@ -99,16 +99,3 @@ class TestExpectationsToSSM:
         assert tree_allclose(means_rec, means, rtol=1e-6)
         assert tree_allclose(covs_rec, covs, rtol=1e-6)
         assert tree_allclose(cross_covs_rec, cross_covs, rtol=1e-6)
-
-    @pytest.mark.slow
-    def test_shapes(self, getkey):
-        """Recovered shapes should match original."""
-        N, d = 5, 3
-        means, covs, cross_covs = _make_smoothed_marginals(getkey, N, d)
-
-        eta1, eta2 = ssm_to_expectations(means, covs, cross_covs)
-        means_rec, covs_rec, cross_covs_rec = expectations_to_ssm(eta1, eta2)
-
-        assert means_rec.shape == (N, d)
-        assert covs_rec.shape == (N, d, d)
-        assert cross_covs_rec.shape == (N - 1, d, d)

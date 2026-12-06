@@ -36,8 +36,11 @@ class TestSiteNaturalFromTilted:
         cav_var = jnp.abs(random.normal(k4, (N,))) + 0.1
         jit_fn = jax.jit(site_natural_from_tilted)
         nat1, nat2 = jit_fn(tilted_mean, tilted_var, cav_mean, cav_var)
-        assert jnp.all(jnp.isfinite(nat1))
-        assert jnp.all(jnp.isfinite(nat2))
+        # Closed form: Λ = 1/σ_tilt² − 1/σ_cav², Λμ = μ_tilt/σ_tilt² − μ_cav/σ_cav².
+        assert jnp.allclose(nat2, 1 / tilted_var - 1 / cav_var, rtol=1e-6)
+        assert jnp.allclose(
+            nat1, tilted_mean / tilted_var - cav_mean / cav_var, rtol=1e-6
+        )
 
 
 class TestSiteMeanVarFromNatural:
@@ -73,3 +76,9 @@ class TestCavityFromMarginal:
         )
         assert cav_mean.shape == shape
         assert cav_var.shape == shape
+        # Closed form: 1/σ_cav² = 1/σ_marg² − Λ, μ_cav = (μ_marg/σ_marg² − Λμ) σ_cav².
+        expected_prec = 1 / marg_var - site_nat2
+        assert jnp.allclose(cav_var, 1 / expected_prec, rtol=1e-6)
+        assert jnp.allclose(
+            cav_mean, (marg_mean / marg_var - site_nat1) / expected_prec, rtol=1e-6
+        )

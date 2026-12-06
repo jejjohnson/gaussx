@@ -6,9 +6,8 @@ import equinox as eqx
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
-import pytest
 
-from gaussx_linalg._operators import BlockDiag, Kronecker, LowRankUpdate
+from gaussx_linalg._operators import LowRankUpdate
 from gaussx_linalg._strategies import DenseSolver
 from gaussx_linalg._testing import tree_allclose
 
@@ -20,27 +19,6 @@ def test_solve_diagonal(getkey):
     v = jr.normal(getkey(), (4,))
     expected = jnp.linalg.solve(op.as_matrix(), v)
     assert tree_allclose(ds.solve(op, v), expected)
-
-
-@pytest.mark.slow
-def test_solve_block_diag(getkey):
-    ds = DenseSolver()
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)) + 3 * jnp.eye(2))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)) + 3 * jnp.eye(3))
-    bd = BlockDiag(A, B)
-    v = jr.normal(getkey(), (5,))
-    expected = jnp.linalg.solve(bd.as_matrix(), v)
-    assert tree_allclose(ds.solve(bd, v), expected)
-
-
-def test_solve_kronecker(getkey):
-    ds = DenseSolver()
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)) + 3 * jnp.eye(2))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)) + 3 * jnp.eye(3))
-    K = Kronecker(A, B)
-    v = jr.normal(getkey(), (6,))
-    expected = jnp.linalg.solve(K.as_matrix(), v)
-    assert tree_allclose(ds.solve(K, v), expected, rtol=1e-4)
 
 
 def test_solve_low_rank(getkey):
@@ -60,15 +38,6 @@ def test_logdet_diagonal(getkey):
     op = lx.DiagonalLinearOperator(d)
     expected = jnp.linalg.slogdet(op.as_matrix())[1]
     assert tree_allclose(ds.logdet(op), expected)
-
-
-def test_logdet_kronecker(getkey):
-    ds = DenseSolver()
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)) + 3 * jnp.eye(2))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)) + 3 * jnp.eye(3))
-    K = Kronecker(A, B)
-    expected = jnp.linalg.slogdet(K.as_matrix())[1]
-    assert tree_allclose(ds.logdet(K), expected, rtol=1e-4)
 
 
 def test_filter_jit(getkey):

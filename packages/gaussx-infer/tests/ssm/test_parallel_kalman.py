@@ -15,7 +15,7 @@ import jax.random as jr
 import lineax as lx
 import pytest
 
-from gaussx_infer import FilterState, kalman_filter, rts_smoother
+from gaussx_infer import kalman_filter, rts_smoother
 from gaussx_infer._einx import rearrange
 from gaussx_infer._ssm._parallel_kalman import (
     parallel_kalman_filter,
@@ -84,18 +84,6 @@ def test_parallel_rts_matches_sequential(getkey, T):
 
 
 @pytest.mark.slow
-def test_parallel_kf_returns_filter_state(getkey):
-    A, H, Q, R, x0, P0 = _make_model(getkey)
-    obs = jr.normal(getkey(), (5, 2))
-    state = parallel_kalman_filter(A, H, Q, R, obs, x0, P0)
-    assert isinstance(state, FilterState)
-    assert state.filtered_means.shape == (5, 2)
-    assert state.filtered_covs.shape == (5, 2, 2)
-    assert state.predicted_means.shape == (5, 2)
-    assert state.predicted_covs.shape == (5, 2, 2)
-
-
-@pytest.mark.slow
 def test_parallel_kf_sqrt_matches_covariance_form(getkey):
     A, H, Q, R, x0, P0 = _make_model(getkey)
     obs = jr.normal(getkey(), (100, 2))
@@ -161,16 +149,6 @@ def test_parallel_rts_rejects_unknown_form(getkey):
 
     with pytest.raises(ValueError, match="form"):
         parallel_rts_smoother(state, A, form="information")
-
-
-def test_parallel_rts_last_matches_filter(getkey):
-    A, H, Q, R, x0, P0 = _make_model(getkey)
-    T = 8
-    obs = jr.normal(getkey(), (T, 2))
-    state = parallel_kalman_filter(A, H, Q, R, obs, x0, P0)
-    par_means, par_covs = parallel_rts_smoother(state, A)
-    assert tree_allclose(par_means[-1], state.filtered_means[-1], rtol=1e-6)
-    assert tree_allclose(par_covs[-1], state.filtered_covs[-1], rtol=1e-6)
 
 
 # ----------------------------------------------------------------
@@ -329,17 +307,6 @@ def test_parallel_kf_mask_predict_only(getkey):
     assert tree_allclose(par.filtered_means[idx], par.predicted_means[idx], atol=1e-7)
 
 
-@pytest.mark.slow
-def test_parallel_rts_smoother_tv(getkey):
-    A, H, Q, R, x0, P0 = _make_model(getkey)
-    T = 6
-    A_seq = jnp.broadcast_to(A, (T, *A.shape))
-    obs = jr.normal(getkey(), (T, 2))
-    state = parallel_kalman_filter(A_seq, H, Q, R, obs, x0, P0)
-    s_means, _s_covs = parallel_rts_smoother(state, A_seq)
-    assert tree_allclose(s_means[-1], state.filtered_means[-1], rtol=1e-6)
-
-
 # ----------------------------------------------------------------
 # JIT / vmap / grad smoke tests
 # ----------------------------------------------------------------
@@ -406,10 +373,11 @@ def test_parallel_kf_sqrt_jit_vmap_grad(getkey):
 
     log_q = jnp.log(jnp.diag(Q))
     batched = jax.jit(jax.vmap(lambda obs_: fn(obs_, log_q)))(obs_batch)
+    looped = jnp.stack([fn(obs_batch[b], log_q) for b in range(B)])
     grad = jax.grad(lambda log_q_: -fn(obs_batch[0], log_q_))(log_q)
 
     assert batched.shape == (B,)
-    assert jnp.all(jnp.isfinite(batched))
+    assert tree_allclose(batched, looped, rtol=1e-5)
     assert jnp.all(jnp.isfinite(grad))
 
 
@@ -791,8 +759,12 @@ def test_square_root_masked_channels_leave_no_dummy_variance_term():
 
 def test_square_root_mixed_precision_prior():
     """A float32 prior with float64 data is factored in float32 (and promoted)."""
-    (A, H, Q, R, y, m0, _P0), _ = _random_tv_model()
+    (A, H, Q, R, y, m0, P0), _ = _random_tv_model()
+    ref = parallel_kalman_filter(A, H, Q, R, y, m0, P0, square_root=True)
     state = parallel_kalman_filter(
-        A, H, Q, R, y, m0, jnp.zeros((3, 3), jnp.float32), square_root=True
+        A, H, Q, R, y, m0, P0.astype(jnp.float32), square_root=True
     )
     assert jnp.isfinite(state.log_likelihood)
+    assert tree_allclose(state.filtered_means, ref.filtered_means, rtol=1e-4, atol=1e-5)
+    assert tree_allclose(state.filtered_covs, ref.filtered_covs, rtol=1e-4, atol=1e-5)
+    assert tree_allclose(state.log_likelihood, ref.log_likelihood, rtol=1e-4)

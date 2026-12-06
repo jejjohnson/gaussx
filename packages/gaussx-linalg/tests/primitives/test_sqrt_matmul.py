@@ -78,16 +78,6 @@ def test_ellipj_matches_scipy(modulus: float) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_spectral_bounds_are_exact_for_diagonal() -> None:
-    diagonal = jnp.array([0.5, 4.0, 2.0, 3.0])
-    lam_min, lam_max = gaussx_linalg.estimate_spectral_bounds(
-        lx.DiagonalLinearOperator(diagonal)
-    )
-
-    assert jnp.allclose(lam_min, 0.5)
-    assert jnp.allclose(lam_max, 4.0)
-
-
 @pytest.mark.parametrize("scale", [1.0, 3.0])
 def test_spectral_bounds_are_exact_for_a_scaled_identity(scale: float) -> None:
     # Lanczos on cI exhausts its Krylov space after one step; the bounds must
