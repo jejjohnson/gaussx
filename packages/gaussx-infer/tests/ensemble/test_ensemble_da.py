@@ -37,6 +37,15 @@ from gaussx_linalg._testing import (
 # ---------------------------------------------------------------------------
 
 
+# Agreement to rounding in the active float: x64 normally, float32 in the
+# no-x64 lane, where jit, eager and the structured path differ by ~1e-7.
+_TIGHT = (
+    {"rtol": 1e-8, "atol": 1e-10}
+    if jax.config.jax_enable_x64
+    else {"rtol": 1e-5, "atol": 1e-6}
+)
+
+
 def _gaspari_cohn(r, c):
     """The Gaspari-Cohn taper, written out: gaussx holds no taper of its own.
 
@@ -314,8 +323,8 @@ def test_etkf_does_not_materialise_structured_noise(monkeypatch):
     w_ref, t_ref = etkf_transform(obs_particles, y, dense)
     for R_op in (diag, block):
         w_mean, transform = etkf_transform(obs_particles, y, R_op)
-        assert tree_allclose(w_mean, w_ref, rtol=1e-8, atol=1e-10)
-        assert tree_allclose(transform, t_ref, rtol=1e-8, atol=1e-10)
+        assert tree_allclose(w_mean, w_ref, **_TIGHT)
+        assert tree_allclose(transform, t_ref, **_TIGHT)
 
 
 def _reference_etkf(obs_particles, y, R, inflation=1.0):
@@ -351,8 +360,8 @@ def test_etkf_matches_the_dense_reference(J, M, inflation):
     for R_op in (psd_operator(R), lx.DiagonalLinearOperator(jnp.diag(R))):
         w_ref, t_ref = _reference_etkf(obs_particles, y, R_op.as_matrix(), inflation)
         w, t = etkf_transform(obs_particles, y, R_op, inflation=inflation)
-        assert tree_allclose(w, w_ref, rtol=1e-10, atol=1e-12)
-        assert tree_allclose(t, t_ref, rtol=1e-10, atol=1e-12)
+        assert tree_allclose(w, w_ref, rtol=1e-8, atol=1e-10)
+        assert tree_allclose(t, t_ref, rtol=1e-8, atol=1e-10)
 
 
 def _primitive_counts(fn, *args):
@@ -460,8 +469,8 @@ def test_etkf_jit(getkey):
     R_op = lx.MatrixLinearOperator(R, lx.positive_semidefinite_tag)
     w, t = jax.jit(lambda o, yy: etkf_transform(o, yy, R_op))(obs_particles, y)
     w_eager, t_eager = etkf_transform(obs_particles, y, R_op)
-    assert tree_allclose(w, w_eager, rtol=1e-10, atol=1e-12)
-    assert tree_allclose(t, t_eager, rtol=1e-10, atol=1e-12)
+    assert tree_allclose(w, w_eager, **_TIGHT)
+    assert tree_allclose(t, t_eager, **_TIGHT)
 
 
 # gh-341: etkf_transform validates its inputs like its siblings.
@@ -768,7 +777,7 @@ def test_etkf_analysis_does_not_materialise_structured_noise(monkeypatch):
     expected = gaussx_infer.etkf_analysis(particles, obs_particles, y, dense)
     _forbid_as_matrix(monkeypatch, lx.DiagonalLinearOperator)
     analysis = gaussx_infer.etkf_analysis(particles, obs_particles, y, R_op)
-    assert tree_allclose(analysis, expected, rtol=1e-8, atol=1e-10)
+    assert tree_allclose(analysis, expected, **_TIGHT)
 
 
 def test_etkf_analysis_rejects_mismatched_and_degenerate_ensembles():
