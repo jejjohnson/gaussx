@@ -173,6 +173,10 @@ def test_float32_stays_float32() -> None:
     )
     assert posterior.mean.dtype == jnp.float32
     assert posterior.cov.as_matrix().dtype == jnp.float32
+    # the mean is the third CG iterate, to float32 round-off
+    np.testing.assert_allclose(
+        posterior.mean, _cg_iterate(matrix, b, 3), rtol=1e-4, atol=1e-4
+    )
 
 
 @pytest.mark.parametrize(

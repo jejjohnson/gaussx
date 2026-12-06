@@ -5,7 +5,6 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 import jax.random as jr
-import lineax as lx
 
 import gaussx_infer
 from gaussx_linalg import frobenius_norm
@@ -14,19 +13,6 @@ from gaussx_linalg._testing import default_tolerances, tree_allclose
 
 class TestFrobeniusLowRank:
     """‖A₀ + U D Vᵀ‖_F against the dense norm, by the k × k Gram route (gh-694)."""
-
-    @staticmethod
-    def _bases(key, size=6):
-        return {
-            "zero": lx.DiagonalLinearOperator(jnp.zeros(size)),
-            "diagonal": lx.DiagonalLinearOperator(jr.normal(key, (size,))),
-            "identity": lx.IdentityLinearOperator(
-                jax.eval_shape(lambda: jnp.zeros(size))
-            ),
-            "scaled_identity": 2.5
-            * lx.IdentityLinearOperator(jax.eval_shape(lambda: jnp.zeros(size))),
-            "dense": lx.MatrixLinearOperator(jr.normal(key, (size, size))),
-        }
 
     def test_an_ensemble_covariance_forms_no_state_sized_matrix(self):
         """No N × N array in the jaxpr, value or gradient, for N = 1e4."""

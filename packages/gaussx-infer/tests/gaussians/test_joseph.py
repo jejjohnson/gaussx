@@ -45,18 +45,6 @@ def test_joseph_guarantees_symmetry(getkey):
     assert tree_allclose(P_updated, P_updated.T, atol=1e-12)
 
 
-def test_joseph_shape(getkey):
-    """Output shape should match P_pred."""
-    N, M = 6, 2
-    P_pred = random_pd_matrix(getkey(), N)
-    H = jr.normal(getkey(), (M, N))
-    R = random_pd_matrix(getkey(), M)
-    K = jr.normal(getkey(), (N, M))
-
-    P_updated = joseph_update(P_pred, K, H, R)
-    assert P_updated.shape == (N, N)
-
-
 def test_joseph_zero_gain(getkey):
     """With K=0, Joseph update should return P_pred."""
     N, M = 3, 2

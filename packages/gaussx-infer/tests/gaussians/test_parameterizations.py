@@ -273,9 +273,15 @@ class TestGradient:
             eta1, eta2 = mean_chol_to_natural(mu, S_sqrt)
             return jnp.sum(eta1**2) + jnp.sum(eta2**2)
 
+        def dense_loss(mu, S_sqrt):
+            # cho_solve reads only the lower triangle of the factor
+            precision = jnp.linalg.inv(jnp.tril(S_sqrt) @ jnp.tril(S_sqrt).T)
+            return jnp.sum((precision @ mu) ** 2) + jnp.sum((-0.5 * precision) ** 2)
+
         g_mu, g_sqrt = jax.grad(loss, argnums=(0, 1))(mu, S_sqrt)
-        assert jnp.all(jnp.isfinite(g_mu))
-        assert jnp.all(jnp.isfinite(g_sqrt))
+        want_mu, want_sqrt = jax.grad(dense_loss, argnums=(0, 1))(mu, S_sqrt)
+        assert tree_allclose(g_mu, want_mu, rtol=1e-4)
+        assert tree_allclose(g_sqrt, want_sqrt, rtol=1e-4)
 
     def test_grad_natural_to_meanvar(self, getkey):
         N = 3
@@ -288,6 +294,18 @@ class TestGradient:
             mu_rec, S_sqrt_rec = natural_to_mean_chol(eta1, eta2)
             return jnp.sum(mu_rec**2) + jnp.sum(S_sqrt_rec**2)
 
-        g1, g2 = jax.grad(loss, argnums=(0, 1))(eta1, eta2)
-        assert jnp.all(jnp.isfinite(g1))
-        assert jnp.all(jnp.isfinite(g2))
+        def dense_loss(eta1, eta2):
+            # the density is symmetric in eta2, so differentiate its symmetric part
+            eta2 = 0.5 * (eta2 + eta2.T)
+            covariance = jnp.linalg.inv(-2.0 * eta2)
+            mu_rec = covariance @ eta1
+            factor = jnp.linalg.cholesky(covariance)
+            return jnp.sum(mu_rec**2) + jnp.sum(factor**2)
+
+        def sym_loss(eta1, eta2):
+            return loss(eta1, 0.5 * (eta2 + eta2.T))
+
+        g1, g2 = jax.grad(sym_loss, argnums=(0, 1))(eta1, eta2)
+        want1, want2 = jax.grad(dense_loss, argnums=(0, 1))(eta1, eta2)
+        assert tree_allclose(g1, want1, rtol=1e-4)
+        assert tree_allclose(g2, want2, rtol=1e-4)
