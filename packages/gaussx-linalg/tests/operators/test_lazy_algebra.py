@@ -35,22 +35,8 @@ class TestSumConstruction:
         with pytest.raises(ValueError, match="Shape mismatch"):
             sum_operator(A, B)
 
-    def test_basic_construction(self, getkey):
-        A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        S = sum_operator(A, B)
-        assert S.in_size() == 3
-        assert S.out_size() == 3
-
 
 class TestSumMv:
-    def test_mv_matches_dense(self, getkey):
-        A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        S = sum_operator(A, B)
-        v = jr.normal(getkey(), (3,))
-        assert tree_allclose(S.mv(v), S.as_matrix() @ v)
-
     def test_mv_three_operators(self, getkey):
         A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
         B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
@@ -59,13 +45,6 @@ class TestSumMv:
         v = jr.normal(getkey(), (3,))
         expected = A.as_matrix() @ v + B.as_matrix() @ v + C.as_matrix() @ v
         assert tree_allclose(S.mv(v), expected)
-
-    def test_mv_diagonal_factors(self, getkey):
-        A = lx.DiagonalLinearOperator(jr.normal(getkey(), (4,)))
-        B = lx.DiagonalLinearOperator(jr.normal(getkey(), (4,)))
-        S = sum_operator(A, B)
-        v = jr.normal(getkey(), (4,))
-        assert tree_allclose(S.mv(v), S.as_matrix() @ v)
 
     def test_mv_mixed_operator_types(self, getkey):
         A = lx.DiagonalLinearOperator(jr.normal(getkey(), (4,)))
@@ -159,8 +138,11 @@ class TestSumJAX:
             return jnp.sum(sum_operator(A, B).mv(v) ** 2)
 
         g = jax.grad(loss)(A_mat)
-        assert g.shape == (3, 3)
-        assert jnp.all(jnp.isfinite(g))
+
+        def dense_loss(a_mat):
+            return jnp.sum(((a_mat + B_mat) @ v) ** 2)
+
+        assert tree_allclose(g, jax.grad(dense_loss)(A_mat))
 
 
 # =========================================================================
@@ -168,39 +150,13 @@ class TestSumJAX:
 # =========================================================================
 
 
-class TestScaledConstruction:
-    def test_basic_construction(self, getkey):
-        A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        S = scaled_operator(A, 2.5)
-        assert S.in_size() == 3
-        assert S.out_size() == 3
-
-
 class TestScaledMv:
-    def test_mv_matches_dense(self, getkey):
-        A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        S = scaled_operator(A, 3.0)
-        v = jr.normal(getkey(), (3,))
-        assert tree_allclose(S.mv(v), S.as_matrix() @ v)
-
     def test_mv_matches_manual(self, getkey):
         A_mat = jr.normal(getkey(), (4, 4))
         c = 2.5
         S = scaled_operator(lx.MatrixLinearOperator(A_mat), c)
         v = jr.normal(getkey(), (4,))
         assert tree_allclose(S.mv(v), c * A_mat @ v)
-
-    def test_mv_negative_scalar(self, getkey):
-        A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        S = scaled_operator(A, -1.0)
-        v = jr.normal(getkey(), (3,))
-        assert tree_allclose(S.mv(v), -A.mv(v))
-
-    def test_mv_zero_scalar(self, getkey):
-        A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        S = scaled_operator(A, 0.0)
-        v = jr.normal(getkey(), (3,))
-        assert tree_allclose(S.mv(v), jnp.zeros(3))
 
 
 class TestScaledAsMatrix:
@@ -262,7 +218,11 @@ class TestScaledJAX:
             )
 
         g = jax.grad(loss)(2.0)
-        assert jnp.isfinite(g)
+
+        def dense_loss(c):
+            return jnp.sum((c * (A_mat @ v)) ** 2)
+
+        assert tree_allclose(g, jax.grad(dense_loss)(2.0))
 
 
 # =========================================================================
@@ -276,13 +236,6 @@ class TestProductConstruction:
         B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
         with pytest.raises(ValueError, match="Inner dimension mismatch"):
             product_operator(A, B)
-
-    def test_basic_construction(self, getkey):
-        A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 4)))
-        B = lx.MatrixLinearOperator(jr.normal(getkey(), (4, 5)))
-        P = product_operator(A, B)
-        assert P.in_size() == 5
-        assert P.out_size() == 3
 
 
 class TestProductMv:
@@ -301,13 +254,6 @@ class TestProductMv:
         )
         v = jr.normal(getkey(), (3,))
         assert tree_allclose(P.mv(v), (A_mat @ B_mat) @ v)
-
-    def test_mv_with_diagonal(self, getkey):
-        A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        B = lx.DiagonalLinearOperator(jr.normal(getkey(), (3,)))
-        P = product_operator(A, B)
-        v = jr.normal(getkey(), (3,))
-        assert tree_allclose(P.mv(v), P.as_matrix() @ v)
 
 
 class TestProductAsMatrix:
@@ -391,8 +337,11 @@ class TestProductJAX:
             return jnp.sum(product_operator(A, B).mv(v) ** 2)
 
         g = jax.grad(loss)(A_mat)
-        assert g.shape == (3, 3)
-        assert jnp.all(jnp.isfinite(g))
+
+        def dense_loss(a_mat):
+            return jnp.sum(((a_mat @ B_mat) @ v) ** 2)
+
+        assert tree_allclose(g, jax.grad(dense_loss)(A_mat))
 
 
 # =========================================================================

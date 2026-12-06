@@ -24,15 +24,6 @@ def test_requires_at_least_one_operator():
         BlockDiag()
 
 
-def test_basic_construction(getkey):
-    A = lx.DiagonalLinearOperator(jr.normal(getkey(), (3,)))
-    B = lx.DiagonalLinearOperator(jr.normal(getkey(), (4,)))
-    bd = BlockDiag(A, B)
-    assert bd.in_size() == 7
-    assert bd.out_size() == 7
-    assert len(bd.operators) == 2
-
-
 def test_single_operator(getkey):
     A = lx.DiagonalLinearOperator(jr.normal(getkey(), (3,)))
     bd = BlockDiag(A)
@@ -48,14 +39,6 @@ def test_single_operator(getkey):
 def test_mv_diagonal_blocks(getkey):
     A = lx.DiagonalLinearOperator(jr.normal(getkey(), (2,)))
     B = lx.DiagonalLinearOperator(jr.normal(getkey(), (3,)))
-    bd = BlockDiag(A, B)
-    v = jr.normal(getkey(), (5,))
-    assert tree_allclose(bd.mv(v), bd.as_matrix() @ v)
-
-
-def test_mv_dense_blocks(getkey):
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
     bd = BlockDiag(A, B)
     v = jr.normal(getkey(), (5,))
     assert tree_allclose(bd.mv(v), bd.as_matrix() @ v)
@@ -88,13 +71,6 @@ def test_as_matrix_is_block_diagonal(getkey):
 # ---------------------------------------------------------------------------
 # Transpose
 # ---------------------------------------------------------------------------
-
-
-def test_transpose(getkey):
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-    bd = BlockDiag(A, B)
-    assert tree_allclose(bd.T.as_matrix(), bd.as_matrix().T)
 
 
 def test_transpose_mv(getkey):

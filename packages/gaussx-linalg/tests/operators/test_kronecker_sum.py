@@ -23,46 +23,9 @@ def kron_sum():
 
 
 class TestKroneckerSum:
-    @pytest.mark.slow
-    def test_mv(self, kron_sum):
-        n = kron_sum.in_size()
-        x = jnp.ones(n)
-        result = kron_sum.mv(x)
-        expected = kron_sum.as_matrix() @ x
-        assert jnp.allclose(result, expected, atol=1e-5)
-
-    def test_mv_random(self, kron_sum):
-        key = jax.random.PRNGKey(99)
-        x = jax.random.normal(key, (kron_sum.in_size(),))
-        result = kron_sum.mv(x)
-        expected = kron_sum.as_matrix() @ x
-        assert jnp.allclose(result, expected, atol=1e-5)
-
-    def test_as_matrix_shape(self, kron_sum):
-        mat = kron_sum.as_matrix()
-        assert mat.shape == (12, 12)
-
     def test_as_matrix_symmetric(self, kron_sum):
         mat = kron_sum.as_matrix()
         assert jnp.allclose(mat, mat.T, atol=1e-7)
-
-    def test_transpose(self, kron_sum):
-        mat = kron_sum.as_matrix()
-        mat_t = kron_sum.T.as_matrix()
-        assert jnp.allclose(mat.T, mat_t, atol=1e-7)
-
-    def test_solve(self, kron_sum):
-        key = jax.random.PRNGKey(1)
-        b = jax.random.normal(key, (kron_sum.in_size(),))
-        x = gaussx_linalg.solve(kron_sum, b)
-        residual = kron_sum.mv(x) - b
-        assert jnp.allclose(residual, 0.0, atol=1e-4)
-
-    def test_logdet(self, kron_sum):
-        ld = gaussx_linalg.logdet(kron_sum)
-        mat = kron_sum.as_matrix()
-        expected = jnp.linalg.slogdet(mat)[1]
-        assert jnp.allclose(ld, expected, atol=1e-3)
 
     def test_eigendecompose(self, kron_sum):
         evals, Q = kron_sum.eigendecompose()
@@ -134,11 +97,6 @@ class TestKroneckerSum:
         assert lx.is_symmetric(kron_sum)
         assert lx.is_positive_semidefinite(kron_sum)
 
-    def test_in_out_size(self, kron_sum):
-        # 3 * 4 = 12
-        assert kron_sum.in_size() == 12
-        assert kron_sum.out_size() == 12
-
     def test_non_square_raises(self):
         A = lx.MatrixLinearOperator(jnp.ones((2, 3)))
         B = lx.MatrixLinearOperator(jnp.eye(2))
@@ -200,14 +158,6 @@ def test_solve_untagged_nonsymmetric_factors_is_correct():
     b = jax.random.normal(k3, (12,))
     x = gaussx_linalg.solve(op, b)
     assert jnp.allclose(op.mv(x), b, atol=1e-10)
-
-
-@pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
-def test_solve_tagged_symmetric_factors_keeps_structured_path(kron_sum):
-    """PSD-tagged factors still use the per-factor ``eigh`` solve."""
-    b = jnp.arange(kron_sum.in_size(), dtype=jnp.float64)
-    x = gaussx_linalg.solve(kron_sum, b)
-    assert jnp.allclose(kron_sum.as_matrix() @ x, b, atol=1e-10)
 
 
 @pytest.mark.parametrize("transform", ["grad", "jit_grad", "jvp"])

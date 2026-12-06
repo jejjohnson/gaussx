@@ -27,11 +27,13 @@ class TestCreateGrid:
 
 
 class TestGridData:
-    def test_shape(self):
-        """Cartesian product has correct shape."""
+    def test_cartesian_product_row_major(self):
+        """Rows are the Cartesian product, the last axis varying fastest."""
         grid = create_grid([5, 10], [(-1.0, 1.0), (0.0, 2.0)])
         data = grid_data(grid)
         assert data.shape == (50, 2)
+        assert jnp.allclose(data[:, 0], jnp.repeat(grid[0], 10))
+        assert jnp.allclose(data[:, 1], jnp.tile(grid[1], 5))
 
     def test_1d(self):
         """1-D grid data is just the grid points reshaped."""

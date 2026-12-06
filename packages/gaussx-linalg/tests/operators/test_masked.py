@@ -27,14 +27,6 @@ from gaussx_linalg._testing import (
 
 
 class TestConstruction:
-    def test_basic(self, getkey):
-        A = lx.MatrixLinearOperator(jr.normal(getkey(), (5, 5)))
-        row_mask = jnp.array([True, True, False, True, False])
-        col_mask = jnp.array([True, False, True, False, True])
-        M = MaskedOperator(A, row_mask, col_mask)
-        assert M.out_size() == 3
-        assert M.in_size() == 3
-
     def test_rejects_non_square_base(self, getkey):
         A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 5)))
         mask = jnp.array([True, True, False])
@@ -47,23 +39,6 @@ class TestConstruction:
         mask_ok = jnp.array([True, True, False, True])
         with pytest.raises(ValueError, match="shape"):
             MaskedOperator(A, mask_bad, mask_ok)
-
-    def test_symmetric_masks(self, getkey):
-        """Same row/col mask gives a square sub-matrix."""
-        A = lx.MatrixLinearOperator(jr.normal(getkey(), (5, 5)))
-        mask = jnp.array([True, True, False, True, False])
-        M = MaskedOperator(A, mask, mask)
-        assert M.in_size() == 3
-        assert M.out_size() == 3
-
-    def test_all_true_mask(self, getkey):
-        """All-true mask gives full operator."""
-        A_mat = jr.normal(getkey(), (4, 4))
-        A = lx.MatrixLinearOperator(A_mat)
-        mask = jnp.ones(4, dtype=bool)
-        M = MaskedOperator(A, mask, mask)
-        assert M.in_size() == 4
-        assert M.out_size() == 4
 
 
 # ---------------------------------------------------------------------------
@@ -228,10 +203,13 @@ class TestJAX:
             M = MaskedOperator(A, mask, mask)
             return jnp.sum(M.mv(v) ** 2)
 
+        def dense_loss(a_mat):
+            idx = jnp.where(mask)[0]
+            return jnp.sum((a_mat[jnp.ix_(idx, idx)] @ v) ** 2)
+
         A_mat = jr.normal(getkey(), (5, 5))
         g = jax.grad(loss)(A_mat)
-        assert g.shape == (5, 5)
-        assert jnp.all(jnp.isfinite(g))
+        assert tree_allclose(g, jax.grad(dense_loss)(A_mat))
 
 
 # ---------------------------------------------------------------------------

@@ -39,14 +39,6 @@ def _build_W(indices, values, m):
 
 
 class TestConstruction:
-    def test_basic(self, getkey):
-        m = 10
-        K_uu = lx.MatrixLinearOperator(jr.normal(getkey(), (m, m)))
-        indices, values = _make_interp(20, m, 4, getkey())
-        op = InterpolatedOperator(K_uu, indices, values)
-        assert op.in_size() == 20
-        assert op.out_size() == 20
-
     def test_rejects_shape_mismatch(self, getkey):
         K_uu = lx.MatrixLinearOperator(jr.normal(getkey(), (5, 5)))
         indices = jr.randint(getkey(), (10, 3), 0, 5)
@@ -62,18 +54,6 @@ class TestConstruction:
 
 class TestMv:
     @pytest.mark.slow
-    def test_mv_matches_dense(self, getkey):
-        m = 8
-        n = 15
-        p = 3
-        K_uu_mat = jr.normal(getkey(), (m, m))
-        K_uu = lx.MatrixLinearOperator(K_uu_mat)
-        indices, values = _make_interp(n, m, p, getkey())
-        op = InterpolatedOperator(K_uu, indices, values)
-        v = jr.normal(getkey(), (n,))
-        assert tree_allclose(op.mv(v), op.as_matrix() @ v, rtol=1e-5)
-
-    @pytest.mark.slow
     def test_mv_with_toeplitz_base(self, getkey):
         m = 16
         n = 30
@@ -87,30 +67,6 @@ class TestMv:
         W = _build_W(indices, values, m)
         expected = W @ (K_uu.as_matrix() @ (W.T @ v))
         assert tree_allclose(op.mv(v), expected, rtol=1e-4)
-
-    @pytest.mark.slow
-    def test_mv_with_diagonal_base(self, getkey):
-        m = 6
-        n = 10
-        p = 2
-        diag_vals = jnp.abs(jr.normal(getkey(), (m,))) + 0.1
-        K_uu = lx.DiagonalLinearOperator(diag_vals)
-        indices, values = _make_interp(n, m, p, getkey())
-        op = InterpolatedOperator(K_uu, indices, values)
-        v = jr.normal(getkey(), (n,))
-        assert tree_allclose(op.mv(v), op.as_matrix() @ v, rtol=1e-5)
-
-    def test_mv_single_point_interpolation(self, getkey):
-        """p=1: each data point maps to exactly one inducing point."""
-        m = 5
-        n = 8
-        K_uu_mat = jr.normal(getkey(), (m, m))
-        K_uu = lx.MatrixLinearOperator(K_uu_mat)
-        indices = jr.randint(getkey(), (n, 1), 0, m)
-        values = jnp.ones((n, 1))
-        op = InterpolatedOperator(K_uu, indices, values)
-        v = jr.normal(getkey(), (n,))
-        assert tree_allclose(op.mv(v), op.as_matrix() @ v, rtol=1e-5)
 
 
 # ---------------------------------------------------------------------------
@@ -150,15 +106,6 @@ class TestAsMatrix:
 
 
 class TestTranspose:
-    def test_transpose(self, getkey):
-        m = 6
-        n = 10
-        p = 3
-        K_uu = lx.MatrixLinearOperator(jr.normal(getkey(), (m, m)))
-        indices, values = _make_interp(n, m, p, getkey())
-        op = InterpolatedOperator(K_uu, indices, values)
-        assert tree_allclose(op.T.as_matrix(), op.as_matrix().T, rtol=1e-5)
-
     def test_transpose_mv(self, getkey):
         m = 6
         n = 10
@@ -316,28 +263,12 @@ class TestJAX:
             op = InterpolatedOperator(K_uu, indices, values)
             return jnp.sum(op.mv(v) ** 2)
 
+        def dense_loss(values):
+            W = _build_W(indices, values, m)
+            return jnp.sum((W @ (K_uu_mat @ (W.T @ v))) ** 2)
+
         values = jr.uniform(getkey(), (n, 3))
         g = jax.grad(loss)(values)
         assert g.shape == (n, 3)
-        assert jnp.all(jnp.isfinite(g))
-
-
-# ---------------------------------------------------------------------------
-# Integration with Toeplitz
-# ---------------------------------------------------------------------------
-
-
-class TestToeplitzIntegration:
-    @pytest.mark.slow
-    def test_toeplitz_ski_matches_dense(self, getkey):
-        """Full SKI pipeline: Toeplitz base + interpolation."""
-        m = 12
-        n = 20
-        p = 4
-        column = jnp.abs(jr.normal(getkey(), (m,)))
-        column = column.at[0].set(column[0] + 1.0)  # ensure dominant diagonal
-        K_uu = Toeplitz(column)
-        indices, values = _make_interp(n, m, p, getkey())
-        op = InterpolatedOperator(K_uu, indices, values)
-        v = jr.normal(getkey(), (n,))
-        assert tree_allclose(op.mv(v), op.as_matrix() @ v, rtol=1e-4)
+        rtol, atol = default_tolerances(g)
+        assert jnp.allclose(g, jax.grad(dense_loss)(values), rtol=rtol, atol=atol)

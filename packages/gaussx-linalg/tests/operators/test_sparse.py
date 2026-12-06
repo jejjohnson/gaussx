@@ -177,6 +177,7 @@ class TestConstruction:
             np.array([0]), np.array([0]), jnp.array([2]), (1, 1)
         )
         assert jnp.issubdtype(op.values.dtype, jnp.floating)
+        assert jnp.allclose(op.as_matrix(), jnp.array([[2.0]]))
 
     def test_values_shape_checked(self, small_laplacian):
         with pytest.raises(ValueError, match="shape"):
@@ -199,6 +200,8 @@ class TestConstruction:
         assert op.mv(x).dtype == jnp.float32
         assert op.as_matrix().dtype == jnp.float32
         assert gaussx_linalg.diag(op).dtype == jnp.float32
+        reference = small_laplacian.mv(x.astype(small_laplacian.values.dtype))
+        assert jnp.allclose(op.mv(x), reference, rtol=1e-5, atol=1e-5)
 
 
 # ---------------------------------------------------------------------------

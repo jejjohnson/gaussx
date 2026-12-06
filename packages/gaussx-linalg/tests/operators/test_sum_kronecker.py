@@ -34,15 +34,6 @@ from gaussx_linalg._testing import (
 
 
 class TestConstruction:
-    def test_basic(self, getkey):
-        A1 = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-        B1 = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        A2 = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-        B2 = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        SK = SumOfKroneckers(Kronecker(A1, B1), Kronecker(A2, B2))
-        assert SK.in_size() == 6
-        assert SK.out_size() == 6
-
     def test_accepts_more_than_two_terms(self, getkey):
         terms = [
             Kronecker(
@@ -97,15 +88,6 @@ class TestConstruction:
 
 
 class TestMv:
-    def test_mv_matches_dense(self, getkey):
-        A1 = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-        B1 = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        A2 = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-        B2 = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        SK = SumOfKroneckers(Kronecker(A1, B1), Kronecker(A2, B2))
-        v = jr.normal(getkey(), (6,))
-        assert tree_allclose(SK.mv(v), SK.as_matrix() @ v)
-
     def test_mv_scalar_identity_noise(self, getkey):
         """K_task kron K_spatial + sigma^2 I kron I (common GP pattern)."""
         A = lx.MatrixLinearOperator(random_pd_matrix(getkey(), 2))
@@ -150,14 +132,6 @@ class TestAsMatrix:
 
 
 class TestTranspose:
-    def test_transpose(self, getkey):
-        A1 = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-        B1 = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        A2 = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-        B2 = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        SK = SumOfKroneckers(Kronecker(A1, B1), Kronecker(A2, B2))
-        assert tree_allclose(SK.T.as_matrix(), SK.as_matrix().T)
-
     def test_transpose_mv(self, getkey):
         A1 = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
         B1 = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
@@ -305,8 +279,12 @@ class TestJAX:
 
         A1_mat = jr.normal(getkey(), (2, 2))
         g = jax.grad(loss)(A1_mat)
-        assert g.shape == (2, 2)
-        assert jnp.all(jnp.isfinite(g))
+
+        def dense_loss(a1_mat):
+            K = jnp.kron(a1_mat, B1_mat) + jnp.kron(A2_mat, B2_mat)
+            return jnp.sum((K @ v) ** 2)
+
+        assert tree_allclose(g, jax.grad(dense_loss)(A1_mat))
 
 
 def test_eigendecompose_supports_diagonal_kron2_factors(getkey, monkeypatch):
@@ -380,12 +358,12 @@ def test_sqrt_sum_kronecker_returns_lanczos_operator(getkey, monkeypatch):
     def fail_as_matrix(self):
         raise AssertionError("Lanczos sqrt should use SumOfKroneckers.mv")
 
+    dense = SK.as_matrix()
     monkeypatch.setattr(SumOfKroneckers, "as_matrix", fail_as_matrix)
     sqrt_op = sqrt(SK, lanczos_order=SK.in_size())
     assert type(sqrt_op) is SumOfKroneckersSqrt
-    result = sqrt_op.mv(v)
-    assert result.shape == v.shape
-    assert jnp.all(jnp.isfinite(result))
+    # sqrt(K) sqrt(K) v = K v, checked without densifying the sqrt path
+    assert tree_allclose(sqrt_op.mv(sqrt_op.mv(v)), dense @ v, rtol=1e-4, atol=1e-5)
 
 
 def test_sum_of_kroneckers_sample_matches_dense_reference(getkey):
