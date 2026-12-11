@@ -52,7 +52,7 @@ x = gl.solve(A, b)
 x_cg = gl.solve(A, b, solver=gl.CGSolver())
 ```
 
-None of it is a new framework. Every operator subclasses [lineax](https://github.com/patrick-kidger/lineax)'s `AbstractLinearOperator` and registers lineax's predicates, so lineax's own solvers accept it, and every operator and strategy is an [equinox](https://github.com/patrick-kidger/equinox) module, so it passes through `jit`, `grad` and `vmap`. The stochastic trace and diagonal estimates, the Lanczos and Golub–Kahan decompositions behind the SLQ log-determinants, the matrix functions behind `sqrt` and LSMR come from [matfree](https://github.com/pnkraemer/matfree). The Nyström and partial-Cholesky preconditioners, sketch-and-precondition least squares and the randomized routes of `eig`, `svd` and `root_decomposition` take their factors from [gaussx-sketch](../gaussx-sketch/README.md).
+None of it is a new framework. Every operator subclasses [lineax](https://github.com/patrick-kidger/lineax)'s `AbstractLinearOperator` and registers lineax's predicates, so lineax's own solvers accept it, and every operator and strategy is an [equinox](https://github.com/patrick-kidger/equinox) module, so it passes through `jit`, `grad` and `vmap`. The stochastic trace and diagonal estimates, the Lanczos and Golub–Kahan decompositions behind the SLQ log-determinants, the matrix functions behind `sqrt` and LSMR come from [matfree](https://github.com/pnkraemer/matfree). The partial eigendecomposition of `eig` and the Krylov route of `matrix_function` run their own Lanczos loop instead, which restarts from a fresh orthogonal vector where matfree's breaks down near full rank. The Nyström and partial-Cholesky preconditioners, sketch-and-precondition least squares and the randomized routes of `eig`, `svd` and `root_decomposition` take their factors from [gaussx-sketch](../gaussx-sketch/README.md).
 
 gaussx-linalg is one package of the gaussx workspace; the [workspace README](../../README.md) introduces the others, [gaussx-sketch](../gaussx-sketch/README.md) below it and [gaussx-infer](../gaussx-infer/README.md), which builds Gaussian inference on it.
 
@@ -62,6 +62,7 @@ gaussx-linalg is one package of the gaussx workspace; the [workspace README](../
 
 - 🧱 **Structure is a type**: `Kronecker`, `KroneckerSum`, `SumOfKroneckers`, `BlockDiag`, `BlockTriDiag`, `LowRankUpdate`, `DiagonalizedOperator`, `Toeplitz`, `InterpolatedOperator`, `MaskedOperator` and `SparseOperator`, with lazy sums, scalings and products.
 - 🔀 **One verb per operation**: `solve`, `logdet`, `cholesky`, `diag`, `trace`, `sqrt`, `inv`, `eig` and `svd` look at the operator's type first and fall back to a dense computation only when no structure applies, warning with `DenseFallbackWarning` when they densify a structured operator.
+- 🔭 **Matrix-free spectral and curvature tools**: `matrix_function(fn, A)` returns $`f(\mathbf{A})`$ as an operator (per block, through a factored eigenbasis, or by Lanczos as a `KrylovFunction`), `hessian_operator(f, θ)` is $`\nabla^2 f`$ applied by Hessian-vector products, `eig` finds the largest or the smallest eigenpairs, and `eig_with_info`, `diag_with_info`, `diag_inv_with_info` and `trace_with_info` return the residuals or the standard error with the answer.
 - 💤 **Lazy where it can be**: `cholesky`, `sqrt` and `inv` return operators (the Cholesky of a Kronecker product is the Kronecker product of the factors' Choleskys), so a chain of them never forms a dense matrix.
 - 🎚️ **Numerics as an argument**: `solver=` takes `DenseSolver`, `CGSolver`, `PreconditionedCGSolver`, `MINRESSolver`, `LSMRSolver`, `BBMMSolver`, `MultigridSolver` or `SparseCholeskySolver`, and `ComposedSolver` pairs any solve strategy with any log-determinant strategy (`SLQLogdet`, `NystromLogdet`, `DenseLogdet`).
 - 🧮 **Sparse matrices**: `SparseOperator` on a static pattern, with a symbolic and a numeric sparse Cholesky and a solve with its own gradient rule.
@@ -165,14 +166,15 @@ This prints `863.343968 2.3e-13 1.7e-14 8.6e-11`: the log-determinant from the d
   </picture>
 </p>
 
-gaussx-linalg has one public namespace, `gaussx_linalg`, with 173 names:
+gaussx-linalg has one public namespace, `gaussx_linalg`, with 182 names:
 
 | Area | Symbols | Notes |
 |---|---|---|
-| Operators | `Kronecker`, `KroneckerSum`, `SumOfKroneckers`, `BlockDiag`, `BlockTriDiag`, `LowRankUpdate`, `DiagonalizedOperator`, `Toeplitz`, `InterpolatedOperator`, `MaskedOperator`, `SparseOperator`, `circulant`, `low_rank_plus_diag`, `sum_operator`, `product_operator` | 40 names; every one is a lineax operator with its predicates registered |
+| Operators | `Kronecker`, `KroneckerSum`, `SumOfKroneckers`, `BlockDiag`, `BlockTriDiag`, `LowRankUpdate`, `DiagonalizedOperator`, `Toeplitz`, `InterpolatedOperator`, `MaskedOperator`, `SparseOperator`, `KrylovFunction`, `circulant`, `low_rank_plus_diag`, `sum_operator`, `product_operator` | 41 names; every one is a lineax operator with its predicates registered |
 | Tags | `kronecker_tag`, `low_rank_tag`, `block_diagonal_tag`, `is_kronecker`, `is_low_rank`, `is_block_tridiagonal` | gaussx's structure tags and predicates, beside the lineax ones it re-exports |
-| Primitives | `solve`, `logdet`, `cholesky`, `diag`, `trace`, `sqrt`, `inv`, `eig`, `svd`, `inv_quad_logdet`, `trace_and_diag`, `root_decomposition` | structural dispatch, then a dense fallback |
-| Dense and small helpers | `woodbury_solve`, `schur_complement`, `safe_cholesky`, `add_jitter`, `tridiagonal_solve`, `discrete_lyapunov_solve`, `selected_inverse`, `solve_matrix`, `quadratic_form`, `gauss_newton_precision` | for the per-block and per-factor work the operators delegate |
+| Primitives | `solve`, `logdet`, `cholesky`, `diag`, `trace`, `sqrt`, `inv`, `eig`, `svd`, `matrix_function`, `inv_quad_logdet`, `trace_and_diag`, `root_decomposition` | structural dispatch, then a dense fallback |
+| Estimates with their error | `eig_with_info`, `diag_with_info`, `diag_inv_with_info`, `trace_with_info`, `EigInfo`, `EstimateInfo` | the answer with Ritz residuals or a standard error, and whether a tolerance was met |
+| Dense and small helpers | `woodbury_solve`, `schur_complement`, `safe_cholesky`, `add_jitter`, `tridiagonal_solve`, `discrete_lyapunov_solve`, `selected_inverse`, `solve_matrix`, `quadratic_form`, `gauss_newton_precision`, `hessian_operator` | for the per-block and per-factor work the operators delegate, and curvature operators of a scalar function |
 | Strategies | `DenseSolver`, `AutoSolver`, `CGSolver`, `PreconditionedCGSolver`, `MINRESSolver`, `LSMRSolver`, `BBMMSolver`, `MultigridSolver`, `SparseCholeskySolver`, `SLQLogdet`, `NystromLogdet`, `ComposedSolver` | how a solve or log-determinant is computed, decoupled from what |
 | Preconditioners | `JacobiPreconditioner`, `NystromPreconditioner`, `PartialCholeskyPreconditioner`, `FITCPreconditioner` | for the conjugate-gradient family |
 | Front door | `linear_solve`, `linear_solve_with_info`, `as_linear_operator` | one entry for an operator or a bare `(matvec, shape)` pair |

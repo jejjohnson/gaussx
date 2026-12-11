@@ -56,7 +56,8 @@ gaussx-infer is one package of the gaussx workspace; the [workspace README](../.
 
 ## 🌟 Highlights
 
-- 🔔 **Gaussians without dense matrices**: `gaussian_log_prob`, `gaussian_entropy`, `gaussian_kl`, `conditional` and `sample_mvn` take any structured covariance, and `GaussianMRF`, `IntrinsicGMRF`, `ConstrainedGMRF` and `BYM2GMRF` hold a structured precision instead.
+- 🔔 **Gaussians without dense matrices**: `gaussian_log_prob`, `gaussian_entropy`, `gaussian_kl`, `conditional` and `sample_mvn` take any structured covariance, `condition_linear` conditions on $`\mathbf{H} \mathbf{x} = \mathbf{y}`$ by applying $`\boldsymbol{\Sigma}`$ only $`M`$ times and returns the posterior covariance as a low-rank update, and `GaussianMRF`, `IntrinsicGMRF`, `ConstrainedGMRF` and `BYM2GMRF` hold a structured precision instead.
+- 🎲 **Solves with error bars**: `BayesCGSolver` and `bayes_cg` return a Gaussian over the solution of $`\mathbf{A} \mathbf{x} = \mathbf{b}`$, whose mean is the conjugate-gradient iterate under the Krylov prior and whose covariance spreads over the error left when the solve stops early.
 - 🔁 **Natural parameters**: `GaussianExpFam` and the conversions between mean, natural and expectation parameters, for natural-gradient and conjugate updates.
 - 📈 **Gaussian processes**: exact and Kronecker marginal likelihoods, sparse conditionals and the collapsed and uncollapsed ELBOs, whitening, Matheron's pathwise update, and LOVE caches for fast predictive variances.
 - ⏱️ **State-space models**: Kalman filters and RTS smoothers that are sequential, square-root, parallel-in-time or infinite-horizon, nonlinear and sigma-point variants, and SDE kernels (Matérn, periodic, quasi-periodic, sums and products) with their discretisation.
@@ -67,7 +68,7 @@ gaussx-infer is one package of the gaussx workspace; the [workspace README](../.
 
 | Recipe | What it does with the update | Start from |
 |---|---|---|
-| Gaussian conditioning | the update itself, with $`\boldsymbol{\Sigma}`$ an operator and $`\mathbf{G}`$ never formed | `linear_gaussian_update`, `conditional`, `kalman_gain`, `joseph_update` |
+| Gaussian conditioning | the update itself, with $`\boldsymbol{\Sigma}`$ an operator and $`\mathbf{G}`$ never formed | `linear_gaussian_update`, `condition_linear`, `conditional`, `kalman_gain`, `joseph_update` |
 | Gaussian processes | $`\mathbf{H}`$ picks the function at the inputs; the evidence is the marginal likelihood | `gaussian_log_prob`, `kronecker_mll`, `sparse_conditional`, `collapsed_elbo`, `love_cache` |
 | state-space models | one update per time step, after a linear prediction | `kalman_filter`, `rts_smoother`, `parallel_kalman_filter`, `MaternSDE` |
 | ensembles | $`\boldsymbol{\Sigma}`$ and $`\boldsymbol{\Sigma} \mathbf{H}^\top`$ estimated from $`J`$ particles | `enkf_analysis`, `etkf_analysis`, `ensemble_kalman_gain`, `localized_kalman_gain` |
@@ -153,11 +154,11 @@ This prints `-266.673280 -266.673280 2.3e-13`: the filter and the dense Gaussian
   </picture>
 </p>
 
-gaussx-infer has one public namespace, `gaussx_infer`, with 193 names:
+gaussx-infer has one public namespace, `gaussx_infer`, with 196 names:
 
 | Area | Symbols | Notes |
 |---|---|---|
-| Gaussians | `gaussian_log_prob`, `gaussian_entropy`, `gaussian_kl`, `conditional`, `sample_mvn`, `linear_gaussian_update`, `joseph_update`, `GaussianMRF`, `IntrinsicGMRF`, `ConstrainedGMRF`, `BYM2GMRF`, `GaussianExpFam`, `mean_cov_to_natural`, `natural_to_mean_cov` | 32 names: densities, conditioning, GMRFs and the exponential family |
+| Gaussians | `gaussian_log_prob`, `gaussian_entropy`, `gaussian_kl`, `conditional`, `sample_mvn`, `linear_gaussian_update`, `condition_linear`, `joseph_update`, `bayes_cg`, `BayesCGSolver`, `GaussianMRF`, `IntrinsicGMRF`, `ConstrainedGMRF`, `BYM2GMRF`, `GaussianExpFam`, `mean_cov_to_natural`, `natural_to_mean_cov` | 35 names: densities, conditioning, BayesCG, GMRFs and the exponential family |
 | Gaussian processes | `kronecker_mll`, `sparse_conditional`, `collapsed_elbo`, `variational_elbo_gaussian`, `whiten_covariance`, `matheron_update`, `build_prediction_cache`, `predict_mean`, `predict_variance`, `love_cache`, `love_variance`, `leave_one_out_cv` | 28 names |
 | State-space models | `kalman_filter`, `rts_smoother`, `sqrt_kalman_update`, `parallel_kalman_filter`, `parallel_rts_smoother`, `infinite_horizon_filter`, `nonlinear_kalman_filter`, `dare`, `MaternSDE`, `PeriodicSDE`, `QuasiPeriodicSDE`, `discretize_mfd`, `sde_kl_divergence` | 63 names, including the site and natural-parameter forms used by variational smoothers |
 | Quadrature and likelihoods | `GaussHermiteIntegrator`, `UnscentedIntegrator`, `CubatureIntegrator`, `TaylorIntegrator`, `MonteCarloIntegrator`, `expected_log_likelihood`, `statistical_linear_regression`, `moment_match`, `GaussianLikelihood`, `StudentTLikelihood`, `BernoulliLikelihood`, `PoissonLikelihood` | 37 names |
@@ -214,6 +215,7 @@ The package is developed in the gaussx workspace; run every command from the rep
 - Rue, H. and Held, L. (2005). *Gaussian Markov Random Fields: Theory and Applications*. Chapman & Hall/CRC.
 - Titsias, M. (2009). Variational learning of inducing variables in sparse Gaussian processes. *AISTATS*.
 - Riebler, A., Sørbye, S. H., Simpson, D. and Rue, H. (2016). An intuitive Bayesian spatial model for disease mapping that accounts for scaling. *Statistical Methods in Medical Research*, 25(4), 1145–1165.
+- Cockayne, J., Oates, C. J., Ipsen, I. C. F. and Girolami, M. (2019). A Bayesian conjugate gradient method. *Bayesian Analysis*, 14(3), 937–1012.
 - Pleiss, G., Gardner, J. R., Weinberger, K. Q. and Wilson, A. G. (2018). Constant-time predictive distributions for Gaussian processes. *ICML*.
 - Särkkä, S. and García-Fernández, Á. F. (2021). Temporal parallelization of Bayesian smoothers. *IEEE Transactions on Automatic Control*, 66(1), 299–306.
 
