@@ -34,6 +34,24 @@ def _make_state():
     return GaussianState(mean=mean, cov=cov)
 
 
+def _assert_moments_within_sampling_error(result, state, n_samples, n_sigma=7.0):
+    """Bound Monte Carlo moments of ``_linear_fn`` by their sampling distribution.
+
+    The output of the linear map is exactly 𝒩(f(μ), A Σ Aᵀ), so S draws give
+    𝕍[ȳᵢ] = Σᵢᵢ / S and 𝕍[Σ̂ᵢⱼ] ≈ (Σᵢᵢ Σⱼⱼ + Σᵢⱼ²) / S, the bands of
+    `assert_sample_moments` (gh-220), at its 7 standard deviations.
+    """
+    A = jnp.array([[2.0, 1.0], [0.0, 3.0]])
+    exact_cov = A @ state.cov.as_matrix() @ A.T
+    var = jnp.diag(exact_cov)
+    mean_sd = jnp.sqrt(var / n_samples)
+    cov_sd = jnp.sqrt((jnp.outer(var, var) + exact_cov**2) / n_samples)
+    mean_err = jnp.abs(result.state.mean - _linear_fn(state.mean))
+    cov_err = jnp.abs(result.state.cov.as_matrix() - exact_cov)
+    assert jnp.all(mean_err <= n_sigma * mean_sd), mean_err / mean_sd
+    assert jnp.all(cov_err <= n_sigma * cov_sd), cov_err / cov_sd
+
+
 class TestTaylorIntegrator:
     def test_linear_fn_exact_mean(self):
         """Taylor should be exact for linear functions (mean)."""
@@ -231,7 +249,7 @@ class TestAssumedDensityFilter:
         result = integrator.integrate(_linear_fn, state)
 
         assert result.state.mean.shape == (2,)
-        assert jnp.allclose(result.state.mean, _linear_fn(state.mean), atol=0.15)
+        _assert_moments_within_sampling_error(result, state, n_samples=5000)
         # Covariance should be PSD
         eigvals = jnp.linalg.eigvalsh(result.state.cov.as_matrix())
         assert jnp.all(eigvals > 0)
@@ -275,11 +293,8 @@ class TestAssumedDensityFilter:
         result_adaptive = adf_adaptive.integrate(_linear_fn, state)
         result_fixed = adf_fixed.integrate(_linear_fn, state)
 
-        A = jnp.array([[2.0, 1.0], [0.0, 3.0]])
-        exact_cov = A @ state.cov.as_matrix() @ A.T
         for result in (result_adaptive, result_fixed):
-            assert jnp.allclose(result.state.mean, _linear_fn(state.mean), atol=0.15)
-            assert jnp.allclose(result.state.cov.as_matrix(), exact_cov, atol=0.5)
+            _assert_moments_within_sampling_error(result, state, n_samples=1000)
 
     def test_jit(self):
         """Should be JIT-compatible via eqx.filter_jit."""
