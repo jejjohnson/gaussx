@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.11.1](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.0...gaussx-linalg-v0.11.1) (2026-12-11)
+
+
+### Features
+
+* **linalg:** diag_inv, diag and trace estimates with a standard error ([#963](https://github.com/jejjohnson/gaussx/issues/963)) ([36ed257](https://github.com/jejjohnson/gaussx/commit/36ed2576b40274ae985240bb1c30a890d6136367))
+* **linalg:** eig finds the smallest pairs, oversamples and reports convergence ([#961](https://github.com/jejjohnson/gaussx/issues/961)) ([6101fdd](https://github.com/jejjohnson/gaussx/commit/6101fddbdf3fbac7a3aeb3eac7568f7ccc3211f9))
+* **linalg:** hessian_operator, a matrix-free Hessian of a scalar function ([#962](https://github.com/jejjohnson/gaussx/issues/962)) ([26d936b](https://github.com/jejjohnson/gaussx/commit/26d936b69fd251bc067d84a6e9597854196cd7d4))
+* **linalg:** matrix_function and KrylovFunction for f(A) of a symmetric operator ([#964](https://github.com/jejjohnson/gaussx/issues/964)) ([3936379](https://github.com/jejjohnson/gaussx/commit/39363791b1f20dc3d341372276275702740f37b4))
+
+
+### Bug Fixes
+
+* **linalg:** eig survives a Lanczos breakdown near full rank ([#959](https://github.com/jejjohnson/gaussx/issues/959)) ([29d6738](https://github.com/jejjohnson/gaussx/commit/29d673801a1a8ca88351c8defbc74bd20ddc5917))
+
 ## [0.11.0](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.10.0...gaussx-linalg-v0.11.0) (2026-12-05)
 
 
