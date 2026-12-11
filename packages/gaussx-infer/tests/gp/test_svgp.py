@@ -12,39 +12,6 @@ from gaussx_linalg._testing import key_sequence, psd_operator, random_pd_matrix
 
 
 class TestWhitenedSVGPPredict:
-    @pytest.mark.slow
-    def test_basic_shapes(self):
-        """Output shapes should match number of test points."""
-        nextkey = key_sequence(0)
-        M, N = 5, 10
-        K_zz = jax.random.normal(nextkey(), (M, M))
-        K_zz = K_zz @ K_zz.T + 0.01 * jnp.eye(M)
-        K_zz_op = lx.MatrixLinearOperator(K_zz, lx.positive_semidefinite_tag)
-        K_xz = jax.random.normal(nextkey(), (N, M))
-        u_mean = jax.random.normal(nextkey(), (M,))
-        u_chol = jnp.linalg.cholesky(jnp.eye(M))
-        K_xx_diag = jnp.ones(N)
-
-        f_loc, f_var = whitened_svgp_predict(K_zz_op, K_xz, u_mean, u_chol, K_xx_diag)
-        assert f_loc.shape == (N,)
-        assert f_var.shape == (N,)
-
-    @pytest.mark.slow
-    def test_nonnegative_variance(self):
-        """Predictive variances should be non-negative."""
-        nextkey = key_sequence(0)
-        M, N = 4, 8
-        K_zz = jax.random.normal(nextkey(), (M, M))
-        K_zz = K_zz @ K_zz.T + 0.1 * jnp.eye(M)
-        K_zz_op = lx.MatrixLinearOperator(K_zz, lx.positive_semidefinite_tag)
-        K_xz = jax.random.normal(nextkey(), (N, M))
-        u_mean = jax.random.normal(nextkey(), (M,))
-        u_chol = 0.5 * jnp.linalg.cholesky(jnp.eye(M))
-        K_xx_diag = 2.0 * jnp.ones(N)
-
-        _, f_var = whitened_svgp_predict(K_zz_op, K_xz, u_mean, u_chol, K_xx_diag)
-        assert jnp.all(f_var >= 0.0)
-
     def test_zero_u_mean_gives_zero_mean(self):
         """With u_mean=0, predictive mean should be zero."""
         nextkey = key_sequence(0)
@@ -74,8 +41,11 @@ class TestWhitenedSVGPPredict:
         K_xx_diag = 2.0 * jnp.ones(N)
 
         _, f_var = whitened_svgp_predict(K_zz_op, K_xz, u_mean, u_chol, K_xx_diag)
-        # Variance should be less than prior
-        assert jnp.all(f_var <= K_xx_diag + 1e-6)
+        # With no variational term the variance is the Nyström residual
+        # K_XX - K_Xz K_zz⁻¹ K_zX, clipped at zero.
+        nystrom = jnp.sum(K_xz * jnp.linalg.solve(K_zz, K_xz.T).T, axis=1)
+        expected = jnp.maximum(K_xx_diag - nystrom, 0.0)
+        assert jnp.allclose(f_var, expected, rtol=1e-6, atol=1e-8)
 
     @pytest.mark.slow
     def test_jit(self):

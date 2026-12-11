@@ -9,7 +9,7 @@ import jax.random as jr
 import lineax as lx
 import pytest
 
-from gaussx_linalg import EigInfo, Kronecker, eig, eig_with_info, eigvals
+from gaussx_linalg import Kronecker, eig, eig_with_info, eigvals
 from gaussx_linalg._einx import einsum, reduce
 from gaussx_linalg._primitives._lanczos import oversampled_depths
 from gaussx_linalg._testing import random_pd_matrix
@@ -148,10 +148,6 @@ def test_deflate_routes_a_structured_operator_through_lanczos():
     first_axis = jnp.zeros((8, 1)).at[0, 0].set(1.0)
     values = eigvals(operator, rank=2, which="smallest", deflate=first_axis)
     assert jnp.allclose(values, jnp.array([2.0, 3.0]), atol=1e-4)
-
-
-def test_eig_info_fields():
-    assert EigInfo._fields == ("depth", "residual_norms", "converged")
 
 
 @pytest.mark.parametrize(

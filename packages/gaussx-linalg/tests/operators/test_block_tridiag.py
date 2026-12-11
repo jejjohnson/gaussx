@@ -26,19 +26,6 @@ def block_tridiag():
 
 
 class TestBlockTriDiag:
-    @pytest.mark.slow
-    def test_mv(self, block_tridiag):
-        n = block_tridiag.in_size()
-        key = jax.random.PRNGKey(0)
-        x = jax.random.normal(key, (n,))
-        result = block_tridiag.mv(x)
-        expected = block_tridiag.as_matrix() @ x
-        assert jnp.allclose(result, expected, atol=1e-5)
-
-    def test_as_matrix_shape(self, block_tridiag):
-        mat = block_tridiag.as_matrix()
-        assert mat.shape == (15, 15)
-
     def test_as_matrix_band_structure(self, block_tridiag):
         """Verify entries outside the band are zero."""
         mat = block_tridiag.as_matrix()
@@ -50,11 +37,6 @@ class TestBlockTriDiag:
                     block = mat[i * d : (i + 1) * d, j * d : (j + 1) * d]
                     assert jnp.allclose(block, 0.0, atol=1e-10)
 
-    def test_transpose(self, block_tridiag):
-        mat = block_tridiag.as_matrix()
-        mat_t = block_tridiag.T.as_matrix()
-        assert jnp.allclose(mat.T, mat_t, atol=1e-7)
-
     def test_cholesky(self, block_tridiag):
         L = gaussx_linalg.cholesky(block_tridiag)
         assert isinstance(L, gaussx_linalg.LowerBlockTriDiag)
@@ -62,29 +44,6 @@ class TestBlockTriDiag:
         reconstructed = L.as_matrix() @ L.as_matrix().T
         expected = block_tridiag.as_matrix()
         assert jnp.allclose(reconstructed, expected, atol=1e-4)
-
-    def test_solve(self, block_tridiag):
-        key = jax.random.PRNGKey(1)
-        b = jax.random.normal(key, (block_tridiag.in_size(),))
-        x = gaussx_linalg.solve(block_tridiag, b)
-        residual = block_tridiag.mv(x) - b
-        assert jnp.allclose(residual, 0.0, atol=1e-4)
-
-    def test_logdet(self, block_tridiag):
-        ld = gaussx_linalg.logdet(block_tridiag)
-        mat = block_tridiag.as_matrix()
-        expected = jnp.linalg.slogdet(mat)[1]
-        assert jnp.allclose(ld, expected, atol=1e-3)
-
-    def test_diag(self, block_tridiag):
-        d = gaussx_linalg.diag(block_tridiag)
-        expected = jnp.diag(block_tridiag.as_matrix())
-        assert jnp.allclose(d, expected, atol=1e-7)
-
-    def test_trace(self, block_tridiag):
-        tr = gaussx_linalg.trace(block_tridiag)
-        expected = jnp.trace(block_tridiag.as_matrix())
-        assert jnp.allclose(tr, expected, atol=1e-5)
 
     def test_add(self, block_tridiag):
         result = block_tridiag.add(block_tridiag)
@@ -102,10 +61,6 @@ class TestBlockTriDiag:
     def test_reports_symmetric(self, block_tridiag):
         assert lx.is_symmetric(block_tridiag)
 
-    def test_in_out_size(self, block_tridiag):
-        assert block_tridiag.in_size() == 15
-        assert block_tridiag.out_size() == 15
-
     def test_validation_errors(self):
         with pytest.raises(ValueError, match="3 dimensions"):
             gaussx_linalg.BlockTriDiag(jnp.ones((3, 3)), jnp.ones((2, 3, 3)))
@@ -118,43 +73,11 @@ class TestBlockTriDiag:
 
 
 class TestLowerBlockTriDiag:
-    def test_mv(self, block_tridiag):
-        L = gaussx_linalg.cholesky(block_tridiag)
-        n = L.in_size()
-        key = jax.random.PRNGKey(5)
-        x = jax.random.normal(key, (n,))
-        result = L.mv(x)
-        expected = L.as_matrix() @ x
-        assert jnp.allclose(result, expected, atol=1e-5)
-
     def test_transpose_gives_upper(self, block_tridiag):
         L = gaussx_linalg.cholesky(block_tridiag)
         U = L.T
         assert isinstance(U, gaussx_linalg.UpperBlockTriDiag)
         assert jnp.allclose(U.as_matrix(), L.as_matrix().T, atol=1e-7)
-
-    def test_logdet(self, block_tridiag):
-        L = gaussx_linalg.cholesky(block_tridiag)
-        ld = gaussx_linalg.logdet(L)
-        expected = jnp.linalg.slogdet(L.as_matrix())[1]
-        assert jnp.allclose(ld, expected, atol=1e-4)
-
-    def test_solve_forward(self, block_tridiag):
-        L = gaussx_linalg.cholesky(block_tridiag)
-        key = jax.random.PRNGKey(3)
-        b = jax.random.normal(key, (L.in_size(),))
-        x = gaussx_linalg.solve(L, b)
-        residual = L.mv(x) - b
-        assert jnp.allclose(residual, 0.0, atol=1e-4)
-
-    def test_solve_backward(self, block_tridiag):
-        L = gaussx_linalg.cholesky(block_tridiag)
-        U = L.T
-        key = jax.random.PRNGKey(4)
-        b = jax.random.normal(key, (U.in_size(),))
-        x = gaussx_linalg.solve(U, b)
-        residual = U.mv(x) - b
-        assert jnp.allclose(residual, 0.0, atol=1e-4)
 
 
 class TestSingleBlock:

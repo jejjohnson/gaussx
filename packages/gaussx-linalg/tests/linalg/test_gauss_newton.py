@@ -166,15 +166,6 @@ class TestGaussNewtonOperator:
         )
         assert jnp.array_equal(by_operator.as_matrix(), by_callable.as_matrix())
 
-    def test_linear_residual_is_exact(self):
-        H = jr.normal(jr.key(2), (5, 3), dtype=jnp.result_type(float))
-        operator = gaussx_linalg.gauss_newton_operator(
-            lambda theta: H @ theta, jnp.zeros(3, H.dtype)
-        )
-        expected = einsum(H, H, "m i, m j -> i j")
-        rtol, atol = default_tolerances(expected)
-        assert jnp.allclose(operator.as_matrix(), expected, rtol=rtol, atol=atol)
-
     @pytest.mark.parametrize("jac", ["fwd", "bwd"])
     def test_pytree_control_and_shaped_residual(self, jac):
         """θ = {a, b}, r of shape (2, 2), W a 2-D diagonal, P added leaf by leaf."""

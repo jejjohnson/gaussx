@@ -94,7 +94,9 @@ def test_dtype_follows_the_operands():
     one = gaussx_linalg.SparseOperator.from_coo(
         [0], [0], jnp.ones(1, jnp.float32), (1, 2)
     )
-    assert gaussx_linalg.row_kron(one, one).values.dtype == jnp.float32
+    product = gaussx_linalg.row_kron(one, one)
+    assert product.values.dtype == jnp.float32
+    np.testing.assert_array_equal(product.as_matrix(), [[1.0, 0.0, 0.0, 0.0]])
 
 
 def test_row_mismatch_raises():

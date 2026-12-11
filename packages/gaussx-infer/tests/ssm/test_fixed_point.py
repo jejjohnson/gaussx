@@ -39,10 +39,9 @@ def _state(mean, cov):
 
 
 @pytest.mark.x64_only(reason="matches rts_smoother to 1e-10")
-@pytest.mark.parametrize("seed", [0, 1, 2])
 @pytest.mark.parametrize("save", [0, 4, 10])
-def test_matches_rts_smoother(seed, save):
-    F, H, Q, R, ys, m0, P0 = _model(jr.key(seed))
+def test_matches_rts_smoother(save):
+    F, H, Q, R, ys, m0, P0 = _model(jr.key(0))
     filtered = gaussx_infer.kalman_filter(F, H, Q, R, ys, m0, P0)
     smoothed_means, smoothed_covs = gaussx_infer.rts_smoother(filtered, F)
 

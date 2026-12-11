@@ -27,19 +27,6 @@ class TestInfiniteHorizonFilter:
         R = 0.5 * jnp.eye(M)
         return A, H, Q, R
 
-    @pytest.mark.slow
-    def test_output_shapes(self, getkey):
-        """Output shapes match time steps and state dimension."""
-        A, H, Q, R = self._stable_system(getkey)
-        D, M, T = A.shape[0], H.shape[0], 50
-        obs = jax.random.normal(getkey(), (T, M))
-        state = infinite_horizon_filter(A, H, Q, R, obs)
-        assert state.filtered_means.shape == (T, D)
-        assert state.filtered_covs.shape == (T, D, D)
-        assert state.predicted_means.shape == (T, D)
-        assert state.predicted_covs.shape == (T, D, D)
-        assert state.log_likelihood.shape == ()
-
     def test_log_likelihood_finite(self, getkey):
         """Log-likelihood is finite."""
         A, H, Q, R = self._stable_system(getkey)
@@ -84,7 +71,9 @@ class TestInfiniteHorizonFilter:
             obs,
             dare_result=dare_result,
         )
-        assert jnp.isfinite(state.log_likelihood)
+        default = infinite_horizon_filter(A, H, Q, R, obs)
+        assert jnp.allclose(state.filtered_means, default.filtered_means, atol=1e-12)
+        assert jnp.allclose(state.log_likelihood, default.log_likelihood, atol=1e-12)
 
     def test_jit_compatible(self, getkey):
         """Works under jax.jit."""
@@ -102,7 +91,9 @@ class TestInfiniteHorizonFilter:
                 dare_result=dare_result,
             )
         )(obs)
-        assert jnp.isfinite(state.log_likelihood)
+        eager = infinite_horizon_filter(A, H, Q, R, obs, dare_result=dare_result)
+        assert jnp.allclose(state.log_likelihood, eager.log_likelihood, atol=1e-12)
+        assert jnp.allclose(state.filtered_means, eager.filtered_means, atol=1e-12)
 
 
 class TestInfiniteHorizonSmoother:
@@ -127,6 +118,11 @@ class TestInfiniteHorizonSmoother:
         s_means, s_covs = infinite_horizon_smoother(filt, A, Q, dare_result=dare_result)
         assert s_means.shape == (T, D)
         assert s_covs.shape == (T, D, D)
+        # Smoothing never increases uncertainty at any step.
+        gap = jnp.trace(filt.filtered_covs, axis1=-2, axis2=-1) - jnp.trace(
+            s_covs, axis1=-2, axis2=-1
+        )
+        assert jnp.all(gap >= -1e-10)
 
     def test_smoother_jit_compatible(self, getkey):
         """Smoother works under jax.jit."""
@@ -150,8 +146,12 @@ class TestInfiniteHorizonSmoother:
         def smooth(filt):
             return infinite_horizon_smoother(filt, A, Q, dare_result=dare_result)
 
-        s_means, _s_covs = smooth(filt)
-        assert jnp.all(jnp.isfinite(s_means))
+        s_means, s_covs = smooth(filt)
+        eager_means, eager_covs = infinite_horizon_smoother(
+            filt, A, Q, dare_result=dare_result
+        )
+        assert jnp.allclose(s_means, eager_means, atol=1e-12)
+        assert jnp.allclose(s_covs, eager_covs, atol=1e-12)
 
 
 @pytest.mark.slow

@@ -25,6 +25,7 @@ from gaussx_infer import (
     nonlinear_rts_smoother,
     rts_smoother,
 )
+from gaussx_infer._ssm._nonlinear_update import _solve_psd_or_lstsq
 from gaussx_linalg._testing import tree_allclose
 
 
@@ -93,19 +94,6 @@ def test_linear_reduction_matches_kalman_filter(integrator, atol, joseph):
     assert tree_allclose(result.log_likelihood, reference.log_likelihood, atol=atol)
 
 
-@pytest.mark.parametrize(("integrator", "atol"), _INTEGRATORS)
-def test_cross_covariance_contract(integrator, atol):
-    """Every supported integrator supplies the cross-covariance the gain needs."""
-    del atol
-    state = GaussianState(
-        mean=_M0, cov=lx.MatrixLinearOperator(_P0, lx.positive_semidefinite_tag)
-    )
-    result = integrator.integrate(_linear_obs, state)
-
-    assert result.cross_cov is not None
-    assert result.cross_cov.shape == (_N, _M)
-
-
 def test_integrator_without_cross_covariance_is_rejected():
     """A missing cross-covariance is a loud failure, not a silent zero gain."""
 
@@ -130,29 +118,6 @@ def test_integrator_without_cross_covariance_is_rejected():
             _P0,
             integrator=_NoCrossCov(),
         )
-
-
-def test_default_integrator_is_unscented():
-    """Omitting the integrator gives the derivative-free default.
-
-    The default is ``alpha=1.0``, not `UnscentedIntegrator`'s own
-    ``alpha=1e-3``: see ``test_default_is_float32_safe``.
-    """
-    explicit = nonlinear_kalman_filter(
-        _linear_dynamics,
-        _linear_obs,
-        _Q,
-        _R,
-        _YS,
-        _M0,
-        _P0,
-        integrator=UnscentedIntegrator(alpha=1.0),
-    )
-    default = nonlinear_kalman_filter(
-        _linear_dynamics, _linear_obs, _Q, _R, _YS, _M0, _P0
-    )
-
-    assert tree_allclose(default.filtered_means, explicit.filtered_means, atol=1e-14)
 
 
 def test_time_varying_noise():
@@ -974,33 +939,6 @@ def test_smoother_handles_a_singular_predicted_covariance():
     assert bool(jnp.all(jnp.isfinite(covs)))
 
 
-def test_linearisation_keeps_small_covariance_modes():
-    """The rank policy must not discard representable low-variance modes.
-
-    ``lstsq``'s default cutoff scales with the dtype epsilon, so in float32
-    a mode at 1e-8 relative to 1 is thrown away -- and the Joseph update
-    then *grows* that variance instead of shrinking it. ``rcond=0.0``
-    discards only exactly-zero singular values.
-
-    Checked directly on the solve, because the suite runs in x64 where the
-    default cutoff would not bite.
-    """
-    cov = jnp.diag(jnp.array([1.0, 1e-8], dtype=jnp.float32))
-    cross = jnp.array([[0.0], [1e-8]], dtype=jnp.float32)
-
-    kept = jnp.linalg.lstsq(cov, cross, rcond=0.0)[0].T
-    discarded = jnp.linalg.lstsq(cov, cross)[0].T
-
-    # C^T P^-1 = [0, 1] here.
-    assert tree_allclose(kept, jnp.array([[0.0, 1.0]], dtype=jnp.float32), atol=1e-5)
-    # The default policy loses it entirely -- this is what we avoid.
-    assert float(jnp.abs(discarded).max()) == 0.0
-
-    # And an exactly singular covariance still gives the min-norm answer.
-    singular = jnp.linalg.lstsq(jnp.zeros((2, 2)), jnp.zeros((2, 1)), rcond=0.0)[0].T
-    assert tree_allclose(singular, jnp.zeros((1, 2)), atol=0.0)
-
-
 def test_inconsistent_matched_joint_is_rejected():
     """A positive-definite S is not enough; the joint must be consistent.
 
@@ -1267,3 +1205,28 @@ def test_singular_initial_covariance_gradient_under_vmap():
 
     grads = jax.vmap(jax.grad(ll))(jnp.array([0.5, 1.0]))
     assert jnp.all(jnp.isfinite(grads))
+
+
+def test_singular_solve_keeps_small_covariance_modes():
+    """The least-squares branch keeps representable low-variance modes.
+
+    In float32, Σ = diag(1, 1e-8) fails the Cholesky pivot test, so the
+    solve takes the least-squares branch. lstsq's default cutoff scales with
+    the dtype epsilon and would zero the 1e-8 axis, after which the Joseph
+    update grows that variance instead of shrinking it; ``rcond=0.0``
+    discards only exactly-zero singular values.
+    """
+    covariance = jnp.diag(jnp.array([1.0, 1e-8], dtype=jnp.float32))
+    cross = jnp.array([[0.0], [1e-8]], dtype=jnp.float32)
+
+    # Σ⁻¹ C = [0, 1]ᵀ
+    solved = _solve_psd_or_lstsq(covariance, cross)
+    assert tree_allclose(
+        solved, jnp.array([[0.0], [1.0]], dtype=jnp.float32), atol=1e-5
+    )
+
+    # an exactly singular Σ still gives the minimum-norm answer
+    singular = _solve_psd_or_lstsq(
+        jnp.zeros((2, 2), dtype=jnp.float32), jnp.zeros((2, 1), dtype=jnp.float32)
+    )
+    assert tree_allclose(singular, jnp.zeros((2, 1), dtype=jnp.float32), atol=0.0)

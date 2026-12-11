@@ -27,16 +27,6 @@ def _rbf_problem():
 
 class TestLOVECache:
     @pytest.mark.slow
-    def test_cache_shapes(self):
-        """Cache should have correct shapes."""
-        N, k = 20, 10
-        K_op = psd_operator(random_pd_matrix(jr.key(0), N))
-
-        cache = love_cache(K_op, lanczos_order=k, key=jr.key(1))
-        assert cache.Q.shape == (N, k)
-        assert cache.inv_eigvals.shape == (k,)
-
-    @pytest.mark.slow
     def test_cache_order_clamped(self):
         """Lanczos order should be clamped to N."""
         N = 5
@@ -45,6 +35,11 @@ class TestLOVECache:
         cache = love_cache(K_op, lanczos_order=100, key=jr.key(1))
         assert cache.Q.shape == (N, N)
         assert cache.inv_eigvals.shape == (N,)
+        # Clamped to full rank, the cache is exact.
+        K = random_pd_matrix(jr.key(0), N)
+        k_star = jr.normal(jr.key(2), (N,))
+        exact = k_star @ jnp.linalg.solve(K, k_star)
+        assert jnp.allclose(love_variance(cache, k_star), exact, rtol=1e-8)
 
 
 class TestLOVEVariance:
@@ -54,30 +49,6 @@ class TestLOVEVariance:
         N = 30
         # jitter 0.5: cond(K) ~ 1e2-1e3 at N=30, so 1e-8 is comfortable in float64.
         K = random_pd_matrix(jr.key(0), N, jitter=0.5)
-        k_star = jr.normal(jr.key(1), (N,))
-
-        cache = love_cache(psd_operator(K), lanczos_order=N, key=jr.key(2))
-        approx = love_variance(cache, k_star)
-
-        exact = k_star @ jnp.linalg.solve(K, k_star)
-        assert jnp.allclose(approx, exact, rtol=1e-8)
-
-    @pytest.mark.slow
-    def test_nonnegative(self):
-        """LOVE variance should be non-negative."""
-        N = 15
-        K_op = psd_operator(random_pd_matrix(jr.key(0), N, jitter=0.2))
-        k_star = jr.normal(jr.key(1), (N,))
-
-        cache = love_cache(K_op, lanczos_order=N, key=jr.key(2))
-        v = love_variance(cache, k_star)
-        assert v >= -1e-6  # Allow small numerical error
-
-    @pytest.mark.slow
-    def test_full_rank_exact(self):
-        """With full Lanczos order, should be exact."""
-        N = 8
-        K = random_pd_matrix(jr.key(0), N, jitter=0.3)
         k_star = jr.normal(jr.key(1), (N,))
 
         cache = love_cache(psd_operator(K), lanczos_order=N, key=jr.key(2))

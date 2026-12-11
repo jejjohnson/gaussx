@@ -19,18 +19,11 @@ from gaussx_linalg._operators import LowRankUpdate
 from gaussx_linalg._testing import key_sequence, tree_allclose
 
 
-def test_ensemble_covariance_shape(getkey):
-    J, N = 10, 5
-    particles = jr.normal(getkey(), (J, N))
-    C = ensemble_covariance(particles)
-    assert isinstance(C, LowRankUpdate)
-    assert C.as_matrix().shape == (N, N)
-
-
 def test_ensemble_covariance_matches_dense(getkey):
     J, N = 20, 4
     particles = jr.normal(getkey(), (J, N))
     C = ensemble_covariance(particles)
+    assert isinstance(C, LowRankUpdate)
 
     # Dense reference
     mean = jnp.mean(particles, axis=0)
@@ -52,13 +45,6 @@ def test_ensemble_covariance_matches_numpy_divisors(getkey):
 
     assert tree_allclose(mle.as_matrix(), jnp.asarray(expected_mle), atol=1e-10)
     assert tree_allclose(bessel.as_matrix(), jnp.asarray(expected_bessel), atol=1e-10)
-
-
-def test_ensemble_covariance_symmetric(getkey):
-    particles = jr.normal(getkey(), (15, 6))
-    C = ensemble_covariance(particles)
-    mat = C.as_matrix()
-    assert tree_allclose(mat, mat.T, atol=1e-10)
 
 
 def test_ensemble_cross_covariance(getkey):

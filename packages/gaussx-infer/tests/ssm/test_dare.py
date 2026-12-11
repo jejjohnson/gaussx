@@ -11,19 +11,6 @@ from gaussx_infer import dare
 
 
 class TestDARE:
-    @pytest.mark.slow
-    def test_converges_stable_system(self, getkey):
-        """DARE converges for a stable system."""
-        D, M = 3, 2
-        A = 0.9 * jnp.eye(D)
-        H = jax.random.normal(getkey(), (M, D)) * 0.5
-        Q = 0.1 * jnp.eye(D)
-        R = 0.5 * jnp.eye(M)
-        result = dare(A, H, Q, R)
-        assert result.converged
-        assert result.P_inf.shape == (D, D)
-        assert result.K_inf.shape == (D, M)
-
     def test_satisfies_dare(self, getkey):
         """P_inf satisfies the DARE fixed-point equation."""
         D, M = 3, 2
@@ -33,6 +20,7 @@ class TestDARE:
         R = 0.5 * jnp.eye(M)
         result = dare(A, H, Q, R, max_iter=200)
 
+        assert result.converged
         P = result.P_inf
         # One predict-update step from P should return P (fixed point).
         P_pred = A @ P @ A.T + Q
@@ -70,7 +58,10 @@ class TestDARE:
         Q = 0.1 * jnp.eye(D)
         R = jnp.eye(M)
         result = jax.jit(dare)(A, H, Q, R)
+        eager = dare(A, H, Q, R)
         assert result.converged
+        assert jnp.allclose(result.P_inf, eager.P_inf, atol=1e-12)
+        assert jnp.allclose(result.K_inf, eager.K_inf, atol=1e-12)
 
 
 def test_dare_obs_noise_diagonal_operator(getkey):

@@ -23,6 +23,15 @@ def key():
     return random.PRNGKey(0)
 
 
+def _directional_fd_matches_grad(log_prob, f):
+    """The gradient contracted with a fixed direction equals a central difference."""
+    v = random.normal(random.key(7), f.shape)
+    h = 1e-6
+    grad = jax.grad(log_prob)(f)
+    fd = (log_prob(f + h * v) - log_prob(f - h * v)) / (2 * h)
+    return jnp.allclose(jnp.dot(grad, v), fd, rtol=1e-5, atol=1e-6)
+
+
 class TestBernoulliLikelihood:
     def test_log_prob_known_values(self):
         y = jnp.array([1.0, 0.0])
@@ -31,14 +40,6 @@ class TestBernoulliLikelihood:
         lp = lik.log_prob(f)
         expected = 2 * jnp.log(jnp.array(0.5))
         assert jnp.allclose(lp, expected, atol=1e-6)
-
-    def test_gradient_finite(self, key):
-        N = 5
-        y = random.bernoulli(key, shape=(N,)).astype(jnp.float32)
-        f = random.normal(key, (N,))
-        lik = BernoulliLikelihood(y=y)
-        grad = jax.grad(lik.log_prob)(f)
-        assert jnp.all(jnp.isfinite(grad))
 
     def test_jit_compatible(self, key):
         N = 5
@@ -50,7 +51,7 @@ class TestBernoulliLikelihood:
         def eval_lp(lik, f):
             return lik.log_prob(f)
 
-        assert jnp.isfinite(eval_lp(lik, f))
+        assert jnp.allclose(eval_lp(lik, f), lik.log_prob(f), rtol=1e-10)
 
 
 class TestPoissonLikelihood:
@@ -81,13 +82,12 @@ class TestSoftmaxLikelihood:
         lik = SoftmaxLikelihood(y=y, num_classes=4)
         assert lik.latent_dim == 4
 
-    def test_gradient_finite(self, key):
+    def test_gradient_matches_finite_differences(self, key):
         N, C = 5, 3
         y = random.randint(key, (N,), 0, C)
         f = random.normal(key, (N * C,))
         lik = SoftmaxLikelihood(y=y, num_classes=C)
-        grad = jax.grad(lik.log_prob)(f)
-        assert jnp.all(jnp.isfinite(grad))
+        assert _directional_fd_matches_grad(lik.log_prob, f)
 
 
 class TestHeteroscedasticGaussianLikelihood:
@@ -96,14 +96,13 @@ class TestHeteroscedasticGaussianLikelihood:
         lik = HeteroscedasticGaussianLikelihood(y=y)
         assert lik.latent_dim == 2
 
-    def test_gradient_finite(self, key):
+    def test_gradient_matches_finite_differences(self, key):
         N = 5
         k1, k2 = random.split(key)
         y = random.normal(k1, (N,))
         f = random.normal(k2, (2 * N,))
         lik = HeteroscedasticGaussianLikelihood(y=y)
-        grad = jax.grad(lik.log_prob)(f)
-        assert jnp.all(jnp.isfinite(grad))
+        assert _directional_fd_matches_grad(lik.log_prob, f)
 
 
 def _site_reference(lik, f):

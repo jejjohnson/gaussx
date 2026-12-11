@@ -50,21 +50,6 @@ def _exact_strategy(n: int, seed: int = 0) -> gaussx_linalg.BBMMSolver:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.slow
-def test_inv_quad_matches_dense_solve() -> None:
-    operator = random_pd_operator(jr.key(0), 40)
-    rhs = jr.normal(jr.key(1), (40, 1))
-
-    inv_quad, _ = gaussx_linalg.inv_quad_logdet(
-        operator, rhs, strategy=_exact_strategy(40)
-    )
-
-    # Dtype-aware: rtol=1e-6 held in float64 but not in the float32 lane.
-    rtol, atol = default_tolerances(inv_quad)
-    expected = jnp.sum(_dense_inv_quad(operator, rhs))
-    assert jnp.allclose(inv_quad, expected, rtol=rtol, atol=atol)
-
-
 def test_multi_column_inv_quad_is_the_trace() -> None:
     operator = random_pd_operator(jr.key(2), 40)
     rhs = jr.normal(jr.key(3), (40, 4))

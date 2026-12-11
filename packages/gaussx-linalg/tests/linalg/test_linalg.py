@@ -25,16 +25,6 @@ from gaussx_linalg._einx import rearrange
 from gaussx_linalg._testing import random_pd_matrix, tree_allclose
 
 
-def test_cov_transform_identity(getkey):
-    """J=I should return Sigma unchanged."""
-    N = 4
-    mat = random_pd_matrix(getkey(), N)
-    op = lx.MatrixLinearOperator(mat, lx.symmetric_tag)
-    J = jnp.eye(N)
-    result = cov_transform(J, op)
-    assert tree_allclose(result.as_matrix(), mat, rtol=1e-5)
-
-
 def test_cov_transform_rectangular(getkey):
     """J @ Sigma @ J^T for rectangular J."""
     N, M = 5, 3
@@ -45,17 +35,6 @@ def test_cov_transform_rectangular(getkey):
     expected = J @ mat @ J.T
     assert result.as_matrix().shape == (M, M)
     assert tree_allclose(result.as_matrix(), expected, rtol=1e-5)
-
-
-def test_cov_transform_symmetric(getkey):
-    """Result should be symmetric when input is."""
-    N = 4
-    mat = random_pd_matrix(getkey(), N)
-    op = lx.MatrixLinearOperator(mat, lx.symmetric_tag)
-    J = jr.normal(getkey(), (3, N))
-    result = cov_transform(J, op)
-    r = result.as_matrix()
-    assert tree_allclose(r, r.T, atol=1e-10)
 
 
 def test_trace_product_matches_dense(getkey):
@@ -69,25 +48,6 @@ def test_trace_product_matches_dense(getkey):
     result = trace_product(A, B)
     expected = jnp.trace(A_mat @ B_mat)
     assert tree_allclose(result, expected, rtol=1e-5)
-
-
-def test_trace_product_symmetric(getkey):
-    """tr(Sigma @ Lambda) for PSD matrices."""
-    N = 4
-    S = random_pd_matrix(getkey(), N)
-    L = random_pd_matrix(getkey(), N)
-    result = trace_product(lx.MatrixLinearOperator(S), lx.MatrixLinearOperator(L))
-    expected = jnp.trace(S @ L)
-    assert tree_allclose(result, expected, rtol=1e-5)
-
-
-def test_trace_product_identity(getkey):
-    """tr(A @ I) = tr(A)."""
-    N = 4
-    A_mat = jr.normal(getkey(), (N, N))
-    A = lx.MatrixLinearOperator(A_mat)
-    I = lx.MatrixLinearOperator(jnp.eye(N))
-    assert tree_allclose(trace_product(A, I), jnp.trace(A_mat), rtol=1e-6)
 
 
 def test_diag_conditional_variance_basic(getkey):
@@ -109,16 +69,6 @@ def test_diag_conditional_variance_nonneg(getkey):
     A_X = jr.normal(getkey(), (N, M))
     result = diag_conditional_variance(K_XX_diag, K_XZ, A_X)
     assert jnp.all(result >= 0.0)
-
-
-def test_diag_conditional_variance_zero_projection(getkey):
-    """With A_X=0, should return K_XX_diag."""
-    N, M = 5, 3
-    K_XX_diag = jnp.array([1.0, 2.0, 3.0, 4.0, 5.0])
-    K_XZ = jr.normal(getkey(), (N, M))
-    A_X = jnp.zeros((N, M))
-    result = diag_conditional_variance(K_XX_diag, K_XZ, A_X)
-    assert tree_allclose(result, K_XX_diag)
 
 
 def test_trace_product_diagonal_diagonal(getkey):
@@ -281,10 +231,11 @@ def test_sandwich_jit_vmap_grad(getkey):
     values = jax.jit(jax.vmap(total))(ds)
     grads = jax.vmap(jax.grad(total))(ds)
 
-    assert values.shape == (2,)
-    assert grads.shape == ds.shape
-    assert jnp.all(jnp.isfinite(values))
-    assert jnp.all(jnp.isfinite(grads))
+    # sum(diag(d) P diag(d)) = sum_jk d_j d_k P_jk, so d/d d = 2 P d for symmetric P.
+    expected_values = jnp.array([jnp.sum(d[:, None] * P_mat * d[None, :]) for d in ds])
+    expected_grads = 2.0 * ds @ P_mat
+    assert tree_allclose(values, expected_values)
+    assert tree_allclose(grads, expected_grads)
 
 
 # ---------------------------------------------------------------------------

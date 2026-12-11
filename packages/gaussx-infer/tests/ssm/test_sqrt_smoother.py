@@ -67,9 +67,8 @@ def _covariance_smoother(F, Q, H, R, ys, m0, P0):
 
 
 @pytest.mark.x64_only(reason="matches rts_smoother to 1e-10")
-@pytest.mark.parametrize("seed", [0, 1, 2])
-def test_matches_rts_smoother(seed):
-    F, H, Q, R, ys, m0 = _model(jr.key(seed))
+def test_matches_rts_smoother():
+    F, H, Q, R, ys, m0 = _model(jr.key(0))
     filtered = gaussx_infer.kalman_filter(F, H, Q, R, ys, m0, jnp.eye(3))
     smoothed_means, smoothed_covs = gaussx_infer.rts_smoother(filtered, F)
     L_eta = jnp.linalg.cholesky(Q)

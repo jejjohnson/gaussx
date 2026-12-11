@@ -28,24 +28,6 @@ from gaussx_linalg._testing import default_tolerances, tree_allclose
 # ---------------------------------------------------------------------------
 
 
-def test_basic_construction(getkey):
-    base = lx.DiagonalLinearOperator(jr.normal(getkey(), (3,)))
-    U = jr.normal(getkey(), (3, 2))
-    lr = LowRankUpdate(base, U)
-    assert lr.in_size() == 3
-    assert lr.out_size() == 3
-    assert lr.rank == 2
-
-
-def test_construction_with_d_and_v(getkey):
-    base = lx.DiagonalLinearOperator(jr.normal(getkey(), (4,)))
-    U = jr.normal(getkey(), (4, 2))
-    d = jr.normal(getkey(), (2,))
-    V = jr.normal(getkey(), (4, 2))
-    lr = LowRankUpdate(base, U, d, V)
-    assert lr.rank == 2
-
-
 def test_1d_U_promoted_to_2d(getkey):
     base = lx.DiagonalLinearOperator(jr.normal(getkey(), (3,)))
     U = jr.normal(getkey(), (3,))
@@ -100,23 +82,6 @@ def test_rectangular_base_supported(getkey):
 # ---------------------------------------------------------------------------
 
 
-def test_mv_symmetric_rank1(getkey):
-    base = lx.DiagonalLinearOperator(jr.normal(getkey(), (4,)))
-    U = jr.normal(getkey(), (4, 1))
-    lr = LowRankUpdate(base, U)
-    v = jr.normal(getkey(), (4,))
-    assert tree_allclose(lr.mv(v), lr.as_matrix() @ v)
-
-
-def test_mv_with_d_scaling(getkey):
-    base = lx.DiagonalLinearOperator(jr.normal(getkey(), (5,)))
-    U = jr.normal(getkey(), (5, 2))
-    d = jr.normal(getkey(), (2,))
-    lr = LowRankUpdate(base, U, d)
-    v = jr.normal(getkey(), (5,))
-    assert tree_allclose(lr.mv(v), lr.as_matrix() @ v)
-
-
 def test_mv_asymmetric(getkey):
     base = lx.DiagonalLinearOperator(jr.normal(getkey(), (4,)))
     U = jr.normal(getkey(), (4, 2))
@@ -132,16 +97,6 @@ def test_mv_with_dense_base(getkey):
     U = jr.normal(getkey(), (3, 1))
     lr = LowRankUpdate(base, U)
     v = jr.normal(getkey(), (3,))
-    assert tree_allclose(lr.mv(v), lr.as_matrix() @ v)
-
-
-def test_mv_random(getkey):
-    n, k = 10, 3
-    base = lx.DiagonalLinearOperator(jnp.abs(jr.normal(getkey(), (n,))) + 0.1)
-    U = jr.normal(getkey(), (n, k))
-    d = jr.normal(getkey(), (k,))
-    lr = LowRankUpdate(base, U, d)
-    v = jr.normal(getkey(), (n,))
     assert tree_allclose(lr.mv(v), lr.as_matrix() @ v)
 
 

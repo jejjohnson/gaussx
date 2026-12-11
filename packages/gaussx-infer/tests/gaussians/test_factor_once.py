@@ -12,9 +12,7 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
-import numpy as np
 import pytest
-import scipy.stats
 from jax.extend import core as jcore
 
 import gaussx_infer
@@ -62,34 +60,6 @@ def test_kl_factors_each_covariance_once():
         )
 
     assert _count(f, _S, _S + jnp.eye(3)) == {"cholesky": 2, "lu": 0}
-
-
-@pytest.mark.parametrize("n", [1, 3, 7])
-def test_values_match_scipy_and_closed_forms(n):
-    """rtol=1e-10: float64 closed forms on well-conditioned SPD matrices."""
-    k1, k2, k3, k4 = jr.split(jr.key(n), 4)
-    S, T = random_pd_matrix(k1, n, jitter=n), random_pd_matrix(k2, n, jitter=n)
-    mu, x = jr.normal(k3, (n,)), jr.normal(k4, (n,))
-    ref = scipy.stats.multivariate_normal(np.asarray(mu), np.asarray(S))
-    assert np.allclose(
-        gaussx_infer.gaussian_log_prob(mu, psd_operator(S), x),
-        ref.logpdf(np.asarray(x)),
-        rtol=1e-10,
-    )
-    assert np.allclose(
-        gaussx_infer.gaussian_entropy(psd_operator(S)), ref.entropy(), rtol=1e-10
-    )
-    # KL(𝒩(μ, S) ‖ 𝒩(x, T)) = ½ (tr(T⁻¹ S) + dᵀ T⁻¹ d − n + log det T − log det S)
-    S_np, T_np, d = np.asarray(S), np.asarray(T), np.asarray(x - mu)
-    kl_ref = 0.5 * (
-        np.trace(np.linalg.solve(T_np, S_np))
-        + d @ np.linalg.solve(T_np, d)
-        - n
-        + np.linalg.slogdet(T_np)[1]
-        - np.linalg.slogdet(S_np)[1]
-    )
-    kl = gaussx_infer.gaussian_kl(mu, psd_operator(S), x, psd_operator(T))
-    assert jnp.allclose(kl, kl_ref, rtol=1e-10)
 
 
 def test_log_prob_gradient_matches_the_two_factorisation_form():

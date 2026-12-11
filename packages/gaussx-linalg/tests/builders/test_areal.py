@@ -105,7 +105,8 @@ class TestBesagStructure:
         out = jax.jit(lambda v: gaussx_linalg.besag_structure(eqx_values(R, v)).values)(
             R.values + 1.0
         )
-        assert out.shape == R.values.shape
+        # The check is skipped, so non-Laplacian values pass through unchanged.
+        assert jnp.allclose(out, R.values + 1.0)
 
 
 def rw2_scale(n: int) -> float:
@@ -325,7 +326,9 @@ class TestBYM2:
         def total(tau):
             return jnp.sum(gaussx_linalg.bym2_precision(R_star, tau, 0.5).values)
 
-        assert jnp.isfinite(jax.grad(total)(2.0))
+        eps = 1e-6
+        finite_difference = (total(2.0 + eps) - total(2.0 - eps)) / (2 * eps)
+        assert jnp.allclose(jax.grad(total)(2.0), finite_difference, rtol=1e-6)
 
     @pytest.mark.x64_only(reason="promotion to float64 needs x64")
     @pytest.mark.parametrize("tau, phi", [(2, 0), (2.0, 0.0), (np.int32(2), 0.3)])

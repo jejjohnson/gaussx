@@ -12,7 +12,7 @@ import pytest
 import gaussx_linalg
 import gaussx_sketch
 from gaussx_linalg import LowRankUpdate, randomized_nystrom, svd_low_rank_plus_diag
-from gaussx_linalg._testing import random_pd_matrix, tree_allclose
+from gaussx_linalg._testing import default_tolerances, random_pd_matrix, tree_allclose
 
 
 _PSD = lx.positive_semidefinite_tag
@@ -97,6 +97,10 @@ def test_jit_and_float32_stay_finite():
     assert bool(jnp.all(jnp.isfinite(approx.d))) and bool(
         jnp.all(jnp.isfinite(approx.U))
     )
+    # jit must not change the factorisation: same key, same eager result
+    eager = randomized_nystrom(op, 60, key=jr.key(0))
+    rtol, atol = default_tolerances(eager.as_matrix())
+    assert jnp.allclose(approx.as_matrix(), eager.as_matrix(), rtol=rtol, atol=atol)
 
 
 @pytest.mark.parametrize(

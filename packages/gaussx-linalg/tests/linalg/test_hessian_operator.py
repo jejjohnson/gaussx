@@ -53,14 +53,6 @@ def test_default_tag_is_symmetric_only():
     assert lx.is_positive_semidefinite(psd)
 
 
-def test_linearise_options_agree():
-    point = jr.normal(jr.key(4), (5,))
-    direction = jr.normal(jr.key(5), (5,))
-    stored = hessian_operator(_rosenbrock, point, linearise=True).mv(direction)
-    recomputed = hessian_operator(_rosenbrock, point, linearise=False).mv(direction)
-    assert jnp.allclose(stored, recomputed, rtol=100 * _eps(point))
-
-
 def test_pytree_point_keeps_its_structure():
     def fn(params):
         return jnp.sum(params["a"] ** 4) + jnp.sum(params["a"]) * jnp.sum(

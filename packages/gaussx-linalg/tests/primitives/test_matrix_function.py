@@ -354,6 +354,7 @@ def test_tagged_structured_operator_is_unwrapped():
     tagged = lx.TaggedLinearOperator(inner, lx.positive_semidefinite_tag)
     result = gaussx_linalg.matrix_function(jnp.sqrt, tagged)
     assert isinstance(result, lx.DiagonalLinearOperator)
+    assert jnp.allclose(result.diagonal, jnp.array([1.0, 2.0], dtype=_float()))
 
 
 @pytest.mark.parametrize(

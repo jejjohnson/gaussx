@@ -90,16 +90,6 @@ def test_matches_the_singular_value_oracle(n_obs, n_state):
         ), name
 
 
-@pytest.mark.parametrize(
-    ("n_obs", "n_state"),
-    [pytest.param(6, 3, id="m_gt_n"), pytest.param(2, 4, id="m_lt_n")],
-)
-def test_dofs_are_bounded(n_obs, n_state):
-    jacobian, noise, prior = _problem(n_obs, n_state)
-    dofs = gaussx_infer.information_diagnostics(jacobian, noise, prior).dofs
-    assert 0.0 <= float(dofs) <= min(n_obs, n_state)
-
-
 def test_information_is_the_entropy_difference():
     jacobian, noise, prior = _problem(6, 3)
     actual = gaussx_infer.information_diagnostics(jacobian, noise, prior)

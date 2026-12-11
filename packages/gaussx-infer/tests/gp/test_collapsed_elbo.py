@@ -66,28 +66,8 @@ class TestCollapsedELBO:
 
         assert elbo_val <= mll_val + 1e-5
 
-    def test_trace_penalty_nonnegative(self):
-        """The trace penalty is nonnegative (it only reduces the ELBO)."""
-        nextkey = key_sequence(0)
-        N, M = 20, 5
-        X = jax.random.normal(nextkey(), (N, 2))
-        Z = X[:M]
-        dists_xz = jnp.sum((X[:, None] - Z[None, :]) ** 2, axis=-1)
-        K_xz = jnp.exp(-0.5 * dists_xz)
-        dists_zz = jnp.sum((Z[:, None] - Z[None, :]) ** 2, axis=-1)
-        K_zz = jnp.exp(-0.5 * dists_zz)
-
-        L_zz = jnp.linalg.cholesky(K_zz)
-        V = jax.scipy.linalg.solve_triangular(L_zz, K_xz.T, lower=True)
-
-        dists_ff = jnp.sum((X[:, None] - X[None, :]) ** 2, axis=-1)
-        K_diag = jnp.diag(jnp.exp(-0.5 * dists_ff))
-
-        trace_diff = jnp.sum(K_diag) - jnp.sum(V**2)
-        assert trace_diff >= -1e-6
-
     def test_jit_compatible(self):
-        """Works under jax.jit."""
+        """Under jax.jit the ELBO equals the eager value."""
         nextkey = key_sequence(0)
         N, M = 15, 5
         noise_var = 0.1
@@ -97,7 +77,8 @@ class TestCollapsedELBO:
         K_zz = jnp.eye(M)
 
         val = jax.jit(collapsed_elbo)(y, K_diag, K_xz, K_zz, noise_var)
-        assert jnp.isfinite(val)
+        eager = collapsed_elbo(y, K_diag, K_xz, K_zz, noise_var)
+        assert jnp.allclose(val, eager, rtol=1e-6)
 
     @pytest.mark.slow
     def test_increasing_m_tightens_bound(self):

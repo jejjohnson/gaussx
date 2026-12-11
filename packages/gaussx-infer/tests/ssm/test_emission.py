@@ -1,6 +1,5 @@
 """Tests for EmissionModel."""
 
-import equinox as eqx
 import jax
 import jax.numpy as jnp
 
@@ -69,17 +68,3 @@ class TestEmissionModel:
         result = em.back_project_info(y, noise_prec)
         assert result.shape == (N,)
         assert jnp.allclose(result, H.T @ noise_prec @ y, atol=1e-6)
-
-    def test_jit_compatible(self, getkey):
-        """All methods work under jax.jit."""
-        M, N = 2, 3
-        H = jax.random.normal(getkey(), (M, N))
-        em = EmissionModel(H=H)
-        mean = jax.random.normal(getkey(), (N,))
-        cov = jnp.eye(N)
-
-        result = eqx.filter_jit(em.project_mean)(mean)
-        assert jnp.all(jnp.isfinite(result))
-
-        S = eqx.filter_jit(em.project_covariance)(cov)
-        assert jnp.all(jnp.isfinite(S))

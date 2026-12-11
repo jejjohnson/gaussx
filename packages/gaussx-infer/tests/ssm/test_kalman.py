@@ -87,19 +87,6 @@ def test_kalman_filter_constant_state():
     assert tree_allclose(state.filtered_means[-1], expected, rtol=1e-10, atol=1e-10)
 
 
-def test_kalman_filter_log_likelihood_finite(getkey):
-    """Log-likelihood should be finite."""
-    N, M, T = 3, 2, 10
-    A = 0.9 * jnp.eye(N)
-    H = jr.normal(getkey(), (M, N))
-    Q = 0.1 * jnp.eye(N)
-    R = 0.5 * jnp.eye(M)
-    observations = jr.normal(getkey(), (T, M))
-
-    state = kalman_filter(A, H, Q, R, observations, jnp.zeros(N), jnp.eye(N))
-    assert jnp.isfinite(state.log_likelihood)
-
-
 def test_rts_smoother_basic(getkey):
     """Smoother should produce smoother estimates than filter."""
     N, M, T = 2, 2, 8
@@ -114,6 +101,11 @@ def test_rts_smoother_basic(getkey):
 
     assert s_means.shape == (T, N)
     assert s_covs.shape == (T, N, N)
+    # Smoothing never increases uncertainty at any step.
+    gap = jnp.trace(state.filtered_covs, axis1=-2, axis2=-1) - jnp.trace(
+        s_covs, axis1=-2, axis2=-1
+    )
+    assert jnp.all(gap >= -1e-10)
 
 
 @pytest.mark.slow
@@ -135,17 +127,6 @@ def test_kalman_gain_basic(getkey):
     expected = P_mat @ H_mat.T @ jnp.linalg.inv(S)
 
     assert tree_allclose(K, expected, rtol=1e-4)
-
-
-@pytest.mark.slow
-def test_kalman_gain_shape(getkey):
-    N, M = 5, 3
-    P = lx.MatrixLinearOperator(random_pd_matrix(getkey(), N))
-    H = lx.MatrixLinearOperator(jr.normal(getkey(), (M, N)))
-    R = lx.MatrixLinearOperator(random_pd_matrix(getkey(), M))
-
-    K = kalman_gain(P, H, R)
-    assert K.shape == (N, M)
 
 
 def _make_woodbury_test_model(getkey, M=512, k=8, T=2):
@@ -238,7 +219,7 @@ def test_kalman_filter_woodbury_innovation_jit_and_grad(getkey):
         jnp.array(1.0)
     )
 
-    assert jnp.isfinite(jitted_log_likelihood)
+    assert jnp.allclose(jitted_log_likelihood, log_likelihood(jnp.array(1.0), y))
     assert jnp.isfinite(noise_scale_gradient)
     check_grads(
         lambda noise_scale: log_likelihood(noise_scale, y),
@@ -614,7 +595,19 @@ def test_kalman_filter_float32_with_partial_mask():
 
     assert state.filtered_means.dtype == f32
     assert state.log_likelihood.dtype == f32
-    assert jnp.isfinite(state.log_likelihood)
+    # The float32 gated path tracks the float64 run on the same data.
+    f64 = kalman_filter(
+        jnp.eye(N) * 0.9,
+        jnp.eye(M, N),
+        0.05 * jnp.eye(N),
+        0.1 * jnp.eye(M),
+        jnp.zeros((T, M)),
+        jnp.zeros(N),
+        jnp.eye(N),
+        mask=mask,
+    )
+    assert jnp.allclose(state.filtered_means, f64.filtered_means, atol=1e-5)
+    assert jnp.allclose(state.log_likelihood, f64.log_likelihood, rtol=1e-5)
 
 
 @pytest.mark.parametrize("woodbury", [False, True], ids=["dense", "woodbury"])

@@ -54,22 +54,6 @@ def test_linear_conditional_is_recovered_exactly(getkey, integrator):
     assert tree_allclose(result.mu, gain @ state.mean + offset, atol=1e-10)
 
 
-def test_noiseless_linear_conditional_has_zero_residual(getkey):
-    """With no conditional noise the surrogate is exact, so Ω vanishes."""
-    state, gain, offset, _ = _linear_problem(getkey)
-    out = gain.shape[0]
-
-    result = statistical_linear_regression(
-        lambda f: gain @ f + offset,
-        lambda f: jnp.zeros((out, out)),
-        state,
-        FifthOrderCubatureIntegrator(),
-    )
-
-    assert tree_allclose(result.A, gain, atol=1e-10)
-    assert tree_allclose(result.omega, jnp.zeros((out, out)), atol=1e-10)
-
-
 def test_diagonal_conditional_variance_matches_full(getkey):
     """An (M,) conditional variance is read as the diagonal of an (M, M) one."""
     state, gain, offset, noise = _linear_problem(getkey)
@@ -122,27 +106,6 @@ def test_rejects_badly_shaped_conditional_variance(getkey, bad_shape):
 
 
 @pytest.mark.slow
-def test_scalar_output_accepts_both_forms(getkey):
-    """With M = 1 both an (M,) and an (M, M) conditional variance are valid."""
-    state, gain, offset, _ = _linear_problem(getkey, out=1)
-
-    vector = statistical_linear_regression(
-        lambda f: gain @ f + offset,
-        lambda f: jnp.array([0.7]),
-        state,
-        FifthOrderCubatureIntegrator(),
-    )
-    matrix = statistical_linear_regression(
-        lambda f: gain @ f + offset,
-        lambda f: jnp.array([[0.7]]),
-        state,
-        FifthOrderCubatureIntegrator(),
-    )
-
-    assert tree_allclose(vector.omega, jnp.array([[0.7]]), atol=1e-10)
-    assert tree_allclose(matrix.omega, vector.omega, atol=1e-12)
-
-
 def test_rejects_non_point_based_integrator(getkey):
     """Taylor linearises rather than sampling, so it has no points."""
     state, gain, offset, noise = _linear_problem(getkey)
@@ -255,4 +218,8 @@ def test_jit_vmap_grad(getkey):
 
     grad = jax.grad(gain_trace)(mean)
     assert grad.shape == (dim,)
-    assert bool(jnp.all(jnp.isfinite(grad)))
+    # Central difference along a fixed direction checks the gradient.
+    v = jax.random.normal(getkey(), (dim,))
+    h = 1e-5
+    fd = (gain_trace(mean + h * v) - gain_trace(mean - h * v)) / (2.0 * h)
+    assert tree_allclose(jnp.dot(grad, v), fd, rtol=1e-5, atol=1e-6)

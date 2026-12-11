@@ -30,26 +30,10 @@ def _toeplitz_dense(column):
 
 
 class TestConstruction:
-    def test_basic(self, getkey):
-        c = jr.normal(getkey(), (5,))
-        T = Toeplitz(c)
-        assert T.in_size() == 5
-        assert T.out_size() == 5
-
     def test_always_has_symmetric_tag(self, getkey):
         c = jr.normal(getkey(), (4,))
         T = Toeplitz(c)
         assert lx.symmetric_tag in T.tags
-
-    def test_size_one(self):
-        T = Toeplitz(jnp.array([3.0]))
-        assert T.in_size() == 1
-        assert T.out_size() == 1
-
-    def test_size_two(self, getkey):
-        c = jr.normal(getkey(), (2,))
-        T = Toeplitz(c)
-        assert T.in_size() == 2
 
 
 # ---------------------------------------------------------------------------
@@ -58,26 +42,12 @@ class TestConstruction:
 
 
 class TestMv:
-    def test_mv_matches_dense(self, getkey):
-        c = jr.normal(getkey(), (6,))
-        T = Toeplitz(c)
-        v = jr.normal(getkey(), (6,))
-        assert tree_allclose(T.mv(v), T.as_matrix() @ v, rtol=1e-5)
-
     def test_mv_small(self):
         c = jnp.array([2.0, 1.0, 0.5])
         T = Toeplitz(c)
         v = jnp.array([1.0, 0.0, 0.0])
         expected = jnp.array([2.0, 1.0, 0.5])
         assert tree_allclose(T.mv(v), expected)
-
-    def test_mv_identity_like(self):
-        """Toeplitz with column [1, 0, 0, ...] is the identity."""
-        n = 5
-        c = jnp.zeros(n, dtype=jnp.float32).at[0].set(1.0)
-        T = Toeplitz(c)
-        v = jnp.arange(n, dtype=jnp.float32)
-        assert tree_allclose(T.mv(v), v, atol=1e-5)
 
     def test_mv_constant_diagonal(self, getkey):
         """Toeplitz with column [a, 0, 0, ...] is a * I."""
@@ -165,8 +135,9 @@ class TestCirculantCholesky:
         key = getkey()
         jitted = eqx.filter_jit(lambda c, k: toeplitz_sample(c, key=k, num_samples=2))
         samples = jitted(column, key)
+        eager = toeplitz_sample(column, key=key, num_samples=2)
         assert samples.shape == (2, n)
-        assert jnp.all(jnp.isfinite(samples))
+        assert tree_allclose(samples, eager, rtol=1e-5, atol=1e-5)
 
     def test_toeplitz_cholesky_mv_jit_compatible(self, getkey):
         n = 6
@@ -175,7 +146,7 @@ class TestCirculantCholesky:
         v = jr.normal(getkey(), (L.in_size(),))
         result = eqx.filter_jit(L.mv)(v)
         assert result.shape == (n,)
-        assert jnp.all(jnp.isfinite(result))
+        assert tree_allclose(result, L.as_matrix() @ v, rtol=1e-5, atol=1e-5)
 
 
 # ---------------------------------------------------------------------------
@@ -203,12 +174,6 @@ class TestAsMatrix:
 
 
 class TestTranspose:
-    def test_transpose_is_self(self, getkey):
-        c = jr.normal(getkey(), (5,))
-        T = Toeplitz(c)
-        # Symmetric Toeplitz: T.T is T
-        assert tree_allclose(T.T.as_matrix(), T.as_matrix())
-
     def test_transpose_mv(self, getkey):
         c = jr.normal(getkey(), (5,))
         T = Toeplitz(c)
@@ -272,10 +237,12 @@ class TestJAX:
             T = Toeplitz(c)
             return jnp.sum(T.mv(v) ** 2)
 
+        def dense_loss(c):
+            return jnp.sum((_toeplitz_dense(c) @ v) ** 2)
+
         c = jr.normal(getkey(), (5,))
         g = jax.grad(loss)(c)
-        assert g.shape == (5,)
-        assert jnp.all(jnp.isfinite(g))
+        assert tree_allclose(g, jax.grad(dense_loss)(c), rtol=1e-5)
 
     def test_grad_through_vector(self, getkey):
         c = jr.normal(getkey(), (5,))
@@ -286,25 +253,14 @@ class TestJAX:
 
         v = jr.normal(getkey(), (5,))
         g = jax.grad(loss)(v)
-        assert g.shape == (5,)
-        assert jnp.all(jnp.isfinite(g))
+        assert tree_allclose(
+            g, 2.0 * _toeplitz_dense(c) @ (_toeplitz_dense(c) @ v), rtol=1e-5
+        )
 
 
 # ---------------------------------------------------------------------------
 # Logdet (via dense fallback)
 # ---------------------------------------------------------------------------
-
-
-class TestLogdet:
-    def test_logdet_matches_dense(self):
-        from gaussx_linalg._primitives import logdet
-
-        # Use a PSD Toeplitz for a valid logdet
-        c = jnp.array([5.0, 1.0, 0.5, 0.1])
-        T = Toeplitz(c)
-        ld = logdet(T)
-        expected = jnp.linalg.slogdet(T.as_matrix())[1]
-        assert tree_allclose(ld, expected, rtol=1e-4)
 
 
 # gh-368: complex columns are rejected at construction, not inside rfft.

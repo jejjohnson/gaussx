@@ -105,9 +105,15 @@ class TestGaussHermiteIntegrator:
             return jnp.array([x[0], x[1], x[0] + x[1]])
 
         result = integrator.integrate(expand_fn, state)
+        # expand_fn is linear with Jacobian J, so the moments are exact.
+        J = jnp.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+        Sigma = state.cov.as_matrix()
         assert result.state.mean.shape == (3,)
         assert result.state.cov.as_matrix().shape == (3, 3)
         assert result.cross_cov.shape == (2, 3)
+        assert jnp.allclose(result.state.mean, J @ state.mean, atol=1e-6)
+        assert jnp.allclose(result.state.cov.as_matrix(), J @ Sigma @ J.T, atol=1e-5)
+        assert jnp.allclose(result.cross_cov, Sigma @ J.T, atol=1e-5)
 
     def test_jit(self):
         """Should be JIT-compatible."""

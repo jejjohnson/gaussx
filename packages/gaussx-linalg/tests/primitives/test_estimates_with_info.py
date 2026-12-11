@@ -10,7 +10,6 @@ import pytest
 
 from gaussx_linalg import (
     BlockDiag,
-    EstimateInfo,
     diag,
     diag_inv,
     diag_inv_with_info,
@@ -41,10 +40,6 @@ def _sample_sd(values: jax.Array) -> jax.Array:
 def _batched(fn, seeds: int):
     """Run ``fn(key)`` over many keys with one vmap."""
     return jax.vmap(fn)(jr.split(jr.key(123), seeds))
-
-
-def test_estimate_info_fields():
-    assert EstimateInfo._fields == ("stderr", "num_probes", "converged")
 
 
 @pytest.mark.parametrize(
@@ -226,6 +221,8 @@ def test_xdiag_reports_a_stderr():
     )
     assert value.shape == info.stderr.shape == (10,)
     assert bool(jnp.all(jnp.isfinite(info.stderr)))
+    reference = diag_inv(operator, method="xdiag", num_probes=6, key=jr.key(2))
+    assert jnp.allclose(value, reference)
 
 
 @pytest.mark.parametrize(

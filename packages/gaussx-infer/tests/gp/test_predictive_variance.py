@@ -144,10 +144,17 @@ def test_jit_vmap_over_keys_and_grad_in_the_lengthscale(name):
     batched = jax.jit(jax.vmap(lambda key: estimate(key, 20)))(keys)
     looped = jnp.stack([estimate(key, 20) for key in keys])
     assert jnp.allclose(batched, looped, rtol=1e-5, atol=1e-6)
-    gradient = jax.grad(lambda ell: jnp.sum(estimate(jr.key(1), 20, ell)))(
-        jnp.asarray(0.2)
-    )
+
+    # The key is fixed, so the estimate is a deterministic function of the
+    # lengthscale and a central difference checks the gradient.
+    def total(ell):
+        return jnp.sum(estimate(jr.key(1), 20, ell))
+
+    gradient = jax.grad(total)(jnp.asarray(0.2))
+    step = 1e-3
+    central = (total(0.2 + step) - total(0.2 - step)) / (2.0 * step)
     assert jnp.isfinite(gradient)
+    assert jnp.allclose(gradient, central, rtol=5e-2, atol=1e-2)
 
 
 def _raw(name, key, num):

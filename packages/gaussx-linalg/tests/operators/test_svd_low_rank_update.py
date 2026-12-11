@@ -76,7 +76,3 @@ class TestOrthonormalLowRankUpdate:
     def test_tags_nonsym(self, nonsym_operator):
         assert not lx.is_symmetric(nonsym_operator)
         assert gaussx_linalg.is_low_rank(nonsym_operator)
-
-    def test_in_out_size(self, psd_operator):
-        assert psd_operator.in_size() == 6
-        assert psd_operator.out_size() == 6

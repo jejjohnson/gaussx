@@ -14,7 +14,6 @@ from gaussx_linalg._linalg._symmetrize import symmetrize
 from gaussx_linalg._operators import Kronecker
 from gaussx_linalg._strategies import (
     AutoSolver,
-    BBMMSolver,
     CGSolver,
     MINRESSolver,
     PreconditionedCGSolver,
@@ -128,15 +127,16 @@ def _float32_system(log_kappa, n=300):
     return A, jr.normal(jr.key(1), (n,), dtype=jnp.float32)
 
 
+# The default CG and BBMM solvers on this system are the contract's float32
+# case (test_strategy_contract.py), so only the configurations it does not
+# build are checked here.
 @pytest.mark.parametrize(
     "strategy",
     [
-        CGSolver(),
-        pytest.param(BBMMSolver(), marks=pytest.mark.slow),
         pytest.param(PreconditionedCGSolver(), marks=pytest.mark.slow),
         pytest.param(AutoSolver(size_threshold=100), marks=pytest.mark.slow),
     ],
-    ids=["cg", "bbmm", "preconditioned_cg", "auto"],
+    ids=["preconditioned_cg", "auto"],
 )
 def test_float32_default_tolerances_converge(strategy):
     # gh-327: at κ = 1e3 the old 1e-5 default ran out of CG steps in float32.

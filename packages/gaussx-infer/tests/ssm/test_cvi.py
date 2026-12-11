@@ -22,37 +22,8 @@ class TestGaussianSites:
         leaves = jax.tree.leaves(sites)
         assert len(leaves) == 2
 
-    def test_shapes(self):
-        """Fields should have correct shapes."""
-        N, d = 5, 3
-        nat1 = jnp.zeros((N, d))
-        nat2 = jnp.zeros((N, d, d))
-        sites = GaussianSites(nat1=nat1, nat2=nat2)
-        assert sites.nat1.shape == (N, d)
-        assert sites.nat2.shape == (N, d, d)
-
 
 class TestCVIUpdateSites:
-    def test_rho_zero_no_change(self, getkey):
-        """rho=0 should return original sites."""
-        sites = _make_sites(getkey)
-        grad1 = jax.random.normal(getkey(), sites.nat1.shape)
-        grad2 = jax.random.normal(getkey(), sites.nat2.shape)
-
-        updated = cvi_update_sites(sites, grad1, grad2, rho=0.0)
-        assert jnp.allclose(updated.nat1, sites.nat1)
-        assert jnp.allclose(updated.nat2, sites.nat2)
-
-    def test_rho_one_returns_grad(self, getkey):
-        """rho=1 should return the gradient values."""
-        sites = _make_sites(getkey)
-        grad1 = jax.random.normal(getkey(), sites.nat1.shape)
-        grad2 = jax.random.normal(getkey(), sites.nat2.shape)
-
-        updated = cvi_update_sites(sites, grad1, grad2, rho=1.0)
-        assert jnp.allclose(updated.nat1, grad1)
-        assert jnp.allclose(updated.nat2, grad2)
-
     def test_interpolation(self, getkey):
         """Should linearly interpolate between old and gradient."""
         sites = _make_sites(getkey)
@@ -61,28 +32,11 @@ class TestCVIUpdateSites:
         rho = 0.3
 
         updated = cvi_update_sites(sites, grad1, grad2, rho=rho)
-        expected_nat1 = 0.7 * sites.nat1 + 0.3 * grad1
-        assert jnp.allclose(updated.nat1, expected_nat1)
+        assert jnp.allclose(updated.nat1, 0.7 * sites.nat1 + 0.3 * grad1)
+        assert jnp.allclose(updated.nat2, 0.7 * sites.nat2 + 0.3 * grad2)
 
 
 class TestSitesToPrecision:
-    def test_returns_block_tridiag(self, getkey):
-        """Should return a BlockTriDiag."""
-        sites = _make_sites(getkey)
-        prec = sites_to_precision(sites)
-        assert isinstance(prec, BlockTriDiag)
-
-    def test_correct_dimensions(self):
-        """BlockTriDiag dimensions should match sites."""
-        N, d = 5, 3
-        sites = GaussianSites(
-            nat1=jnp.zeros((N, d)),
-            nat2=-0.5 * jnp.tile(jnp.eye(d)[None], (N, 1, 1)),
-        )
-        prec = sites_to_precision(sites)
-        assert prec._num_blocks == N
-        assert prec._block_size == d
-
     def test_zero_sub_diagonals(self, getkey):
         """Sub-diagonal blocks should all be zero."""
         sites = _make_sites(getkey)

@@ -30,15 +30,6 @@ def test_requires_at_least_two_operators(getkey):
         Kronecker(A)
 
 
-def test_basic_construction(getkey):
-    A = lx.DiagonalLinearOperator(jr.normal(getkey(), (2,)))
-    B = lx.DiagonalLinearOperator(jr.normal(getkey(), (3,)))
-    K = Kronecker(A, B)
-    assert K.in_size() == 6
-    assert K.out_size() == 6
-    assert len(K.operators) == 2
-
-
 # ---------------------------------------------------------------------------
 # mv correctness — mv matches dense as_matrix
 # ---------------------------------------------------------------------------
@@ -52,27 +43,11 @@ def test_mv_diagonal_factors(getkey):
     assert tree_allclose(K.mv(v), K.as_matrix() @ v)
 
 
-def test_mv_dense_factors(getkey):
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-    K = Kronecker(A, B)
-    v = jr.normal(getkey(), (6,))
-    assert tree_allclose(K.mv(v), K.as_matrix() @ v)
-
-
 def test_mv_three_factors(getkey):
     A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
     B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
     C = lx.DiagonalLinearOperator(jr.normal(getkey(), (2,)))
     K = Kronecker(A, B, C)
-    v = jr.normal(getkey(), (12,))
-    assert tree_allclose(K.mv(v), K.as_matrix() @ v)
-
-
-def test_mv_random(getkey):
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (4, 4)))
-    K = Kronecker(A, B)
     v = jr.normal(getkey(), (12,))
     assert tree_allclose(K.mv(v), K.as_matrix() @ v)
 
@@ -115,13 +90,6 @@ def test_as_matrix_three_factors(getkey):
 # ---------------------------------------------------------------------------
 # Transpose
 # ---------------------------------------------------------------------------
-
-
-def test_transpose(getkey):
-    A = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)))
-    B = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-    K = Kronecker(A, B)
-    assert tree_allclose(K.T.as_matrix(), K.as_matrix().T)
 
 
 def test_transpose_mv(getkey):

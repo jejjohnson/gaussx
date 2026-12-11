@@ -35,14 +35,6 @@ def test_log_marginal_likelihood_matches_log_prob(getkey):
     assert tree_allclose(mll, lp, rtol=1e-6)
 
 
-def test_log_marginal_likelihood_finite(getkey):
-    N = 6
-    mat = random_pd_matrix(getkey(), N)
-    y = jr.normal(getkey(), (N,))
-    op = lx.MatrixLinearOperator(mat)
-    assert jnp.isfinite(log_marginal_likelihood(jnp.zeros(N), op, y))
-
-
 def test_gaussian_expected_log_lik(getkey):
     """When q_cov = 0, expected log-lik should equal regular log-prob."""
     N = 4

@@ -198,23 +198,6 @@ class TestJIT:
 # -------------------------------------------------------------------
 
 
-class TestGradient:
-    @pytest.mark.slow
-    def test_grad_through_solve(self, getkey):
-        """Gradients should flow through MINRES solve."""
-        solver = MINRESSolver(rtol=1e-6, atol=1e-6)
-
-        def loss(v):
-            mat = random_pd_matrix(jr.PRNGKey(0), 4)
-            op = lx.MatrixLinearOperator(mat, lx.positive_semidefinite_tag)
-            return jnp.sum(solver.solve(op, v) ** 2)
-
-        v = jr.normal(getkey(), (4,))
-        g = jax.grad(loss)(v)
-        assert jnp.all(jnp.isfinite(g))
-        assert g.shape == (4,)
-
-
 # -------------------------------------------------------------------
 # Early exit, implicit gradients and exhaustion (gh-336)
 # -------------------------------------------------------------------

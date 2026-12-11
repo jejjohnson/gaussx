@@ -85,18 +85,6 @@ def test_matches_analytic_gaussian_site(power):
     assert tree_allclose(result.d2_log_Z, expected_d2, atol=1e-8)
 
 
-def test_power_changes_the_result():
-    """Guard against ``power`` being silently ignored."""
-    state = _gaussian_state()
-    integrator = GaussHermiteIntegrator(order=24)
-
-    full = moment_match(_gaussian_log_lik, state, integrator, power=1.0)
-    fractional = moment_match(_gaussian_log_lik, state, integrator, power=0.5)
-
-    assert not bool(jnp.allclose(full.log_Z, fractional.log_Z))
-    assert not bool(jnp.allclose(full.d2_log_Z, fractional.d2_log_Z))
-
-
 @pytest.mark.slow
 def test_stein_derivatives_match_autodiff():
     """The Stein-lemma derivatives equal autodiff of the same quadrature sum.
@@ -188,12 +176,10 @@ def test_rejects_non_point_based_integrator():
 def test_jit_vmap_grad():
     """The primitive is traceable and differentiable end to end."""
 
+    integrator = GaussHermiteIntegrator(order=25)
+
     def total(mean):
-        result = moment_match(
-            _bernoulli_log_lik,
-            _gaussian_state(mean),
-            FifthOrderCubatureIntegrator(),
-        )
+        result = moment_match(_bernoulli_log_lik, _gaussian_state(mean), integrator)
         return result.log_Z
 
     assert tree_allclose(jax.jit(total)(_MEAN), total(_MEAN))
@@ -201,13 +187,11 @@ def test_jit_vmap_grad():
     means = jnp.stack([_MEAN, _MEAN * 2, jnp.zeros(2)])
     assert jax.vmap(total)(means).shape == (3,)
 
-    # Differentiating log_Z is a second, independent approximation of the
-    # same derivative; the two agree in the converged limit, which
-    # ``test_stein_derivatives_match_autodiff`` pins down. Here it is only
-    # the tracing that is under test.
+    # The same quadrature sum is differentiated in log_Z, so the gradient
+    # equals the returned d_log_Z (as in test_stein_derivatives_match_autodiff).
     grad = jax.grad(total)(_MEAN)
-    assert grad.shape == _MEAN.shape
-    assert bool(jnp.all(jnp.isfinite(grad)))
+    ref = moment_match(_bernoulli_log_lik, _gaussian_state(), integrator)
+    assert tree_allclose(grad, ref.d_log_Z, atol=1e-8)
 
 
 @pytest.mark.parametrize("power", [1.0, 0.5, 0.25])

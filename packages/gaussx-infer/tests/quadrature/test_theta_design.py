@@ -102,6 +102,9 @@ class TestCCD:
         )(mean32)
         assert pts.dtype == jnp.float32
         assert logw.dtype == jnp.float32
+        pts64, logw64 = gaussx_infer.theta_design(log_post, mean, method="ccd")
+        np.testing.assert_allclose(pts, pts64, atol=1e-5)
+        np.testing.assert_allclose(logw, logw64, atol=1e-4)
 
     def test_rejects_f0_le_one(self):
         with pytest.raises(ValueError, match="ccd_f0"):

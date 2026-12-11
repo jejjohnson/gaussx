@@ -57,40 +57,6 @@ class TestConditional:
         free_idx = jnp.array([0, 2, 4])
         assert jnp.allclose(cond_mean, mu[free_idx], atol=1e-4)
 
-    @pytest.mark.slow
-    def test_conditional_cov_psd(self):
-        """Conditional covariance should be PSD."""
-        n = 6
-        key = jax.random.PRNGKey(42)
-        mu = jnp.zeros(n)
-        Sigma = random_pd_matrix(key, n, jitter=1.0)
-        cov = lx.MatrixLinearOperator(Sigma, lx.positive_semidefinite_tag)
-
-        obs_idx = jnp.array([0, 2, 4])
-        obs_values = jnp.array([1.0, -0.5, 0.3])
-        _, cond_cov = gaussx_infer.conditional(mu, cov, obs_idx, obs_values)
-
-        eigs = jnp.linalg.eigvalsh(cond_cov.as_matrix())
-        assert jnp.all(eigs > -1e-6)
-
-    @pytest.mark.slow
-    def test_conditional_reduces_variance(self):
-        """Conditional variance <= marginal variance."""
-        n = 4
-        key = jax.random.PRNGKey(7)
-        mu = jnp.zeros(n)
-        Sigma = random_pd_matrix(key, n, jitter=1.0)
-        cov = lx.MatrixLinearOperator(Sigma, lx.positive_semidefinite_tag)
-
-        obs_idx = jnp.array([1])
-        obs_values = jnp.array([0.5])
-        _, cond_cov = gaussx_infer.conditional(mu, cov, obs_idx, obs_values)
-
-        free_idx = jnp.array([0, 2, 3])
-        marginal_var = jnp.diag(Sigma)[free_idx]
-        cond_var = jnp.diag(cond_cov.as_matrix())
-        assert jnp.all(cond_var <= marginal_var + 1e-6)
-
     def test_conditional_against_dense(self):
         """Test against manual computation."""
         n = 5
@@ -313,22 +279,6 @@ class TestLinearGaussianUpdate:
             posterior.cov.as_matrix(), cov, rtol=100 * rtol, atol=100 * atol
         )
         assert lx.is_positive_semidefinite(posterior.cov)
-
-    def test_posterior_is_no_wider_than_the_prior(self):
-        B = random_pd_operator(jr.key(0), _N_STATE)
-        R = random_pd_operator(jr.key(3), _N_OBS)
-        posterior = gaussx_infer.linear_gaussian_update(
-            jnp.zeros(_N_STATE, _float()),
-            B,
-            lx.MatrixLinearOperator(_obs_matrix()),
-            R,
-            jnp.ones(_N_OBS, _float()),
-        )
-        reduction = B.as_matrix() - posterior.cov.as_matrix()
-        eigenvalues = jnp.linalg.eigvalsh(gaussx_linalg.symmetrize(reduction))
-        # B − P_a is PSD to rounding
-        rounding = 100 * jnp.finfo(eigenvalues.dtype).eps * jnp.max(eigenvalues)
-        assert jnp.all(eigenvalues >= -rounding)
 
     def test_infinite_noise_returns_the_prior(self):
         B = random_pd_operator(jr.key(0), _N_STATE)

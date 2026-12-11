@@ -85,12 +85,6 @@ class TestFrobeniusNorm:
         op = lx.DiagonalLinearOperator(d)
         assert tree_allclose(frobenius_norm(op), jnp.linalg.norm(d))
 
-    def test_block_diag_and_kronecker(self, getkey):
-        a = lx.MatrixLinearOperator(jr.normal(getkey(), (3, 3)))
-        b = lx.MatrixLinearOperator(jr.normal(getkey(), (4, 4)))
-        for op in (BlockDiag(a, b), Kronecker(a, b)):
-            assert tree_allclose(frobenius_norm(op), jnp.linalg.norm(op.as_matrix()))
-
     def test_scaled_and_negated(self, getkey):
         a = lx.MatrixLinearOperator(jr.normal(getkey(), (4, 4)))
         for op in (2.5 * a, -a, a / 2.0):
@@ -100,11 +94,6 @@ class TestFrobeniusNorm:
         true = jnp.linalg.norm(psd_op.as_matrix())
         est = frobenius_norm(_matvec_only(psd_op), stochastic=True, num_probes=400)
         assert jnp.abs(est - true) / true < 0.1
-
-    def test_dense_fallback(self, getkey):
-        mat = jr.normal(getkey(), (5, 5))
-        op = lx.MatrixLinearOperator(mat)
-        assert tree_allclose(frobenius_norm(op), jnp.linalg.norm(mat))
 
 
 class TestFrobeniusLowRank:
@@ -417,8 +406,13 @@ _PRIMITIVES = [
 @pytest.mark.parametrize("primitive", _PRIMITIVES)
 @pytest.mark.parametrize("wrap", _WRAPPERS)
 def test_stochastic_is_forwarded(primitive, wrap):
-    result = primitive(wrap(_spy()), stochastic=True, num_probes=4, key=jr.key(0))
-    assert jnp.all(jnp.isfinite(result))
+    """An exact path would ignore the key; a forwarded flag makes it matter."""
+    op = wrap(_spy())
+    kw = dict(stochastic=True, num_probes=4)
+    first = primitive(op, key=jr.key(0), **kw)
+    second = primitive(op, key=jr.key(1), **kw)
+    assert jnp.all(jnp.isfinite(first))
+    assert not jnp.array_equal(first, second)
 
 
 @pytest.mark.parametrize("primitive", _PRIMITIVES)

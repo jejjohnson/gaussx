@@ -12,7 +12,7 @@ from gaussx_linalg import diag, eig, eigvals, sqrt, svd, trace
 
 # Not public: the lazy square-root operator sqrt returns.
 from gaussx_linalg._primitives._sqrt import SqrtOperator
-from gaussx_linalg._testing import random_pd_matrix, tree_allclose
+from gaussx_linalg._testing import default_tolerances, random_pd_matrix, tree_allclose
 
 
 class LazyPSD(lx.MatrixLinearOperator):
@@ -80,8 +80,11 @@ def test_eig_partial_shapes(getkey):
 def test_eigvals_partial(getkey):
     mat = random_pd_matrix(getkey(), 8)
     op = lx.MatrixLinearOperator(mat, lx.symmetric_tag)
-    vals = eigvals(op, rank=3, key=getkey())
+    key = getkey()
+    vals = eigvals(op, rank=3, key=key)
     assert vals.shape == (3,)
+    # the same Lanczos run as eig with the same key
+    assert tree_allclose(vals, eig(op, rank=3, key=key)[0])
 
 
 def test_eig_partial_rank_clipped(getkey):
@@ -90,6 +93,8 @@ def test_eig_partial_rank_clipped(getkey):
     vals, vecs = eig(op, rank=10, key=getkey())
     assert vals.shape == (4,)
     assert vecs.shape == (4, 4)
+    # clipped to N = 4, the Lanczos run is the whole decomposition
+    assert tree_allclose(jnp.sort(vals), jnp.linalg.eigvalsh(mat))
 
 
 # --- Matrix-free Sqrt ---
@@ -111,7 +116,8 @@ def test_sqrt_lanczos_matvec(getkey):
     S_dense = vecs @ jnp.diag(jnp.sqrt(vals)) @ vecs.T
     expected = S_dense @ v
 
-    assert tree_allclose(result, expected, rtol=0.1)
+    rtol, atol = default_tolerances(expected)
+    assert tree_allclose(result, expected, rtol=10 * rtol, atol=10 * atol)
 
 
 @pytest.mark.slow
@@ -125,7 +131,8 @@ def test_sqrt_lanczos_lazy_operator(getkey):
 
     vals, vecs = jnp.linalg.eigh(mat)
     expected = vecs @ jnp.diag(jnp.sqrt(vals)) @ vecs.T @ v
-    assert tree_allclose(result, expected, rtol=0.1)
+    rtol, atol = default_tolerances(expected)
+    assert tree_allclose(result, expected, rtol=10 * rtol, atol=10 * atol)
 
 
 def test_sqrt_lanczos_as_matrix(getkey):
@@ -210,4 +217,5 @@ def test_sqrt_lanczos_filter_jit(getkey):
     result = apply(sqrt_op, vec)
     vals, vecs = jnp.linalg.eigh(mat)
     expected = vecs @ jnp.diag(jnp.sqrt(vals)) @ vecs.T @ vec
-    assert tree_allclose(result, expected, rtol=0.1)
+    rtol, atol = default_tolerances(expected)
+    assert tree_allclose(result, expected, rtol=10 * rtol, atol=10 * atol)

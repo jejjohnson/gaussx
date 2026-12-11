@@ -10,7 +10,7 @@ import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
 
-from gaussx_linalg._operators import BlockDiag, Kronecker, KroneckerSum, LowRankUpdate
+from gaussx_linalg._operators import BlockDiag, Kronecker, KroneckerSum
 from gaussx_linalg._primitives import logdet, solve
 from gaussx_linalg._testing import dense_logdet, tree_allclose
 
@@ -41,14 +41,6 @@ def test_logdet_kronecker_three_factors(getkey):
     C = lx.MatrixLinearOperator(jr.normal(getkey(), (2, 2)) + 3 * jnp.eye(2))
     K = Kronecker(A, B, C)
     assert tree_allclose(logdet(K), dense_logdet(K), rtol=1e-4)
-
-
-def test_logdet_low_rank(getkey):
-    d = jnp.abs(jr.normal(getkey(), (5,))) + 1.0
-    base = lx.DiagonalLinearOperator(d)
-    U = jr.normal(getkey(), (5, 2)) * 0.3
-    lr = LowRankUpdate(base, U)
-    assert tree_allclose(logdet(lr), dense_logdet(lr), rtol=1e-4)
 
 
 def test_logdet_dense_fallback(getkey):

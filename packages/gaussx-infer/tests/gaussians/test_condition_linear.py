@@ -163,3 +163,9 @@ def test_float32_stays_float32() -> None:
     posterior = _condition(mean, cov, H, y, R, noise=True)
     assert posterior.mean.dtype == jnp.float32
     assert posterior.cov.as_matrix().dtype == jnp.float32
+    # the values agree with the dense formulas, to float32 round-off
+    want_mean, want_cov = _dense_posterior(mean, cov, H, y, R)
+    np.testing.assert_allclose(posterior.mean, want_mean, rtol=1e-4, atol=1e-4)
+    np.testing.assert_allclose(
+        posterior.cov.as_matrix(), want_cov, rtol=1e-4, atol=1e-4
+    )

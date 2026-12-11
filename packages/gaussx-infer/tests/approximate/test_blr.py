@@ -15,18 +15,6 @@ from gaussx_linalg._testing import default_tolerances, key_sequence, random_pd_m
 
 
 class TestBLRDiagUpdate:
-    def test_shapes(self, getkey):
-        """Output shapes should match input."""
-        d = 5
-        nat1 = jax.random.normal(getkey(), (d,))
-        nat2 = -0.5 * jnp.ones(d)
-        grad = jax.random.normal(getkey(), (d,))
-        hess = -jnp.ones(d)
-
-        nat1_new, nat2_new = blr_diag_update(nat1, nat2, grad, hess, lr=0.1)
-        assert nat1_new.shape == (d,)
-        assert nat2_new.shape == (d,)
-
     def test_lr_zero_no_change(self, getkey):
         """lr=0 should return original parameters."""
         d = 3
@@ -41,18 +29,6 @@ class TestBLRDiagUpdate:
 
 
 class TestBLRFullUpdate:
-    def test_shapes(self, getkey):
-        """Output shapes should match input."""
-        d = 4
-        nat1 = jax.random.normal(getkey(), (d,))
-        nat2 = -0.5 * jnp.eye(d)
-        grad = jax.random.normal(getkey(), (d,))
-        hess = -jnp.eye(d)
-
-        nat1_new, nat2_new = blr_full_update(nat1, nat2, grad, hess, lr=0.1)
-        assert nat1_new.shape == (d,)
-        assert nat2_new.shape == (d, d)
-
     def test_lr_zero_no_change(self, getkey):
         """lr=0 should return original parameters."""
         d = 3

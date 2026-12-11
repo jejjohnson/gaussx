@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import einx
 import equinox as eqx
-import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
@@ -353,23 +352,3 @@ def test_jit_does_not_retrace_when_the_preconditioner_arrays_change():
     tolerance = 1e-5 if _x64() else 1e-2
     for result in results:
         assert jnp.allclose(result, jnp.linalg.solve(dense, rhs), atol=tolerance)
-
-
-def test_compose_solver_runs_under_jit():
-    system, dense = _system()
-    rhs = jnp.ones(system.in_size())
-
-    @jax.jit
-    def solve(diagonal):
-        pre = gaussx_linalg.JacobiPreconditioner(diagonal=diagonal)
-        strategy = gaussx_linalg.compose_solver(
-            gaussx_linalg.CGSolver(**_tight()),
-            preconditioner=pre,
-            logdet=gaussx_linalg.DenseLogdet(),
-        )
-        return strategy.solve(system, rhs)
-
-    tolerance = 1e-5 if _x64() else 1e-2
-    assert jnp.allclose(
-        solve(jnp.diag(dense)), jnp.linalg.solve(dense, rhs), atol=tolerance
-    )

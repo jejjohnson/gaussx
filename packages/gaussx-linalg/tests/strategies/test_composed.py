@@ -52,19 +52,6 @@ def test_cg_solve_dense_logdet(getkey):
     assert tree_allclose(composed.logdet(op), dense.logdet(op))
 
 
-def test_same_strategy_both(getkey):
-    """ComposedSolver(Dense, Dense) should match DenseSolver exactly."""
-    op = random_pd_operator(getkey(), 4, jitter=4)
-    v = jr.normal(getkey(), (4,))
-    dense = DenseSolver()
-    composed = ComposedSolver(
-        solve_strategy=DenseSolver(), logdet_strategy=DenseSolver()
-    )
-
-    assert tree_allclose(composed.solve(op, v), dense.solve(op, v))
-    assert tree_allclose(composed.logdet(op), dense.logdet(op))
-
-
 def test_filter_jit(getkey):
     """ComposedSolver should be JIT-compatible."""
     op = random_pd_operator(getkey(), 4, jitter=4)

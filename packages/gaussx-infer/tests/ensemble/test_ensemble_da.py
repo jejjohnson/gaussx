@@ -37,6 +37,15 @@ from gaussx_linalg._testing import (
 # ---------------------------------------------------------------------------
 
 
+# Agreement to rounding in the active float: x64 normally, float32 in the
+# no-x64 lane, where jit, eager and the structured path differ by ~1e-7.
+_TIGHT = (
+    {"rtol": 1e-8, "atol": 1e-10}
+    if jax.config.jax_enable_x64
+    else {"rtol": 1e-5, "atol": 1e-6}
+)
+
+
 def _gaspari_cohn(r, c):
     """The Gaspari-Cohn taper, written out: gaussx holds no taper of its own.
 
@@ -309,10 +318,13 @@ def test_etkf_does_not_materialise_structured_noise(monkeypatch):
         lx.DiagonalLinearOperator(variances[:3]),
         lx.MatrixLinearOperator(jnp.diag(variances[3:]), lx.positive_semidefinite_tag),
     )
+    dense = lx.MatrixLinearOperator(jnp.diag(variances), lx.positive_semidefinite_tag)
     _forbid_as_matrix(monkeypatch, lx.DiagonalLinearOperator, gaussx_linalg.BlockDiag)
+    w_ref, t_ref = etkf_transform(obs_particles, y, dense)
     for R_op in (diag, block):
         w_mean, transform = etkf_transform(obs_particles, y, R_op)
-        assert jnp.all(jnp.isfinite(w_mean)) and jnp.all(jnp.isfinite(transform))
+        assert tree_allclose(w_mean, w_ref, **_TIGHT)
+        assert tree_allclose(transform, t_ref, **_TIGHT)
 
 
 def _reference_etkf(obs_particles, y, R, inflation=1.0):
@@ -348,8 +360,8 @@ def test_etkf_matches_the_dense_reference(J, M, inflation):
     for R_op in (psd_operator(R), lx.DiagonalLinearOperator(jnp.diag(R))):
         w_ref, t_ref = _reference_etkf(obs_particles, y, R_op.as_matrix(), inflation)
         w, t = etkf_transform(obs_particles, y, R_op, inflation=inflation)
-        assert tree_allclose(w, w_ref, rtol=1e-10, atol=1e-12)
-        assert tree_allclose(t, t_ref, rtol=1e-10, atol=1e-12)
+        assert tree_allclose(w, w_ref, rtol=1e-8, atol=1e-10)
+        assert tree_allclose(t, t_ref, rtol=1e-8, atol=1e-10)
 
 
 def _primitive_counts(fn, *args):
@@ -456,7 +468,9 @@ def test_etkf_jit(getkey):
     R = random_pd_matrix(getkey(), M)
     R_op = lx.MatrixLinearOperator(R, lx.positive_semidefinite_tag)
     w, t = jax.jit(lambda o, yy: etkf_transform(o, yy, R_op))(obs_particles, y)
-    assert w.shape == (J,) and t.shape == (J, J)
+    w_eager, t_eager = etkf_transform(obs_particles, y, R_op)
+    assert tree_allclose(w, w_eager, **_TIGHT)
+    assert tree_allclose(t, t_eager, **_TIGHT)
 
 
 # gh-341: etkf_transform validates its inputs like its siblings.
@@ -757,9 +771,13 @@ def test_etkf_analysis_does_not_materialise_structured_noise(monkeypatch):
     particles, obs_map, y, _ = _rank_route_problem(10, 4)
     R_op = lx.DiagonalLinearOperator(0.5 * jnp.ones(4))
     obs_particles = _apply_map(particles, obs_map)
+    dense = lx.MatrixLinearOperator(
+        jnp.diag(R_op.diagonal), lx.positive_semidefinite_tag
+    )
+    expected = gaussx_infer.etkf_analysis(particles, obs_particles, y, dense)
     _forbid_as_matrix(monkeypatch, lx.DiagonalLinearOperator)
     analysis = gaussx_infer.etkf_analysis(particles, obs_particles, y, R_op)
-    assert jnp.all(jnp.isfinite(analysis))
+    assert tree_allclose(analysis, expected, **_TIGHT)
 
 
 def test_etkf_analysis_rejects_mismatched_and_degenerate_ensembles():

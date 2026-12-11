@@ -137,16 +137,6 @@ def test_gaussian_sites_are_exact_gp_regression(getkey):
     assert tree_allclose(posterior.variance(), variance)
 
 
-def test_variances_lie_between_zero_and_the_prior(getkey):
-    prior_mean, kernel, information, precision = _problem(getkey())
-    posterior = gaussx_infer.site_posterior(
-        prior_mean, lx.MatrixLinearOperator(kernel, _PSD), information, precision
-    )
-    variance = posterior.variance()
-    assert bool(jnp.all(variance >= 0.0))
-    assert bool(jnp.all(variance <= jnp.diag(kernel)))
-
-
 def test_permuting_the_points_permutes_the_result(getkey):
     prior_mean, kernel, information, precision = _problem(getkey())
     order = jr.permutation(getkey(), _N)
@@ -425,7 +415,10 @@ def test_dense_matrix_prior_does_not_warn(getkey):
         posterior = gaussx_infer.site_posterior(
             prior_mean, lx.MatrixLinearOperator(kernel, _PSD), information, precision
         )
-        posterior.variance()
+        variance = posterior.variance()
+    _, mean, expected = _dense_reference(prior_mean, kernel, information, precision)
+    assert tree_allclose(posterior.mean, mean)
+    assert tree_allclose(variance, expected)
 
 
 class _NoDensifyDiagonal(lx.DiagonalLinearOperator):

@@ -46,13 +46,6 @@ def test_inv_kronecker(getkey):
     assert tree_allclose(inv_op.as_matrix(), dense_inv(K), rtol=1e-4)
 
 
-def test_inv_dense_returns_inverse_operator(getkey):
-    mat = jr.normal(getkey(), (3, 3)) + 3 * jnp.eye(3)
-    op = lx.MatrixLinearOperator(mat)
-    inv_op = inv(op)
-    assert isinstance(inv_op, InverseOperator)
-
-
 def test_inv_dense_mv(getkey):
     mat = jr.normal(getkey(), (3, 3)) + 3 * jnp.eye(3)
     op = lx.MatrixLinearOperator(mat)
@@ -61,13 +54,6 @@ def test_inv_dense_mv(getkey):
     # inv_op.mv(v) should equal A^{-1} v
     expected = jnp.linalg.solve(mat, v)
     assert tree_allclose(inv_op.mv(v), expected)
-
-
-def test_inv_dense_as_matrix(getkey):
-    mat = jr.normal(getkey(), (3, 3)) + 3 * jnp.eye(3)
-    op = lx.MatrixLinearOperator(mat)
-    inv_op = inv(op)
-    assert tree_allclose(inv_op.as_matrix(), dense_inv(op))
 
 
 def test_inv_roundtrip(getkey):

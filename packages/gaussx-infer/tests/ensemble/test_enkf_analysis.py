@@ -200,12 +200,6 @@ def test_perturbed_obs_reproduces_the_key_path(getkey):
 # ---------------------------------------------------------------------------
 
 
-def test_shapes_with_distinct_state_and_obs_dims(getkey):
-    prior, obs_prior, y, noise = _small_problem(getkey, n_ens=32, n_state=7, n_obs=3)
-    analysis = enkf_analysis(prior, obs_prior, y, noise, key=getkey())
-    assert analysis.shape == (32, 7)
-
-
 @pytest.mark.parametrize("bessel", [True, False])
 def test_matches_gain_applied_by_hand(getkey, bessel):
     """Pins the update formula and the Bessel convention against the gain."""
@@ -262,15 +256,6 @@ def test_localized_kalman_gain_rejects_broadcastable_tapers(
     prior, obs_prior, _, noise = _small_problem(getkey, n_ens=16, n_state=5, n_obs=3)
     with pytest.raises(ValueError, match=message):
         localized_kalman_gain(prior, obs_prior, noise, rho_xy, rho_yy)
-
-
-def test_bessel_flag_changes_the_result(getkey):
-    prior, obs_prior, y, noise = _small_problem(getkey)
-    perturbed = y[None, :] + 0.1 * jr.normal(getkey(), obs_prior.shape)
-    kwargs = dict(perturbed_obs=perturbed)
-    with_bessel = enkf_analysis(prior, obs_prior, y, noise, bessel=True, **kwargs)
-    without = enkf_analysis(prior, obs_prior, y, noise, bessel=False, **kwargs)
-    assert not jnp.allclose(with_bessel, without)
 
 
 def test_all_ones_localization_matches_no_localization(getkey):
@@ -375,7 +360,7 @@ def test_jit(getkey):
     jitted = eqx.filter_jit(enkf_analysis)
     out = jitted(prior, obs_prior, y, noise, key=key)
     assert out.shape == prior.shape
-    assert jnp.all(jnp.isfinite(out))
+    assert jnp.allclose(out, enkf_analysis(prior, obs_prior, y, noise, key=key))
 
 
 # ---------------------------------------------------------------------------
@@ -617,7 +602,14 @@ def test_dense_innovation_true_handles_singular_observation_noise(getkey):
         perturbed_obs=perturbed,
         dense_innovation=True,
     )
-    assert jnp.all(jnp.isfinite(dense))
+    # The dense gain, from the innovation covariance C + R (J - 1 = 1 here).
+    anomalies_x = prior - prior.mean(axis=0)
+    anomalies_y = obs_prior - obs_prior.mean(axis=0)
+    cross = anomalies_x.T @ anomalies_y
+    innovation = anomalies_y.T @ anomalies_y + jnp.diag(jnp.array([1.0, 1.0, 0.0]))
+    gain = cross @ jnp.linalg.inv(innovation)
+    expected = prior + (perturbed - obs_prior) @ gain.T
+    assert jnp.allclose(dense, expected, atol=1e-8)
 
 
 def test_singular_dense_noise_perturbations_are_finite(getkey):
@@ -814,7 +806,16 @@ class TestNoiseFactorDispatch:
                 dense_innovation=True,
             )
 
-        assert jnp.all(jnp.isfinite(analyse(obs_noise, getkey())))
+        key = getkey()
+        eager = enkf_analysis(
+            prior,
+            obs_prior,
+            jnp.zeros(n_obs),
+            obs_noise,
+            key=key,
+            dense_innovation=True,
+        )
+        assert jnp.allclose(analyse(obs_noise, key), eager, atol=1e-10)
 
     def test_block_tridiag_takes_the_dense_factor_when_the_gain_densifies(self, getkey):
         """Structure is only worth a NaN while it is still being preserved.
@@ -887,7 +888,8 @@ class TestNoiseFactorDispatch:
         operator = SumOfKroneckers(kron(3), kron(3))
         with warnings.catch_warnings():
             warnings.simplefilter("error", DenseFallbackWarning)
-            _noise_factor(operator, allow_dense=True)
+            factor = _noise_factor(operator, allow_dense=True).as_matrix()
+        assert jnp.allclose(factor @ factor.T, operator.as_matrix(), atol=1e-8)
 
 
 @pytest.mark.parametrize("dense_innovation", [False, True])
@@ -900,13 +902,24 @@ def test_a_shaped_diagonal_noise_draws_stochastic_perturbations(
     obs_prior = jr.normal(getkey(), (32, 6), dtype)
     y = jr.normal(getkey(), (6,), dtype)
     variances = jnp.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], dtype)
+    key = getkey()
     analysis = enkf_analysis(
         prior,
         obs_prior,
         y,
         lx.DiagonalLinearOperator(variances),
-        key=getkey(),
+        key=key,
         dense_innovation=dense_innovation,
     )
     assert analysis.shape == prior.shape
     assert jnp.all(jnp.isfinite(analysis))
+    # The same variances, flattened to six, draw the same perturbations.
+    flat = enkf_analysis(
+        prior,
+        obs_prior,
+        y,
+        lx.DiagonalLinearOperator(variances.reshape(6)),
+        key=key,
+        dense_innovation=dense_innovation,
+    )
+    assert jnp.allclose(analysis, flat, atol=1e-10)

@@ -172,11 +172,18 @@ def test_log_marginal_likelihood_takes_a_key(getkey, monkeypatch):
 
 
 def test_expected_log_lik_takes_the_shared_pass(getkey, monkeypatch):
-    system, _, loc, value = _problem(getkey(), size=20)
+    system, matrix, loc, value = _problem(getkey(), size=20)
     counter = _CountingCore(monkeypatch)
     q_cov = lx.DiagonalLinearOperator(jnp.full(20, 0.1))
-    gaussx_infer.gaussian_expected_log_lik(value, loc, q_cov, system, solver=_BBMM)
+    got = gaussx_infer.gaussian_expected_log_lik(
+        value, loc, q_cov, system, solver=_BBMM
+    )
     assert counter.calls == 1
+    # −½ tr(Σ⁻¹ Σ_q) on top of the log density; the logdet is a probe estimate
+    expected = _dense_log_prob(loc, matrix, value) - 0.05 * jnp.trace(
+        jnp.linalg.inv(matrix)
+    )
+    assert jnp.abs(got - expected) < 5.0
 
 
 class _NoDensify(lx.FunctionLinearOperator):
@@ -197,6 +204,7 @@ def test_matrix_free_covariance_is_never_densified(getkey):
         loc, covariance, value, solver=gaussx_linalg.BBMMSolver(num_probes=8)
     )
     assert jnp.isfinite(log_prob)
+    assert jnp.abs(log_prob - _dense_log_prob(loc, matrix, value)) < 5.0
 
 
 @pytest.mark.slow

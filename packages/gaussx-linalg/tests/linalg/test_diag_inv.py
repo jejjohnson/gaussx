@@ -64,15 +64,6 @@ class TestDiagInv:
         expected = jnp.diag(jnp.linalg.inv(K))
         assert jnp.allclose(result, expected, atol=1e-5)
 
-    def test_output_shape(self, getkey):
-        """Output shape is (N,)."""
-        N = 10
-        A = jax.random.normal(getkey(), (N, N))
-        K = A @ A.T + jnp.eye(N)
-        op = lx.MatrixLinearOperator(K, lx.positive_semidefinite_tag)
-        result = diag_inv(op)
-        assert result.shape == (N,)
-
     def test_invalid_method_raises(self, getkey):
         """Unknown method raises ValueError."""
         N = 5

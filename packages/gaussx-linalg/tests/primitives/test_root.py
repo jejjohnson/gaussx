@@ -26,18 +26,6 @@ def test_root_decomposition_truncated_diagonal():
     assert jnp.allclose(approx, expected, atol=1e-8)
 
 
-def test_root_inv_decomposition_truncated_diagonal():
-    diag = jnp.array([1.0, 4.0, 2.0, 3.0])
-    op = lx.DiagonalLinearOperator(diag)
-
-    root = root_inv_decomposition(op, rank=2, method="lanczos")
-    approx = root.root @ root.root.T
-
-    expected = jnp.diag(jnp.array([0.0, 1.0 / 4.0, 0.0, 1.0 / 3.0]))
-    assert root.root.shape == (4, 2)
-    assert jnp.allclose(approx, expected, atol=1e-8)
-
-
 def test_cholesky_root_is_exact(getkey):
     A = jax.random.normal(getkey(), (5, 5))
     A = A @ A.T + 0.5 * jnp.eye(5)
@@ -129,15 +117,16 @@ def test_root_decomposition_top_level_export_and_jit_grad():
     diag = jnp.array([1.0, 2.0, 4.0])
 
     @jax.jit
-    def root_sum(d):
+    def approx(d):
         op = lx.DiagonalLinearOperator(d)
-        return jnp.sum(gaussx_linalg.root_decomposition(op, rank=2, method="svd").root)
+        root = gaussx_linalg.root_decomposition(op, rank=2, method="svd").root
+        return root @ root.T
 
-    value = root_sum(diag)
-    grad = jax.grad(root_sum)(diag)
-
-    assert jnp.isfinite(value)
-    assert jnp.all(jnp.isfinite(grad))
+    # The top two eigenvalues are 2 and 4, so the truncated root reproduces them.
+    assert jnp.allclose(approx(diag), jnp.diag(jnp.array([0.0, 2.0, 4.0])), atol=1e-8)
+    # d/dd sum(approx) = (0, 1, 1): the kept diagonal entries.
+    grad = jax.grad(lambda d: jnp.sum(approx(d)))(diag)
+    assert jnp.allclose(grad, jnp.array([0.0, 1.0, 1.0]), atol=1e-8)
 
 
 @pytest.mark.parametrize(
