@@ -65,8 +65,9 @@ None of it is a new framework. Every operator is a [lineax](https://github.com/p
 - 🧱 **Structure is a type**: `Kronecker`, `KroneckerSum`, `BlockDiag`, `BlockTriDiag`, `LowRankUpdate`, `Toeplitz`, `SparseOperator` and a dozen more each carry their own `solve`, `logdet`, `cholesky`, `diag` and `trace`.
 - 🔁 **One call, many paths**: `gaussian_log_prob(mu, Sigma, y)` runs a dense Cholesky, a per-factor eigendecomposition, a Woodbury solve or an iterative solve depending on what `Sigma` is.
 - 🎚️ **Numerics as an argument**: `solver=` takes `DenseSolver`, `CGSolver`, `PreconditionedCGSolver`, `BBMMSolver` or a `ComposedSolver` of a solve strategy and a log-determinant strategy, without changing the model code.
+- 🔭 **Questions about one operator, matrix-free**: `matrix_function` applies $`f(\mathbf{A})`$ to vectors, `hessian_operator` turns a scalar function into its Hessian as an operator, `eig` finds the largest or the smallest eigenpairs, and the `*_with_info` forms of `eig`, `diag`, `diag_inv` and `trace` report residuals or a standard error with the answer.
 - 🎲 **Products only**: `gaussx-sketch` builds range finders, Nyström factors and randomized SVDs from products with a matrix, and pivoted Cholesky factors from its diagonal and single columns, so the matrix need never be stored.
-- 📈 **Gaussian recipes**: sparse and Kronecker GPs with LOVE variances, Kalman filters and RTS smoothers (sequential, square-root and parallel-in-time), sigma-point and Gauss–Hermite quadrature, ensemble Kalman analyses and natural-gradient updates.
+- 📈 **Gaussian recipes**: sparse and Kronecker GPs with LOVE variances, Kalman filters and RTS smoothers (sequential, square-root and parallel-in-time), sigma-point and Gauss–Hermite quadrature, ensemble Kalman analyses, natural-gradient updates, and BayesCG, which returns a Gaussian over the error of a solve stopped early.
 - 🧩 **Install what you use**: three packages, each importing only the ones before it, so a library that needs the solvers does not pull in the Gaussian recipes.
 
 <!-- --8<-- [start:inside] -->
@@ -80,7 +81,7 @@ Each piece of the equation above has one home:
 | $`\boldsymbol{\Sigma}^{-1} \mathbf{r}`$ and $`\log \det \boldsymbol{\Sigma}`$ by structure | `gaussx-linalg`, primitives | `solve`, `logdet`, `cholesky`, `inv_quad_logdet` |
 | the same by iteration, when no structure helps | `gaussx-linalg`, strategies | `CGSolver`, `BBMMSolver`, `SLQLogdet`, `NystromPreconditioner` |
 | a low-rank stand-in for $`\boldsymbol{\Sigma}`$ from products $`\boldsymbol{\Sigma} \mathbf{V}`$, without storing it | `gaussx-sketch` | `range_finder`, `nystrom_factors`, `randomized_svd`, `rp_cholesky` |
-| $`\mathcal{N}(\mathbf{y}; \boldsymbol{\mu}, \boldsymbol{\Sigma})`$ and what follows from it | `gaussx-infer`, Gaussians | `gaussian_log_prob`, `conditional`, `gaussian_kl`, `GaussianMRF` |
+| $`\mathcal{N}(\mathbf{y}; \boldsymbol{\mu}, \boldsymbol{\Sigma})`$ and what follows from it | `gaussx-infer`, Gaussians | `gaussian_log_prob`, `conditional`, `condition_linear`, `gaussian_kl`, `GaussianMRF` |
 | the models built on the density | `gaussx-infer`, recipes | `collapsed_elbo`, `kalman_filter`, `GaussHermiteIntegrator`, `enkf_analysis` |
 
 The packages form a chain: `gaussx-sketch` imports neither of the others, `gaussx-linalg` imports `gaussx-sketch` (for its preconditioners and randomized decompositions), and `gaussx-infer` imports `gaussx-linalg`. A fourth package, `gaussx`, re-exports every name of the three under `import gaussx`. Each package README has its own quickstart: [gaussx-sketch](https://github.com/jejjohnson/gaussx/tree/main/packages/gaussx-sketch), [gaussx-linalg](https://github.com/jejjohnson/gaussx/tree/main/packages/gaussx-linalg) and [gaussx-infer](https://github.com/jejjohnson/gaussx/tree/main/packages/gaussx-infer).
@@ -105,14 +106,16 @@ pip install \
   "gaussx-infer @ git+https://github.com/jejjohnson/gaussx.git#subdirectory=packages/gaussx-infer"
 ```
 
-A library that needs only the solvers installs the first two, and one that needs only the sketches installs the first. The packages have no extras. In a uv project, the stack names one tag for every gaussx package, so that uv resolves them from one checkout:
+A library that needs only the solvers installs the first two, and one that needs only the sketches installs the first. The packages have no extras. In a uv project, name one tag for every gaussx package, so that uv resolves them from one checkout. Every tag of the repository holds all four packages; `gaussx-infer-v0.11.1` is the newest:
 
 ```toml
 [tool.uv.sources]
-gaussx-sketch = { git = "https://github.com/jejjohnson/gaussx", rev = "gaussx-v0.10.0", subdirectory = "packages/gaussx-sketch" }
-gaussx-linalg = { git = "https://github.com/jejjohnson/gaussx", rev = "gaussx-v0.10.0", subdirectory = "packages/gaussx-linalg" }
-gaussx-infer = { git = "https://github.com/jejjohnson/gaussx", rev = "gaussx-v0.10.0", subdirectory = "packages/gaussx-infer" }
+gaussx-sketch = { git = "https://github.com/jejjohnson/gaussx", rev = "gaussx-infer-v0.11.1", subdirectory = "packages/gaussx-sketch" }
+gaussx-linalg = { git = "https://github.com/jejjohnson/gaussx", rev = "gaussx-infer-v0.11.1", subdirectory = "packages/gaussx-linalg" }
+gaussx-infer = { git = "https://github.com/jejjohnson/gaussx", rev = "gaussx-infer-v0.11.1", subdirectory = "packages/gaussx-infer" }
 ```
+
+The gaussx-linalg names added after that tag (`matrix_function`, `KrylovFunction`, `hessian_operator`, the `*_with_info` forms and `which="smallest"` in `eig`) are on `main` and arrive with the next gaussx-linalg release.
 
 gaussx imports no NumPyro. The NumPyro distributions built on it (`MultivariateNormal`, `MultivariateNormalPrecision`, `MarkovGaussian` and the `LGSSM` family) live in [pyrox-gauss](https://github.com/jejjohnson/pyrox/tree/main/packages/pyrox-gauss).
 <!-- --8<-- [end:install] -->
@@ -190,8 +193,8 @@ Each package README tables its own names by area. In short:
 | Package | Areas | Names |
 |---|---|---|
 | [`gaussx-sketch`](packages/gaussx-sketch/README.md) | sketching matrices, randomized factorisations | 17 |
-| [`gaussx-linalg`](packages/gaussx-linalg/README.md) | operators and tags, primitives, solver and log-determinant strategies, preconditioners, sparse Cholesky, builders of structured matrices | 173 |
-| [`gaussx-infer`](packages/gaussx-infer/README.md) | Gaussians and GMRFs, the exponential family, Gaussian processes, state-space models, quadrature and likelihoods, approximate inference and ensembles | 193 |
+| [`gaussx-linalg`](packages/gaussx-linalg/README.md) | operators and tags, primitives, solver and log-determinant strategies, preconditioners, sparse Cholesky, builders of structured matrices, matrix functions and Hessians | 182 |
+| [`gaussx-infer`](packages/gaussx-infer/README.md) | Gaussians and GMRFs, the exponential family, Gaussian processes, state-space models, quadrature and likelihoods, approximate inference and ensembles, BayesCG | 196 |
 
 ## 📓 Tutorials
 
