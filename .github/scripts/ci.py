@@ -50,6 +50,7 @@ from typing import Annotated, Any, Literal
 
 import cyclopts
 from ci_paths import (
+    VERSION_FILES,
     ci_table,
     classify_change,
     consumers,
@@ -182,8 +183,8 @@ def _changed(base: str, head: str, table: dict[str, Any]) -> dict[str, str]:
     paths = _out("git", "diff", "--name-only", "--no-renames", fork, head)
     classes = {}
     for path in paths.splitlines():
-        config = Path(path).name in {"pyproject.toml", "uv.lock"}
-        texts = [_text(commit, path) if config else None for commit in (fork, head)]
+        read = Path(path).name in {"pyproject.toml", "uv.lock", *VERSION_FILES}
+        texts = [_text(commit, path) if read else None for commit in (fork, head)]
         classes[path] = classify_change(path, table, *texts)
     return classes
 
