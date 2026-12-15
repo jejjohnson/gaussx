@@ -412,7 +412,7 @@ class TestStructures:
 # Golden: R-INLA on the Scotland lip cancer data
 # ---------------------------------------------------------------------------
 
-GOLDEN = Path(__file__).resolve().parents[2] / "scripts" / "golden" / "inla"
+GOLDEN = Path(__file__).resolve().parents[4] / "scripts" / "golden" / "inla"
 
 
 @pytest.mark.slow
