@@ -75,6 +75,8 @@ SOURCE = ("src/*", "tests/*", "scripts/*", "examples/*", "benchmarks/*", "packag
 OTHER_GROUPS = {"docs", "lint", "typecheck"}
 OTHER_TOOLS = {"nbstripout", "poethepoet", "pre-commit", "ruff", "ty"}
 OTHER_TABLES = {"importlinter", "poe", "ruff", "ty"}
+VERSION_LINE = r"""^(__version__(?:: str)? = )(["'])[^"'\n]*\2"""
+VERSION_FILES = {"__init__.py", "_version.py"}
 PROJECT_TABLE = ("name", "requires-python", "scripts", "gui-scripts", "entry-points")
 
 
@@ -215,6 +217,11 @@ def _tested_packages(lock: dict[str, Any], skip: set[str]) -> dict[str, Any]:
     }
 
 
+def _without_version(text: str) -> str:
+    """A module's text with the string that a release writes left blank."""
+    return re.sub(VERSION_LINE, r"\1", text, flags=re.MULTILINE)
+
+
 def classify_change(
     path: str, table: dict[str, Any] | None, before: str | None, after: str | None
 ) -> str:
@@ -222,9 +229,13 @@ def classify_change(
 
     Two files hold settings for every job, and their content decides. A
     ``pyproject.toml`` or ``uv.lock`` that changed only what no test can see is
-    ``docs``, whose job builds the site and reads the packaging.
+    ``docs``, whose job builds the site and reads the packaging. So is a module
+    in which a release rewrote ``__version__`` and nothing else.
     """
     name = classify(path, table)
+    if name == "source" and Path(path).name in VERSION_FILES and before and after:
+        same = _without_version(before) == _without_version(after)
+        return "docs" if same else name
     reader = {"pyproject.toml": _tested_settings, "uv.lock": _tested_packages}.get(
         Path(path).name
     )
