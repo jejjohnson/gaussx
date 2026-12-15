@@ -47,7 +47,7 @@ Read contract 2 ("Solver strategies") in `AGENTS.md`. A strategy changes
 - Gradients: lineax's implicit adjoint usually gives them for free; a custom
   rule needs a test against the dense gradient.
 - Export from `_strategies/__init__.py` and `packages/<package>/src/<import name>/__init__.py`, list
-  it on `docs/api/solvers.md`, `make capabilities`.
+  it on `docs/api/solvers.md`, `uv run poe capabilities`.
 
 ## 3. A preconditioner (`packages/gaussx-linalg/src/gaussx_linalg/_preconditioners/_<name>.py`)
 
@@ -70,7 +70,7 @@ Read contract 2 ("Solver strategies") in `AGENTS.md`. A strategy changes
   so the `max_steps` test covers them). grad vs dense, vmap over rhs and the
   float32 defaults then run for it, but `_cases` marks every strategy
   outside each test's short `fast` tuple as `slow`, so the new cases do
-  **not** run in `make test` or PR CI: run
+  **not** run in `uv run poe test` or PR CI: run
   `uv run pytest tests/strategies/test_strategy_contract.py -k <name>` and
   add the `ci:full` label to the PR. A known failure is
   `xfail(strict=True)` in the matching `_*_XFAIL` dict, naming its issue.

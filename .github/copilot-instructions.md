@@ -21,9 +21,9 @@ The essentials, in case you only read this file:
   - **JAX numerics**: pure functions, explicit PRNG keys, the input dtype
     preserved, no Python control flow on traced values, `eqx.Module` (never
     dataclasses), and the einx convention.
-- Before committing, from the repo root: `make test`, `make test-docs`, `make test-no-x64`,
+- Before committing, from the repo root: `uv run poe test`, `uv run poe test-docs`, `uv run poe test-no-x64`,
   `uv run --group lint ruff check .`, `uv run --group lint ruff format --check .`,
-  `make typecheck`; `make capabilities` after a public API change.
+  `uv run poe typecheck`; `uv run poe capabilities` after a public API change.
 - Step-by-step recipes (add an operator, a fast path, a strategy, a recipe;
   deprecate; pre-PR check; review) are plain Markdown in
   `.claude/skills/<name>/SKILL.md`; the "Recipes" table in `AGENTS.md` lists

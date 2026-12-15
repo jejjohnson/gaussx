@@ -89,7 +89,7 @@ def _gaussx_deprecations_are_errors(request):
 # 28 s -> 20 s cold, 12 s warm (-n 8).
 # The cache key covers the jax/jaxlib version, backend and XLA flags, so a
 # dependency bump simply misses. Override the location with
-# JAX_COMPILATION_CACHE_DIR; `make clean` deletes the default one.
+# JAX_COMPILATION_CACHE_DIR; `uv run poe clean` deletes the default one.
 jax.config.update(
     "jax_compilation_cache_dir",
     os.environ.get("JAX_COMPILATION_CACHE_DIR")
@@ -99,7 +99,7 @@ jax.config.update("jax_persistent_cache_min_compile_time_secs", 0)
 jax.config.update("jax_persistent_cache_min_entry_size_bytes", -1)
 # No jax_compilation_cache_max_size: bounding the cache switches JAX to a
 # file-locked LRU that serialises the xdist workers (tests/linalg cold run
-# 20 s -> 38 s, slower than no cache at all). `make clean` clears it.
+# 20 s -> 38 s, slower than no cache at all). `uv run poe clean` clears it.
 
 
 @pytest.fixture

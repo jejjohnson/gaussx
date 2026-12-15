@@ -42,4 +42,4 @@ after every edit to the `.py`.
 ## 4. Publish it
 
 - Add it to the topic it belongs to under "Examples" in the `toc` of `docs/myst.yml`, with a short `title:` for the nav. It is served at `/<file-name>/`, with `_` turned into `-`.
-- `make docs` (needs mystmd: `npm install -g mystmd`). The notebooks are pre-executed; mystmd renders the saved outputs and does not run them.
+- `uv run poe docs` (needs mystmd: `npm install -g mystmd`). The notebooks are pre-executed; mystmd renders the saved outputs and does not run them.

@@ -49,7 +49,13 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import cyclopts
-from ci_paths import ci_table, classify, consumers, load_pyproject, package_of
+from ci_paths import (
+    ci_table,
+    classify_change,
+    consumers,
+    load_pyproject,
+    package_of,
+)
 from loguru import logger
 
 
@@ -162,11 +168,24 @@ def _lowest_base(repo: str, base: str, head: str) -> str:
         seen.add(base)
 
 
-def _changed(base: str, head: str) -> list[str]:
-    """Paths that differ between ``head`` and where it left ``base``."""
-    return _out(
-        "git", "diff", "--name-only", "--no-renames", f"{base}...{head}"
-    ).splitlines()
+def _text(commit: str, path: str) -> str | None:
+    """The file at ``commit``, or None if it is not there."""
+    shown = subprocess.run(
+        ["git", "show", f"{commit}:{path}"], cwd=ROOT, capture_output=True, text=True
+    )
+    return shown.stdout if shown.returncode == 0 else None
+
+
+def _changed(base: str, head: str, table: dict[str, Any]) -> dict[str, str]:
+    """The class of each path that ``head`` changed since it left ``base``."""
+    fork = _out("git", "merge-base", base, head)
+    paths = _out("git", "diff", "--name-only", "--no-renames", fork, head)
+    classes = {}
+    for path in paths.splitlines():
+        config = Path(path).name in {"pyproject.toml", "uv.lock"}
+        texts = [_text(commit, path) if config else None for commit in (fork, head)]
+        classes[path] = classify_change(path, table, *texts)
+    return classes
 
 
 # --- What runs ---------------------------------------------------------------
@@ -261,7 +280,7 @@ def plan(base: str | None = None, *, weekly: bool = False) -> None:
     lanes = _lanes(pyproject)
     event = os.environ.get("GITHUB_EVENT_NAME", "pull_request")
     classes, packages = {"everything"}, None
-    changed: list[str] = []
+    changed: dict[str, str] = {}
     is_top = True
     tiers: set[str] = {"unit", "docs", "extended"}
     if weekly:
@@ -280,14 +299,14 @@ def plan(base: str | None = None, *, weekly: bool = False) -> None:
             labels = _api(f"repos/{repo}/issues/{pull['number']}/labels", "[.[].name]")
             if LABEL_FULL in json.loads(labels):
                 tiers.add("extended")
-        changed = _changed(base or "origin/main", head)
-        classes = {classify(path, table) for path in changed}
+        changed = _changed(base or "origin/main", head, table)
+        classes = set(changed.values())
         logger.info("{} changed paths are {}", len(changed), sorted(classes))
         if "everything" not in classes:
             graph = consumers(ROOT)
             packages = set()
-            for path in changed:
-                if classify(path, table) == "source" and (name := package_of(path)):
+            for path, kind in changed.items():
+                if kind == "source" and (name := package_of(path)):
                     packages |= graph.get(name, {name})
     code = bool(classes & {"source", "everything"})
     if not is_top:

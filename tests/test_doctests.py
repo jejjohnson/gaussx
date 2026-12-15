@@ -2,7 +2,7 @@
 
 Examples are part of the API reference, so they must run. Each module's
 docstring examples run as one test, with ``ELLIPSIS`` and
-``NORMALIZE_WHITESPACE``. This file is in the Makefile's ``NO_X64_TESTS``, so
+``NORMALIZE_WHITESPACE``. This file is in the ``float32`` lane, so
 the examples run both with x64 on (the suite's default) and off (a user's
 default): print rounded floats, shapes or type names rather than raw arrays,
 whose repr carries the dtype.

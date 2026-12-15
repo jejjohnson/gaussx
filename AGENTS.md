@@ -70,7 +70,7 @@ whether it exists:
 1. **Search the capability index.** [`docs/capabilities.md`](docs/capabilities.md)
    lists every public gaussx name, grouped like the API reference, with a
    one-line summary; then the public API of lineax, matfree and optimistix;
-   then the private toolkits below. It is generated (`make capabilities`) and
+   then the private toolkits below. It is generated (`uv run poe capabilities`) and
    checked in the unit tier, so it is current.
 2. **Search the private toolkits** for plumbing gaussx's own modules share.
 3. **If it is missing, add it at its layer**, in the subpackage that owns
@@ -203,7 +203,7 @@ that enforces it.
 - **Export** a new public name from `packages/<package>/src/<import name>/__init__.py` (`import X as X`
   and an entry in `__all__`), list it in the `members:` block of its layer's
   page in `docs/api/` (`tests/test_docs_api_coverage.py`), and run
-  `make capabilities`.
+  `uv run poe capabilities`.
 - **Name it by the rules** in [`docs/api/index.md`](docs/api/index.md#naming):
   US spelling, CamelCase only for classes, `*Result` / `*State` / `*Cache` /
   `*Decomposition` / `*Params` containers, `solve_<rhs-shape>` vs
@@ -271,7 +271,7 @@ Downstream users get gaussx's guidance through the Claude Code plugin in
 one entry per job, and every public name belongs to exactly one entry. When
 you add, rename or remove a public name, put it in an entry of `shelf.toml`,
 name it in that entry's file (`plugins/gaussx/skills/<skill>/shelf/<entry>.md`)
-and run `make skill-shelf`. `tests/test_plugin_skill.py` checks the shelf in
+and run `uv run poe skill-shelf`. `tests/test_plugin_skill.py` checks the shelf in
 the unit tier (every name covered, the generated parts current, every
 `gaussx.X` the plugin names still public) and runs every `python` block of
 the plugin in the slow lane. `scripts/skill_shelf.py` is the copy of the
@@ -287,19 +287,19 @@ Always run Python tools through `uv run` (never the system Python); `git`,
 `ls` and other non-Python commands need no `uv run`.
 
 ```bash
-make install              # uv sync --all-groups + pre-commit hooks
-make test                 # the unit tier, x64 on (no coverage)
-make test-docs            # the tests that read a README, a page or a notebook
-make test-no-x64          # the float32 lane: part of the unit tier with x64 off
-make test-extended        # the slow and integration tests (CI runs them after the merge)
-make test-all             # every tier
-make lint                 # ruff check .   (entire repo)
-make format               # ruff format . && ruff check --fix .
-make typecheck            # ty check packages/*/src
-make capabilities         # regenerate docs/capabilities.md
-make skill-shelf          # regenerate the generated parts of the plugin's skills
-make docs                 # build the docs site into public/ and check every link
-make docs-serve           # build, then serve the docs at http://127.0.0.1:8000
+uv run poe install              # uv sync --all-groups + pre-commit hooks
+uv run poe test                 # the unit tier, x64 on (no coverage)
+uv run poe test-docs            # the tests that read a README, a page or a notebook
+uv run poe test-no-x64          # the float32 lane: part of the unit tier with x64 off
+uv run poe test-extended        # the slow and integration tests (CI runs them after the merge)
+uv run poe test-all             # every tier
+uv run poe lint                 # ruff check .   (entire repo)
+uv run poe format               # ruff format . && ruff check --fix .
+uv run poe typecheck            # ty check packages/*/src
+uv run poe capabilities         # regenerate docs/capabilities.md
+uv run poe skill-shelf          # regenerate the generated parts of the plugin's skills
+uv run poe docs                 # build the docs site into public/ and check every link
+uv run poe docs-serve           # build, then serve the docs at http://127.0.0.1:8000
 ```
 
 Run one test with `uv run pytest tests/operators/test_kronecker.py::test_name -v`.
@@ -362,19 +362,19 @@ Either way, say in a comment where the bound came from.
 
 All of these must pass, from the repo root:
 
-1. `make test`, `make test-docs` and `make test-no-x64`: zero failures (plus
-   `make test-extended` on what you touched if it has slow tests).
+1. `uv run poe test`, `uv run poe test-docs` and `uv run poe test-no-x64`: zero failures (plus
+   `uv run poe test-extended` on what you touched if it has slow tests).
 2. `uv run --group lint ruff check .`: the **entire** repo, which includes
    `tests/`, `scripts/` and `docs/notebooks/*.py`. Never lint a subdirectory.
 3. `uv run --group lint ruff format --check .`
-4. `make typecheck`
+4. `uv run poe typecheck`
 5. After changing a dependency or the version: `uv lock`, and commit
    `uv.lock` (CI runs `uv lock --check`; release PRs bump the lockfile's
    own gaussx version through release-please's `extra-files`). Runtime
    dependencies take `>=` floors and no upper bounds.
-6. After changing a public API: `make capabilities`, then add the name to
-   `plugins/gaussx/tree/shelf.toml` and run `make skill-shelf`.
-7. After changing docstrings, `docs/`, `mkdocs.yml` or `docs/myst.yml`: `make docs` (needs mystmd: `npm install -g mystmd`).
+6. After changing a public API: `uv run poe capabilities`, then add the name to
+   `plugins/gaussx/tree/shelf.toml` and run `uv run poe skill-shelf`.
+7. After changing docstrings, `docs/`, `mkdocs.yml` or `docs/myst.yml`: `uv run poe docs` (needs mystmd: `npm install -g mystmd`).
 
 ## Coding principles
 
@@ -441,7 +441,7 @@ operations.
 
 ## Documentation
 
-Two tools build one site (`docs/README.md` has the details): mystmd builds the prose and the notebooks from `docs/myst.yml`, and Zensical + mkdocstrings builds the API reference from `mkdocs.yml` into `/reference/`. `scripts/build_docs.py` (`make docs`) builds both, assembles them into `public/` and fails on any broken link; the `docs` job in CI runs it on every PR, and `pages.yml` deploys on every push to `main`.
+Two tools build one site (`docs/README.md` has the details): mystmd builds the prose and the notebooks from `docs/myst.yml`, and Zensical + mkdocstrings builds the API reference from `mkdocs.yml` into `/reference/`. `scripts/build_docs.py` (`uv run poe docs`) builds both, assembles them into `public/` and fails on any broken link; the `docs` job in CI runs it on every PR, and `pages.yml` deploys on every push to `main`.
 
 - **API pages** (`docs/api/*.md`) list members explicitly, organised by layer; prose pages are `index.md`, `vision.md`, `architecture.md`, `agents.md`, `capabilities.md` and `docs/design/`, each listed in the `toc` of `docs/myst.yml` with its nav title.
 - **Links from prose into the API** use `[name](xref:api#gaussx.name)` for an object and the deployed URL (`https://jejjohnson.github.io/gaussx/reference/operators/`) for a page. A relative link into `docs/api/` publishes the Markdown source as a download, and the build fails on it.

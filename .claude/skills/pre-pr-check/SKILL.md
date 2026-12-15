@@ -13,10 +13,10 @@ honestly: what ran, what passed, what was skipped and why.
 ```bash
 uv run --group lint ruff check .          # entire repo: src, tests, scripts, docs/notebooks
 uv run --group lint ruff format --check .
-make typecheck                            # ty check packages/*/src
-make test                                 # the unit tier, x64 on (PR CI, without coverage)
-make test-docs                            # the tests that read docs (PR CI)
-make test-no-x64                          # float32 lane (PR CI)
+uv run poe typecheck                            # ty check packages/*/src
+uv run poe test                                 # the unit tier, x64 on (PR CI, without coverage)
+uv run poe test-docs                            # the tests that read docs (PR CI)
+uv run poe test-no-x64                          # float32 lane (PR CI)
 ```
 
 While iterating, run the tests you touched (`uv run pytest -q tests/<area>`),
@@ -43,7 +43,7 @@ and add the `ci:full` label to the PR so that CI runs them on the next push.
 ## When the public API changed
 
 ```bash
-make capabilities                          # regenerate docs/capabilities.md
+uv run poe capabilities                          # regenerate docs/capabilities.md
 uv run pytest -q tests/test_capabilities.py tests/test_docs_api_coverage.py tests/test_doctests.py
 ```
 
@@ -61,7 +61,7 @@ change depends on a new upstream feature (and don't commit that lock).
 ## When docstrings, docs, `mkdocs.yml` or `docs/myst.yml` changed
 
 ```bash
-make docs
+uv run poe docs
 ```
 
 It builds the prose with mystmd (`npm install -g mystmd`) and the API reference with Zensical, and fails on any broken link.

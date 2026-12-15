@@ -145,7 +145,7 @@ Every new notebook must be added to the `toc` in `docs/myst.yml`, under the topi
 
 Without this entry mystmd does not build the notebook. It is served at `/my-new-notebook/` (the file name, with `_` turned into `-`), so keep notebook file names unique.
 
-Maths in markdown cells is rendered by KaTeX, which rejects a bare `_` inside `\text{}` or `\texttt{}`: write `\_` there. `make docs` fails on any KaTeX error.
+Maths in markdown cells is rendered by KaTeX, which rejects a bare `_` inside `\text{}` or `\texttt{}`: write `\_` there. `uv run poe docs` fails on any KaTeX error.
 
 ## Checklist for New Notebooks
 

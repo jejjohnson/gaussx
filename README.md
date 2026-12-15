@@ -256,14 +256,14 @@ gaussx/
 ## ⚙️ Development
 
 ```bash
-make install       # uv sync --all-groups + pre-commit hooks
-make test          # the unit tier, x64 on (no coverage)
-make test-docs     # the tests that read a README, a page or a notebook
-make test-no-x64   # the float32 lane: part of the unit tier with x64 off
-make lint          # ruff check .
-make format        # ruff format . && ruff check --fix .
-make typecheck     # ty check packages/*/src
-make docs-serve    # build, then serve the docs at http://127.0.0.1:8000
+uv run poe install       # uv sync --all-groups + pre-commit hooks
+uv run poe test          # the unit tier, x64 on (no coverage)
+uv run poe test-docs     # the tests that read a README, a page or a notebook
+uv run poe test-no-x64   # the float32 lane: part of the unit tier with x64 off
+uv run poe lint          # ruff check .
+uv run poe format        # ruff format . && ruff check --fix .
+uv run poe typecheck     # ty check packages/*/src
+uv run poe docs-serve    # build, then serve the docs at http://127.0.0.1:8000
 ```
 
 [`AGENTS.md`](AGENTS.md) has the conventions, the test tiers and the release process.

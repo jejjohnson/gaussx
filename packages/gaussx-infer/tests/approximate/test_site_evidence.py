@@ -3,8 +3,8 @@
 The standard form (exact solvers) and the pseudo-observation form
 (stochastic log-determinants) are checked against each other, against the
 exact GP marginal likelihood, and against frozen values of the two
-implementations they replace. The file is in the float32 lane (Makefile
-the ``float32`` lane); its float32 accuracy test takes a NumPy float64
+implementations they replace. The file is in the ``float32`` lane of CI;
+its float32 accuracy test takes a NumPy float64
 reference, so it runs in both lanes.
 """
 

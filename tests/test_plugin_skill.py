@@ -56,7 +56,9 @@ def _run(block: str) -> dict:
 
 @pytest.mark.docs
 def test_shelf_is_current_and_covers_the_public_api():
-    assert ss.violations(ss.load(), ss.public_names()) == [], "run make skill-shelf"
+    assert ss.violations(ss.load(), ss.public_names()) == [], (
+        "stale: uv run poe skill-shelf"
+    )
 
 
 @pytest.mark.docs
