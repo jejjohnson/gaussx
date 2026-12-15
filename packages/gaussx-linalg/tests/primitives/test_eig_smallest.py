@@ -48,7 +48,6 @@ def test_smallest_matches_dense_eigh(size, count):
     assert jnp.allclose(overlaps, 1.0, atol=1e-2)
 
 
-@pytest.mark.slow
 def test_smallest_is_ascending_and_largest_descending():
     matrix = random_pd_matrix(jr.key(3), 30)
     operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)
@@ -82,7 +81,6 @@ def test_deflated_path_laplacian_matches_closed_form():
     )
 
 
-@pytest.mark.slow
 def test_residual_norms_match_dense_residuals():
     matrix = random_pd_matrix(jr.key(5), 40)
     operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)

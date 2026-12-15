@@ -68,7 +68,6 @@ def _analytic_tilted(power):
     return log_z, d_log_z, d2_log_z
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("power", [1.0, 0.5, 0.25])
 def test_matches_analytic_gaussian_site(power):
     """Standard and fractional EP both match the closed-form tilted moments."""

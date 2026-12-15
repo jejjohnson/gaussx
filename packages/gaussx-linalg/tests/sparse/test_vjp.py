@@ -58,7 +58,6 @@ def _functions(op, sym):
     return {"logdet": (logdet, logdet_dense), "solve": (solve, solve_dense)}
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("quantity", ["logdet", "solve"])
 @pytest.mark.parametrize(("ordering", "banded"), LAYOUTS)
 @pytest.mark.parametrize("symmetric", [True, False])
@@ -174,7 +173,6 @@ def test_reverse_over_reverse_hessian_matches_dense(grid, symbolic_for, banded):
     )
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="mixed precision needs x64")
 @pytest.mark.parametrize(
     "factor_dtype, rhs_dtype",

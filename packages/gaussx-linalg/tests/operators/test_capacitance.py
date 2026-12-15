@@ -128,7 +128,6 @@ def test_singular_base_without_null_vector_leaves_constant_residual(masked_probl
     assert float(jnp.std(res)) < 1e-10  # the error is a constant
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_singular_base_with_null_vector_solves_the_pde(masked_problem):
     """gh-260: with the null vector the PDE holds away from the constraints."""

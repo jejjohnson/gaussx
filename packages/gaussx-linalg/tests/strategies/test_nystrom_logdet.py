@@ -98,7 +98,6 @@ def test_zero_covariance_part_is_exact():
     assert jnp.allclose(est, n * jnp.log(shift), rtol=10 * rtol, atol=10 * atol)
 
 
-@pytest.mark.slow
 def test_key_none_means_prngkey_seed():
     op = _kernel_system(20, 0.1)
     strategy = gaussx_linalg.NystromLogdet(shift=0.1, rank=5, num_probes=3, seed=7)

@@ -338,7 +338,6 @@ def test_identity_projector_keeps_the_plain_factor():
     assert model.ground_nodes is None
 
 
-@pytest.mark.slow
 def test_scaled_structure_and_stored_zeros():
     # 3 R is a lazy multiple, and a square projector stores zeros on its diagonal:
     # neither may hide the singular posterior.

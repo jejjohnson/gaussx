@@ -261,7 +261,6 @@ class TestTransformsAndConsumers:
         reference = jax.jit(jax.grad(lambda s: dense_logdet(build(s))))(1.3)
         assert tree_allclose(structured, reference, atol=1e-10)
 
-    @pytest.mark.slow
     @pytest.mark.parametrize("anchor_kind", ["shift", "diagonal"])
     @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
     def test_solve_gradient_matches_dense_with_degenerate_factors(self, anchor_kind):

@@ -48,7 +48,6 @@ def test_matches_the_dense_ensemble_space_form(ensemble_size, state_size):
     assert tree_allclose(result, expected, rtol=TOL, atol=TOL)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize(("ensemble_size", "state_size"), [(50, 3), (200, 10)])
 def test_matches_the_state_space_gain_when_the_covariance_is_invertible(
     ensemble_size, state_size
@@ -147,7 +146,6 @@ def test_gradients_are_finite_with_repeated_zero_singular_values(
     assert all(jnp.isfinite(gradient).all() for gradient in gradients)
 
 
-@pytest.mark.slow
 def test_gradients_are_finite_through_a_rank_deficient_forecast():
     _, analysis, _ = _ensembles(8, 12)
     keys = jr.split(jr.key(7))
@@ -162,7 +160,6 @@ def test_gradients_are_finite_through_a_rank_deficient_forecast():
     assert jnp.isfinite(jax.grad(loss)(forecast)).all()
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="finite differences need float64")
 @pytest.mark.parametrize(("ensemble_size", "state_size"), [(6, 2), (6, 12)])
 def test_gradient_matches_central_differences(ensemble_size, state_size):
@@ -274,7 +271,6 @@ def test_a_small_state_forms_no_ensemble_sized_matrix():
     assert "[40,40]" not in jaxpr
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("scale", [1e-20, 1e20])
 def test_the_forecast_scale_does_not_reach_the_gradient(scale):
     # F⁺ F⁺ᵀ overflows or underflows float32 here, though the step has no units.

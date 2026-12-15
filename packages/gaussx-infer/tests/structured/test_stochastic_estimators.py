@@ -5,7 +5,6 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 import jax.random as jr
-import pytest
 
 import gaussx_infer
 from gaussx_linalg import frobenius_norm
@@ -44,7 +43,6 @@ class TestFrobeniusLowRank:
             atol=1000 * atol,
         )
 
-    @pytest.mark.slow
     def test_jit_and_vmap_match_a_loop(self, getkey):
         ensembles = jr.normal(getkey(), (3, 6, 4))
 

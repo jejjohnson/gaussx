@@ -84,7 +84,6 @@ _NAMES = [
 ]
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("name", _NAMES)
 def test_inverse_matches_the_dense_inverse_of_p(getkey, name):
     kernel, shift = _problem(getkey())
@@ -102,7 +101,6 @@ def test_inverse_matches_the_dense_inverse_of_p(getkey, name):
     )
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="the issue's identity check is at 1e-6")
 @pytest.mark.parametrize("name", _NAMES)
 def test_full_rank_preconditions_to_a_scaled_identity(getkey, name):
@@ -173,7 +171,6 @@ def test_nystrom_logdet_shift_none_on_the_smooth_case():
     assert float(rms) < 0.05
 
 
-@pytest.mark.slow
 def test_nystrom_logdet_vector_and_none_agree(getkey):
     kernel, shift = _problem(getkey(), size=30, decades=2.0)
     system = _site_system(kernel, shift)
@@ -374,7 +371,6 @@ def test_nystrom_logdet_grad_in_d(getkey):
     assert tree_allclose(gradient, jax.grad(exact)(shift), rtol=rtol, atol=rtol)
 
 
-@pytest.mark.slow
 def test_preconditioned_cg_solver_takes_a_per_point_shift(getkey):
     kernel, shift = _problem(getkey(), size=30)
     system = _site_system(kernel, shift)

@@ -5,10 +5,11 @@ it. Every part is switched by an environment variable, and all are off without
 one:
 
 - ``CI_TIER``: the tier that runs (``unit``, ``docs``, ``extended``, ``validation``).
-- ``CI_BUDGET``: seconds a unit test's call may take (rule T3). Over it, a test
-  fails if its file is in ``CI_CHANGED_TESTS``, and is listed in the report
-  otherwise: the first test to need a compiled JAX function pays for it, so a
-  change to one test can push an untouched one over.
+- ``CI_BUDGET``: seconds a unit test's call may take (rule T3). The report lists
+  every test over it. A test fails only at twice the budget, and only if its
+  file is in ``CI_CHANGED_TESTS``: a runner can be half as fast as the last one,
+  and the first test to need a compiled JAX function pays for it, so a change to
+  one test can push an untouched one over.
 - ``CI_CHANGED_TESTS``: the test files the pull request changes, space-separated.
 - ``CI_INPUTS``: ``1`` fails a test that reads a file whose change would not
   run it, such as a unit test that reads a docs page (rule R2).
@@ -141,11 +142,11 @@ def pytest_runtest_makereport(
     report = yield
     if report.when != "call" or not report.passed or hasattr(report, "wasxfail"):
         return report
-    over = BUDGET and TIER == "unit" and call.duration > BUDGET
-    if over and os.path.relpath(item.path, ROOT).replace(os.sep, "/") not in CHANGED:
+    over = call.duration / BUDGET if BUDGET and TIER == "unit" else 0.0
+    if over > 1:
         report.user_properties.append(("ci_over_budget", "1"))
-        over = False
-    if over:
+    changed = os.path.relpath(item.path, ROOT).replace(os.sep, "/") in CHANGED
+    if over > 2 and changed:
         report.outcome = "failed"
         report.user_properties.append(("ci_wrong_tier", "slow"))
         report.longrepr = (

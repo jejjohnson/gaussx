@@ -72,7 +72,6 @@ _STRATEGIES = {
 }
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="dense block solve to 1e-12")
 @pytest.mark.parametrize("sign", [1.0, -1.0], ids=["positive", "negative"])
 @pytest.mark.parametrize("strategy", list(_STRATEGIES))

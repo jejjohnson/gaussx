@@ -63,7 +63,6 @@ def _on_surface(n, seed):
     return x
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize(("tau", "phi"), THETAS)
 def test_log_prob_is_the_constrained_density(tau, phi):
     R_star, V, n = _graph()
@@ -112,7 +111,6 @@ def test_default_density_has_the_right_theta_dependence():
     assert not np.isclose(intrinsic(a) - intrinsic(b), exact(a) - exact(b), atol=1e-3)
 
 
-@pytest.mark.slow
 def test_log_pdet_override_matches_the_matrix_tree_value():
     R_star, V, n = _graph()
     x = jnp.asarray(_on_surface(n, 2))
@@ -124,7 +122,6 @@ def test_log_pdet_override_matches_the_matrix_tree_value():
     assert np.isclose(computed.log_prob(x), given.log_prob(x), atol=1e-10)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize(("tau", "phi"), THETAS)
 def test_marginal_variances_are_exact(tau, phi):
     R_star, V, n = _graph()

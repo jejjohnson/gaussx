@@ -81,7 +81,6 @@ def _spv(key, num, lengthscale=0.2):
 _ESTIMATORS = {"sbpv": _sbpv, "spv": _spv}
 
 
-@pytest.mark.slow
 def test_sbpv_smoke_within_its_standard_error(getkey):
     prior, sample_fn, solve_fn, _, exact = _gp()
     estimate, error = sbpv_mean_and_error(
@@ -96,7 +95,6 @@ def test_sbpv_smoke_within_its_standard_error(getkey):
     assert jnp.all(_sbpv(getkey(), 50) >= 0.0)
 
 
-@pytest.mark.slow
 def test_spv_smoke_within_its_standard_error(getkey):
     prior, _, _, quadratic_fn, exact = _gp()
     estimate, error = spv_mean_and_error(
@@ -106,7 +104,6 @@ def test_spv_smoke_within_its_standard_error(getkey):
     assert jnp.all(_spv(getkey(), 50) >= 0.0)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("name", list(_ESTIMATORS))
 def test_variances_are_clamped_at_zero(getkey, name):
     """Ω_det = 0 makes every raw estimate negative; the result is zero."""

@@ -145,7 +145,6 @@ def test_parallel_matches_sequential():
     assert tree_allclose(par.log_likelihood, seq.log_likelihood, rtol=1e-3)
 
 
-@pytest.mark.slow
 def test_blockdiag_operator_inputs_match_dense():
     """BlockDiag operator inputs split structurally and match dense arrays."""
     L, d, m, T = 3, 2, 2, 10
@@ -201,7 +200,6 @@ def test_step_mask_matches_full_filter():
     assert tree_allclose(mf.log_likelihood, full.log_likelihood, atol=1e-6)
 
 
-@pytest.mark.slow
 def test_channel_mask_matches_full_filter():
     """A ``(T, M)`` channel mask is split per block; marginal loglik matches."""
     L, d, m, T = 2, 2, 2, 10

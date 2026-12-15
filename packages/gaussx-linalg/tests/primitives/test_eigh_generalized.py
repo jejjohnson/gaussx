@@ -121,7 +121,6 @@ def test_diagonal_b_matches_kernellib_smallest_generalized(drop_first, use_rank)
     np.testing.assert_allclose(_align_signs(Y, Y_ref), Y_ref, atol=1e-8)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("which", ["smallest", "largest"])
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_diagonal_b_lanczos_rank_matches_dense(which):
@@ -155,7 +154,6 @@ def test_diagonal_b_lanczos_rank_matches_dense(which):
     np.testing.assert_allclose(_gram(V, jnp.diag(d)), jnp.eye(k), atol=1e-8)
 
 
-@pytest.mark.slow
 def test_diagonal_b_lanczos_jits_and_keeps_float32():
     n = 10
     L, degree = _random_graph_laplacian(jr.key(8), n)

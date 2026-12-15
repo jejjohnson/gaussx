@@ -115,7 +115,6 @@ def test_sample_batch_shape_and_dtype():
     assert prior.log_prob(jnp.zeros(3, dtype=jnp.float32)).dtype == jnp.float32
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("name", ["diagonal", "kronecker", "low_rank_plus_diag"])
 def test_jit_vmap_grad(name):
     prior = _prior(name)

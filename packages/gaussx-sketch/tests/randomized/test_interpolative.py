@@ -52,7 +52,6 @@ def test_column_id_exact_on_a_rank_k_matrix():
     assert len(set(np.asarray(cols))) == k
 
 
-@pytest.mark.slow
 def test_cur_exact_and_actual_on_a_rank_k_matrix():
     A, k, tol = _rank_k_system()
     d = eqx.filter_jit(gaussx_sketch.cur)(lx.MatrixLinearOperator(A), k)
@@ -87,7 +86,6 @@ def test_error_within_the_rank_revealing_bound(decay):
     assert sigma[k] <= cur_error <= row_factor * id_error
 
 
-@pytest.mark.slow
 def test_matrix_free_equals_dense():
     m, n, k = 40, 30, 5
     A = _known_spectrum(m, n, 0.5 ** jnp.arange(n, dtype=float))

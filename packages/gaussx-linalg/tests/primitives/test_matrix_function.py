@@ -57,7 +57,6 @@ def _never_densify(monkeypatch, cls):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="asserts 1e-8 relative agreement with a dense eigh")
 @pytest.mark.parametrize(
     "fn",
@@ -73,7 +72,6 @@ def test_full_order_matches_dense_eigh(fn):
     assert error <= 1e-8 * jnp.linalg.norm(reference)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("t", [0.1, 1.0, 10.0])
 def test_path_graph_heat_kernel(t):
     """exp(−t L) v at order 40 against the dense heat kernel, N = 500."""
@@ -110,7 +108,6 @@ def test_zero_vector_maps_to_zero():
     assert jnp.array_equal(krylov.mv(zero), zero)
 
 
-@pytest.mark.slow
 def test_gradient_at_the_zero_vector_is_the_linear_map():
     """d f(A) v / dv at v = 0 is f(A), not NaN (f(A) v is linear in v)."""
     operator = lx.MatrixLinearOperator(
@@ -121,7 +118,6 @@ def test_gradient_at_the_zero_vector_is_the_linear_map():
     assert jnp.allclose(gradient, jnp.exp(2.0), rtol=1e-5)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("at_zero", [False, True], ids=["random", "zero"])
 def test_jacobian_in_v_at_full_order_is_f_of_a(at_zero):
     matrix = _spd(5)
@@ -162,7 +158,6 @@ def test_gradient_with_repeated_ritz_values_is_finite():
     assert jnp.allclose(gradient, 1.0, atol=1e-5)
 
 
-@pytest.mark.slow
 def test_small_distinct_ritz_values_keep_their_divided_difference():
     """A(θ) = [[1e-5, θ], [θ, 2e-5]], f = log: d/dθ f(A) e₁ at θ = 0.
 
@@ -238,7 +233,6 @@ def test_krylov_function_is_symmetric_and_carries_tags():
     assert not lx.is_diagonal(plain)
 
 
-@pytest.mark.slow
 def test_jit_and_vmap_over_vectors():
     matrix = _spd(8)
     operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)

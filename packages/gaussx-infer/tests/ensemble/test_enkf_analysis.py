@@ -563,7 +563,6 @@ def test_rejects_localization_tapers_with_the_wrong_shape(getkey):
         )
 
 
-@pytest.mark.slow
 def test_dense_innovation_override_agrees_with_the_shape_heuristic(getkey):
     """Forcing either route must not change the answer, only the cost."""
     prior, obs_prior, y, noise = _small_problem(getkey, n_ens=32, n_state=5, n_obs=4)
@@ -779,7 +778,6 @@ class TestNoiseFactorDispatch:
         error = jnp.abs(factor @ factor.T - reference).max()
         assert error < 1e-10 * jnp.abs(reference).max()
 
-    @pytest.mark.slow
     def test_kronecker_sum_noise_survives_tracing(self, getkey):
         """`KroneckerSumSqrt` validates definiteness with a Python ``bool``.
 

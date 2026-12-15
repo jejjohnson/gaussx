@@ -133,7 +133,6 @@ def test_preconditioner_without_p_raises():
         gaussx_linalg.SLQLogdet().with_preconditioner(opaque)
 
 
-@pytest.mark.slow
 def test_none_keeps_todays_estimate(getkey):
     """``preconditioner=None`` is the plain estimator, bit for bit."""
     operator, _ = _system(n=64)

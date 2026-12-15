@@ -296,7 +296,6 @@ def _f32_system(log_kappa):
     return A, b
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("name", _cases(STRATEGIES, _F32_XFAIL, ("cg", "bbmm")))
 def test_float32_defaults_converge(name):
     A, b = _f32_system(3)
@@ -319,7 +318,6 @@ def test_float32_defaults_converge(name):
 _MAX_STEPS_XFAIL: dict[str, str] = {}
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("name", _cases(ITERATIVE, _MAX_STEPS_XFAIL, ("cg", "minres")))
 def test_exhausting_max_steps_raises(name):
     # κ = 1e4, n = 50: no Krylov method converges to 1e-8 in 3 steps.
@@ -424,7 +422,6 @@ def _preconditioned_system(name):
     return A, pre.as_operator(lx.MatrixLinearOperator(A, psd))
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize(
     "name",
     _cases(

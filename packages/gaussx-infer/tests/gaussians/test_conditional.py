@@ -57,7 +57,6 @@ class TestConditional:
         free_idx = jnp.array([0, 2, 4])
         assert jnp.allclose(cond_mean, mu[free_idx], atol=1e-4)
 
-    @pytest.mark.slow
     def test_conditional_against_dense(self):
         """Test against manual computation."""
         n = 5

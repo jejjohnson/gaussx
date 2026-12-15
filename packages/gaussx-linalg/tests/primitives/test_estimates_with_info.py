@@ -147,7 +147,6 @@ def test_rtol_mode_on_a_complex_operator():
     assert float(info.stderr) > 0
 
 
-@pytest.mark.slow
 def test_fixed_mode_reproduces_the_plain_estimators():
     matrix = _spd(15, 5)
     operator = _matrix_free(matrix)
@@ -200,7 +199,6 @@ def test_structure_with_a_matrix_free_part_is_estimated_whole():
     assert bool(jnp.all(info.stderr[3:] > 0))
 
 
-@pytest.mark.slow
 def test_hutchpp_and_xtrace_report_a_stderr():
     operator = _matrix_free(_spd(30, 9))
     for algorithm, sampler in (("hutchpp", None), ("xtrace", "normal")):

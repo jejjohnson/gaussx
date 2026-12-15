@@ -98,7 +98,6 @@ def test_each_step_has_the_smoothers_moments():
         assert_sample_moments(draws[:, t], means[t], covs[t])
 
 
-@pytest.mark.slow
 def test_a_masked_observation_never_reaches_the_draws():
     transition, obs, process, noise, y, mean0, cov0 = _model()
     mask = jnp.array([True, True, False, True, True])
@@ -118,7 +117,6 @@ def test_a_masked_observation_never_reaches_the_draws():
     assert jnp.array_equal(draws, draws_other)
 
 
-@pytest.mark.slow
 def test_time_varying_and_operator_transitions_give_the_same_draws():
     transition, obs, process, noise, y, mean0, cov0 = _model()
     state = kalman_filter(transition, obs, process, noise, y, mean0, cov0)

@@ -126,7 +126,6 @@ _SOLVERS = {
 }
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("name", list(_SOLVERS))
 def test_solver_matches_dense_up_to_its_own_logdet(name):
     """Each solver's KL is the dense KL with log det Σ_q swapped for its own.

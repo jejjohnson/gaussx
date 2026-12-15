@@ -1009,7 +1009,6 @@ class TestPreconditionedTransition:
         assert jnp.max(jnp.abs(A - A_ref) / nonzero) < 1e-12
         assert jnp.max(jnp.abs(Q - Q_ref) / jnp.abs(Q_ref)) < 1e-12
 
-    @pytest.mark.slow
     @pytest.mark.x64_only(reason="matches matrix-fraction decomposition to 1e-12")
     @pytest.mark.parametrize("order", [1, 2, 3, 4, 5])
     def test_matches_mfd_at_unit_step(self, order):

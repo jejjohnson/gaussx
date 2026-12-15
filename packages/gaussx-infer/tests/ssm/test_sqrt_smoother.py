@@ -66,7 +66,6 @@ def _covariance_smoother(F, Q, H, R, ys, m0, P0):
     return smoothed[::-1]
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="matches rts_smoother to 1e-10")
 def test_matches_rts_smoother():
     F, H, Q, R, ys, m0 = _model(jr.key(0))

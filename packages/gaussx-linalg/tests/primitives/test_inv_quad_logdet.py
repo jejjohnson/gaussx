@@ -638,7 +638,6 @@ def test_unstructured_operators_still_take_bbmm() -> None:
     assert jnp.allclose(default[0], bbmm[0])
 
 
-@pytest.mark.slow
 def test_shared_pass_honours_throw():
     # The mBCG pass bypasses BBMMSolver.solve, so it checks the right-hand
     # sides itself: out of budget raises unless throw=False.

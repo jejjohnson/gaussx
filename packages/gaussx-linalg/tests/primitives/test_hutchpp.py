@@ -44,7 +44,6 @@ def _estimates(op, algorithm, num_probes, num_keys, **kwargs):
     )(keys)
 
 
-@pytest.mark.slow
 def test_unbiased_on_an_indefinite_operator():
     """E[Hutch++] = tr(A) for any A, not only PSD."""
     n = 60

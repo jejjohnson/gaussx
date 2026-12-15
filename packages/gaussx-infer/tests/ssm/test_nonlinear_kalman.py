@@ -196,7 +196,6 @@ def test_fully_masked_step_leaves_state_at_prediction():
     assert tree_allclose(result.filtered_covs[5], result.predicted_covs[5], atol=0.0)
 
 
-@pytest.mark.slow
 def test_masked_channels_may_be_nan():
     """Masked entries are never read, so they may carry the usual NaN sentinel."""
     observations = _YS.at[:, 1].set(jnp.nan)

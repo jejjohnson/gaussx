@@ -44,7 +44,6 @@ def test_matches_dense_sylvester_matrix(d):
     assert jnp.allclose(gaussx_sketch.hadamard_transform(x), expected, atol=1e-10)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize(
     "dtype",
     [

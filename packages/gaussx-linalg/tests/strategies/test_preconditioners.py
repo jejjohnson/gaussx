@@ -171,7 +171,6 @@ def test_nystrom_below_full_rank_never_slows_cg(name, rank, bound):
         assert _cg_steps(system, b, pre) <= (plain if bound is None else bound)
 
 
-@pytest.mark.slow
 def test_nystrom_builds_once():
     # The build applies K at construction; as_operator never again.
     n, rank = 30, 10
@@ -471,7 +470,6 @@ def _temp_mib(f, *args):
     return compiled.memory_analysis().temp_size_in_bytes / 2**20
 
 
-@pytest.mark.slow
 def test_partial_cholesky_does_not_materialise_a_matrix_free_operator():
     # gh-361: at n = 8000 the dense n x n matrix is 488 MiB (float64) and the
     # preconditioned solve allocated exactly that; plain CG needs 0.7 MiB.
@@ -528,7 +526,6 @@ def test_explicit_diagonal_matches_the_default_on_dense_operators():
     )
 
 
-@pytest.mark.slow
 def test_estimated_diagonal_keeps_the_factor_exact():
     # A matrix-free diagonal is only a Hutchinson estimate, which picks the
     # pivots, but each pivot's value is read from its exact column. So F Fᵀ
@@ -575,7 +572,6 @@ def test_from_operator_column_function_replaces_matvecs():
     assert jnp.array_equal(pre.factor, dense.factor)
 
 
-@pytest.mark.slow
 def test_matrix_free_build_costs_rank_plus_probes_matvecs():
     # gh-361: a matrix-free build used to materialise the operator (n
     # columns); now it is `rank` pivot columns plus 20 Hutchinson probes.

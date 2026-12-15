@@ -157,7 +157,6 @@ def test_a_constant_preconditioner_leaves_the_raw_gradient():
     assert jnp.allclose(got, jax.grad(raw)(theta), rtol=1e-6)
 
 
-@pytest.mark.slow
 def test_quadratic_gradient_does_not_see_the_preconditioner(getkey):
     """P's arrays get no gradient from the inverse quadratic."""
     theta = _theta()

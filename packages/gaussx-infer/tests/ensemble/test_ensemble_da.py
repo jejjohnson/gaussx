@@ -237,7 +237,6 @@ def _linear_dynamics(nextkey, N, M, T):
     return A, H, R, ys
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="exact identity checked to float64 round-off")
 def test_etkf_multi_cycle_matches_kalman_filter():
     """Six ETKF cycles reproduce `gaussx_infer.kalman_filter` exactly.
@@ -349,7 +348,6 @@ def _reference_etkf(obs_particles, y, R, inflation=1.0):
     )
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="regression checked to rtol=1e-10")
 @pytest.mark.parametrize("inflation", [1.0, 1.5])
 @pytest.mark.parametrize("J, M", [(6, 3), (4, 8)])
@@ -530,7 +528,6 @@ def _apply_map(particles, obs_map):
 _RANK_SHAPES = [(20, 3), (50, 1), (12, 10), (8, 7), (2, 1), (4, 6)]
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="parity checked to 1e-10")
 @pytest.mark.parametrize("noise", ["diagonal", "dense"])
 @pytest.mark.parametrize("inflation", [1.0, 1.5])
@@ -570,7 +567,6 @@ def test_etkf_analysis_equals_the_transform_products():
     assert jnp.allclose(analysis, expected, rtol=1e-10, atol=1e-10)
 
 
-@pytest.mark.slow
 def test_etkf_analysis_matches_the_kalman_posterior():
     """Linear H and J > D_x: the analysis moments are the Kalman moments."""
     J, M, N = 12, 2, 3
@@ -931,7 +927,6 @@ def test_low_rank_recovers_the_gradient_of_a_changing_observation_span():
     assert jnp.allclose(gradient, 4.0 / (4e8 + 3.0), rtol=1e-3, atol=0.0)
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="reference value computed by hand in float64")
 def test_low_rank_recovers_the_gradient_of_a_strong_observation_noise():
     """gh-747 review: d w̄ / d R when dρ and dWᵀ w̄ nearly cancel.
@@ -997,7 +992,6 @@ def test_low_rank_second_derivative_matches_finite_differences():
     assert jnp.allclose(jax.grad(first)(1.0), central, rtol=1e-6)
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="derivatives compared with the full route to 1e-8")
 @pytest.mark.parametrize(
     "make_noise",
@@ -1190,7 +1184,6 @@ def test_ledoit_wolf_matches_the_dense_formulas(J, N, bessel):
     )
 
 
-@pytest.mark.slow
 def test_ledoit_wolf_covariance_stays_structured_and_positive_definite():
     particles = jr.normal(jr.key(0), (8, 30))
     covariance, _ = gaussx_infer.ledoit_wolf_shrinkage(particles)
@@ -1223,7 +1216,6 @@ def test_ledoit_wolf_forms_no_state_sized_array():
         assert f"{size},{size}]" not in str(jax.make_jaxpr(form)(particles))
 
 
-@pytest.mark.slow
 def test_ledoit_wolf_returns_a_traced_shrinkage_under_transforms():
     ensembles = jr.normal(jr.key(0), (3, 6, 4))
 
@@ -1235,7 +1227,6 @@ def test_ledoit_wolf_returns_a_traced_shrinkage_under_transforms():
     assert tree_allclose(jax.jit(shrinkage_of)(ensembles[0]), looped[0])
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("case", ["interior", "clipped_at_one", "isotropic"], ids=str)
 def test_ledoit_wolf_gradient_is_finite(case):
     """A √(1 − λ) in the update would have an infinite slope where λ clips at 1."""
@@ -1339,7 +1330,6 @@ def _weighted_etkf_reference(obs_particles, y, R, weights, inflation=1.0):
     return mean_weights, transform
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("low_rank", [True, False], ids=["low_rank", "full"])
 @pytest.mark.parametrize("noise", ["diagonal", "dense"])
 @pytest.mark.parametrize(("J", "M"), [(12, 3), (4, 6), (6, 6)], ids=str)
@@ -1445,7 +1435,6 @@ def test_obs_weights_gradients_are_finite_with_zero_weights(low_rank):
     assert jnp.allclose(by_obs[:, 1], 0.0)
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="finite differences need float64")
 def test_obs_weights_gradient_matches_central_differences():
     _, _, y, R_op = _rank_route_problem(12, 3)
@@ -1467,7 +1456,6 @@ def test_obs_weights_gradient_matches_central_differences():
     )
 
 
-@pytest.mark.slow
 def test_vmap_over_weight_rows_is_a_local_etkf():
     _, _, y, R_op = _rank_route_problem(12, 3)
     obs_particles = jr.normal(jr.key(0), (12, 3))
@@ -1573,7 +1561,6 @@ def test_ensemble_space_route_stays_finite_when_rounding_undershoots_the_prior()
     assert jnp.isfinite(transforms).all()
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="compares float32 runs with a float64 reference")
 def test_obs_weights_float32_means_match_float64():
     """Strong, nearly removed channels together; ρ / Σ_ε spans many decades."""
@@ -1597,7 +1584,6 @@ def test_obs_weights_float32_means_match_float64():
     assert jnp.allclose(run(jnp.float32), run(jnp.float64), atol=1e-3)
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="compares float32 runs with a float64 reference")
 @pytest.mark.parametrize("variance", [1e-2, 1e-4, 1e-6, 1e-8])
 @pytest.mark.parametrize("output", [0, 1], ids=["mean", "transform"])

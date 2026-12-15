@@ -143,7 +143,6 @@ def _dense_isotropic_root(s, B):
     return dense_symmetric_sqrt(dense)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("inverse", [False, True], ids=["mv", "solve"])
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_sqrt_kronecker_sum_grad_with_repeated_eigenvalue(inverse):
@@ -166,7 +165,6 @@ def test_sqrt_kronecker_sum_grad_with_repeated_eigenvalue(inverse):
     assert jnp.allclose(jax.jit(jax.grad(structured))(1.5), grad, rtol=1e-12)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("inverse", [False, True], ids=["mv", "solve"])
 def test_kronecker_sum_sqrt_jvp_matches_dense_root(inverse):
     # The structured Sylvester JVP of KroneckerSumSqrt's action against
@@ -198,7 +196,6 @@ def test_kronecker_sum_sqrt_jvp_matches_dense_root(inverse):
     assert jnp.allclose(tangent, dense_tangent, atol=1e-10)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("inverse", [False, True], ids=["mv", "solve"])
 def test_kronecker_sum_sqrt_second_derivative(inverse):
     # The JVP recomputes the spectrum from the factors, so a Hessian sees
@@ -219,7 +216,6 @@ def test_kronecker_sum_sqrt_second_derivative(inverse):
     assert jnp.allclose(jax.grad(jax.grad(f))(s), expected, rtol=1e-10)
 
 
-@pytest.mark.slow
 def test_kronecker_sum_sqrt_keeps_diagonal_factors_lazy():
     class LazyDiagonal(lx.DiagonalLinearOperator):
         def as_matrix(self):

@@ -132,7 +132,6 @@ def test_preconditioned_cg_converges_in_few_steps(sign):
     assert jnp.allclose(x, with_mg.value, rtol=1e-3, atol=1e-5)
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="reference solve to 1e-10")
 def test_negative_definite_levels_solve_the_negated_system():
     # linear_solve hands CG −A for a negative-definite A; the levels still
@@ -200,7 +199,6 @@ def test_vmap_and_jit_over_rhs_match_a_loop():
     assert jnp.allclose(jitted, looped[0], rtol=tol, atol=tol)
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="finite differences at 1e-6")
 def test_gradient_with_respect_to_the_rhs():
     matrix, prolongations, scale = _problem_1d()

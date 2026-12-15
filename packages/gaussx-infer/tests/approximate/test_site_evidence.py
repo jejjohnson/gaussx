@@ -62,7 +62,6 @@ def _problem(key, size=16):
     return prior_mean, kernel, labels, information, precision
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="the issue's agreement bar is rtol 1e-10")
 def test_both_forms_agree_for_sites_that_are_not_a_mode(getkey):
     prior_mean, kernel, labels, information, precision = _problem(getkey())
@@ -80,7 +79,6 @@ def test_both_forms_agree_for_sites_that_are_not_a_mode(getkey):
     assert jnp.array_equal(gaussx_infer.site_log_evidence(posterior, fit), standard)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("form", ["standard", "pseudo_observation"])
 def test_gaussian_sites_give_the_exact_marginal_likelihood(getkey, form):
     prior_mean, kernel, _, _, _ = _problem(getkey())

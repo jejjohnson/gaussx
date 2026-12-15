@@ -185,7 +185,6 @@ def test_jit_and_vmap_match_a_loop():
     assert tree_allclose(jitted, update(observations[0]), rtol=rtol, atol=atol)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize(
     "prior", ["full", "isotropic"], ids=["full", "repeated-eigenvalues"]
 )
@@ -216,7 +215,6 @@ def test_gradient_with_respect_to_evaluations_is_finite(prior):
     assert jnp.abs(gradient).max() > 0.0
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="finite differences need float64")
 def test_gradient_with_respect_to_evaluations_matches_central_differences():
     mean, cov = _prior()

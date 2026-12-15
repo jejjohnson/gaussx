@@ -79,7 +79,6 @@ def test_grad_wrt_hyperparameter_matches_dense(name, jit):
     assert jnp.allclose(grad(0.3, True), expected, rtol=1e-5)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("name", list(_strategies()))
 def test_grad_wrt_rhs_matches_dense(name):
     op = _op(0.3)

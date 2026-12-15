@@ -21,7 +21,6 @@ def _bc(K_mm, K_mn, K_nn, f, **kwargs):
 
 
 class TestGradient:
-    @pytest.mark.slow
     def test_grad_through_f(self):
         """Gradient of sum(mean**2) is 2 A Aᵀ f, with A = K_mm⁻¹ K_mn."""
         nextkey = key_sequence(0)
@@ -57,7 +56,6 @@ def _ill_conditioned_float32():
     return rbf(Z, Z), rbf(Z, X), jnp.ones(50, dtype=jnp.float32)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("white", [True, False])
 @pytest.mark.parametrize("q", ["none", "diag", "full"])
 def test_single_output_f_matches_two_d(white, q):
@@ -210,7 +208,6 @@ def _dense_reference(K_mm, K_mn, K_nn, f, q_sqrt, white):
     return einsum(A, f, "m n, m r -> n r"), cov
 
 
-@pytest.mark.slow
 @pytest.mark.x64_only(reason="1e-10 against a float64 dense reference")
 @pytest.mark.parametrize("q", ["none", "diag", "full"])
 @pytest.mark.parametrize("white", [False, True])

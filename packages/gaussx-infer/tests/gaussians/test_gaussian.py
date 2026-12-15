@@ -183,7 +183,6 @@ def _key_test_problem():
     return op, jr.normal(jr.key(1), (12,), dtype=op.as_matrix().dtype)
 
 
-@pytest.mark.slow
 def test_gaussian_log_prob_threads_the_key_to_the_probes():
     op, y = _key_test_problem()
     loc = jnp.zeros_like(y)
@@ -202,7 +201,6 @@ def test_gaussian_log_prob_threads_the_key_to_the_probes():
     assert tree_allclose(gaussian_log_prob(loc, op, y, solver=cg), no_key)
 
 
-@pytest.mark.slow
 def test_entropy_and_kl_thread_the_key():
     op, y = _key_test_problem()
     cg = gaussx_linalg.CGSolver(num_probes=4, lanczos_order=4)

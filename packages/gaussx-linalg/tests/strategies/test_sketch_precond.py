@@ -170,7 +170,6 @@ def test_sketch_and_solve_exact_for_orthogonal_sketch():
     assert _rel_err(x, _ridge(A, b, damp)) < 1e-10
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize(
     ("name", "cls"),
     [
@@ -195,7 +194,6 @@ def test_logdet_delegates_to_lsmr_solver():
     assert jnp.allclose(got, gaussx_linalg.LSMRSolver(seed=3).logdet(op))
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize(
     "sample",
     [

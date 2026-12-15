@@ -303,7 +303,6 @@ def _rw2_null_space(n):
     return einx.id("k n -> n k", jnp.stack([jnp.ones(n), t - t.mean()]))
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("storage", ["banded", "lower", "full"])
 def test_rw2_null_space_closed_form(storage):
     # Both ends fixed, R_FF is the square of the Dirichlet path Laplacian, whose

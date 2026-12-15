@@ -23,7 +23,6 @@ def _path_precision(n: int) -> SparseOperator:
     )
 
 
-@pytest.mark.slow
 def test_solve_logdet_diag_inv_against_dense():
     Q = _path_precision(7)
     dense = np.asarray(Q.as_matrix())

@@ -88,7 +88,6 @@ def test_indefinite_slq_logdet_psd():
     _assert_within_sem(IndefiniteSLQLogdet(num_probes=40, lanczos_order=8), op, ref)
 
 
-@pytest.mark.slow
 def test_indefinite_slq_logdet_indefinite():
     """IndefiniteSLQLogdet should handle indefinite symmetric matrices.
 

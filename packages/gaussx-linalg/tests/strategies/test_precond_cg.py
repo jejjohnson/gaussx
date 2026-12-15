@@ -106,7 +106,6 @@ def test_full_rank_preconditioner_is_exactly_the_inverse():
         assert float(jnp.max(jnp.abs(P - expected)) / jnp.max(jnp.abs(P))) < 1e-10
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("built", [False, True])
 def test_rank_20_preconditioner_takes_few_cg_steps(built):
     # #345 measured 19 steps here with the double-counted noise; 4 without.
@@ -131,7 +130,6 @@ def test_rank_20_preconditioner_takes_few_cg_steps(built):
     assert int(sol.stats["num_steps"]) <= 6
 
 
-@pytest.mark.slow
 def test_solver_uses_a_prebuilt_preconditioner():
     kernel, noise = _rbf_system()
     n = kernel.shape[0]

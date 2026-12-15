@@ -75,7 +75,6 @@ class TestSpInGPPosterior:
         )
         assert jnp.allclose(shifted, zero_mean + correction, atol=1e-8)
 
-    @pytest.mark.slow
     def test_per_timestep_emission(self, getkey):
         """Should work with per-timestep emission matrices."""
         N, d, d_obs = 4, 2, 1
@@ -218,7 +217,6 @@ def test_diagonal_obs_noise_matches_dense():
     assert jnp.allclose(got, _dense_log_likelihood(prior, H, jnp.diag(r), y))
 
 
-@pytest.mark.slow
 @pytest.mark.skipif(jax.default_backend() != "cpu", reason="counts LAPACK calls")
 def test_obs_noise_factorised_once():
     prior, H, R, y = _small_problem(False)

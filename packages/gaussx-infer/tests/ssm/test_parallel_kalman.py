@@ -143,7 +143,6 @@ def test_parallel_kf_rejects_unknown_form(getkey):
         parallel_kalman_filter(A, H, Q, R, obs, x0, P0, form="information")
 
 
-@pytest.mark.slow
 def test_parallel_rts_rejects_unknown_form(getkey):
     A, H, Q, R, x0, P0 = _make_model(getkey)
     obs = jr.normal(getkey(), (5, 2))
@@ -282,7 +281,6 @@ def test_parallel_kf_rejects_3d_with_operator(getkey):
 # ----------------------------------------------------------------
 
 
-@pytest.mark.slow
 def test_parallel_kf_ti_broadcast_matches(getkey):
     A, H, Q, R, x0, P0 = _make_model(getkey)
     T = 6

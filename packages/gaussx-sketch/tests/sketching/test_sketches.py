@@ -53,7 +53,6 @@ def _dense(S):
 # --- shapes and the operator view -------------------------------------------
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("rest", [(), (3,), (2, 3)])
 def test_apply_shapes(sketch, rest):
     A = jr.normal(jr.key(1), (M, *rest))

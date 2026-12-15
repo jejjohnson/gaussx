@@ -238,7 +238,6 @@ class TestRowDeletedEquivalence:
 class TestLikelihoodCorrection:
     """Regression tests for the dummy-block likelihood bug."""
 
-    @pytest.mark.slow
     @pytest.mark.parametrize("r_dummy", [4.0, 100.0])
     def test_invariant_to_dummy_variance(self, getkey, r_dummy):
         """The corrected likelihood must not depend on the dummy variance."""

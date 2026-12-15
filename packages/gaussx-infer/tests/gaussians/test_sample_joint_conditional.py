@@ -63,7 +63,6 @@ def test_joint_draws_have_the_joint_moments(observed_index: int) -> None:
     assert_sample_moments(stacked, jnp.concatenate(mean), joint)
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("observed_index", [0, 1])
 def test_conditional_draws_have_the_schur_moments(observed_index: int) -> None:
     joint, blocks, mean = _partition()
