@@ -1,0 +1,26 @@
+name: Full tests
+
+# Once a week: every tier, validation included, on the lowest and the newest
+# Python, and on macOS where [tool.geostack.ci] asks for it. A failure files an
+# issue, as on main.
+#
+# Synced from pypackage_template; change it there.
+
+on:
+  schedule:
+    - cron: "0 4 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    secrets: inherit
+    with:
+      weekly: true

@@ -1,6 +1,6 @@
 ---
 name: triage-ci-failure
-description: Triage a failed scheduled CI run in gaussx — a ci-failure issue opened by the weekly "Latest Dependencies" (newest versions or declared floors) or "Extended Tests" (slow + integration) workflow — by reproducing it at the resolved versions, finding the upstream change or flaky test, and proposing the fix. Use when asked to look at a ci-failure issue, a red scheduled run, or a breakage after a jax / lineax / equinox / matfree release.
+description: Triage a failed scheduled CI run in gaussx — a ci-failure issue opened by the weekly "Latest Dependencies" (newest versions or declared floors) or "Full tests" workflow, or by a merge — by reproducing it at the resolved versions, finding the upstream change or flaky test, and proposing the fix. Use when asked to look at a ci-failure issue, a red scheduled run, or a breakage after a jax / lineax / equinox / matfree release.
 ---
 
 # Triage a scheduled CI failure
@@ -10,9 +10,9 @@ go red, through `.github/actions/report-scheduled-failure`:
 
 | Workflow | What it runs | Usual cause |
 |---|---|---|
-| `latest-deps.yml`, `resolution: highest` | Fast lane at the newest jax, jaxlib, equinox, lineax, matfree, jaxtyping, einx | An upstream release changed behaviour or removed an API |
-| `latest-deps.yml`, `resolution: lowest-direct` | Fast lane at the `>=` floors in `pyproject.toml` | gaussx started using something newer than its floor |
-| `tests-extended.yml` (weekly) | The entire suite, on 3.12 and 3.13 | A slow test regressed, a tolerance tuned on one draw, a timeout |
+| `latest-deps.yml`, `resolution: highest` | Unit tier at the newest jax, jaxlib, equinox, lineax, matfree, jaxtyping, einx | An upstream release changed behaviour or removed an API |
+| `latest-deps.yml`, `resolution: lowest-direct` | Unit tier at the `>=` floors in `pyproject.toml` | gaussx started using something newer than its floor |
+| `full-tests.yml` (weekly), `ci.yml` (each merge) | Every tier on the lowest and newest Python; unit, docs, slow and integration on 3.12 | A slow test regressed, a tolerance tuned on one draw, a timeout |
 
 ## 1. Read the run
 
@@ -26,11 +26,11 @@ versions it ran with. Compare with `uv.lock` to see what moved.
 cp uv.lock /tmp/uv.lock.bak
 uv lock --upgrade --resolution highest          # or lowest-direct
 uv sync --group dev
-uv run pytest -n auto -m "not slow and not integration" <failing test ids>
+uv run pytest -n auto -m "not slow and not integration and not validation" <failing test ids>
 cp /tmp/uv.lock.bak uv.lock && uv sync --all-groups   # restore
 ```
 
-For an extended-tests failure, `uv run pytest -v <test id>` at the locked
+For a failure of the test workflows, `uv run pytest -v <test id>` at the locked
 versions; for a test that takes `getkey`, rerun with the seed it printed
 (`EQX_GETKEY_SEED=<n>`) and sweep a few others.
 
@@ -64,5 +64,5 @@ Never skip, disable or loosen a contract test to get green.
 Open the fix as a PR referencing the `ci-failure` issue ("Fixes #N"),
 re-run the failing workflow on the branch
 (`gh workflow run latest-deps.yml --ref <branch>` or
-`gh workflow run tests-extended.yml --ref <branch> -f suite=full`), and
+`gh workflow run full-tests.yml --ref <branch>`), and
 comment on the issue with the cause and the PR.

@@ -1,0 +1,97 @@
+name: Environments
+
+# What the lower packages of the workspace do without the ones above them, and
+# what the built distributions ship. ci.yml tests the whole workspace.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    uses: ./.github/workflows/stack-top.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  # A lower package must install and pass without the ones above it (gh-927).
+  test-package:
+    name: ${{ matrix.package }} alone
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: gaussx-sketch
+            without: --no-install-package gaussx --no-install-package gaussx-infer --no-install-package gaussx-linalg
+          - package: gaussx-linalg
+            without: --no-install-package gaussx --no-install-package gaussx-infer
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      - name: Install the package and the ones it imports
+        run: uv sync --locked --group dev ${{ matrix.without }}
+      - name: Run the package's unit tests
+        run: uv run --no-sync pytest -n auto -m "not docs and not slow and not integration and not validation" packages/${{ matrix.package }} tests/test_doctests.py
+
+  package:
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      # Not `--all-packages`: that also builds the workspace root, which is
+      # not a distribution.
+      - name: Build the wheel and sdist of every package
+        run: |
+          for package in gaussx-sketch gaussx-linalg gaussx-infer gaussx; do
+            uv build --package "$package"
+          done
+      - name: Check artifact contents
+        run: |
+          for name in gaussx gaussx_sketch gaussx_linalg gaussx_infer; do
+            unzip -l dist/"$name"-[0-9]*.whl | grep -q "$name/py.typed" \
+              || { echo "::error::the $name wheel has no py.typed (PEP 561)"; exit 1; }
+          done
+          for sdist in dist/gaussx*.tar.gz; do
+            size=$(stat -c %s "$sdist")
+            [ "$size" -lt 1200000 ] \
+              || { echo "::error::$sdist is $size bytes, over the 1.2 MB budget"; exit 1; }
+            if tar tzf "$sdist" \
+                | grep -E '\.ipynb$|/\.github/|/\.claude/|/uv\.lock$|/CLAUDE\.md$|/AGENTS\.md$|/\.env\.example$'; then
+              echo "::error::$sdist ships the files listed above"
+              exit 1
+            fi
+          done
+      # gaussx-sketch alone installs neither matfree nor optimistix (gh-927).
+      - name: Install gaussx-sketch alone and import it
+        run: |
+          uv venv /tmp/sketch-only
+          uv pip install --python /tmp/sketch-only dist/gaussx_sketch-[0-9]*.whl
+          if uv pip list --python /tmp/sketch-only | grep -iE '^(matfree|optimistix|gaussx-linalg|gaussx-infer) '; then
+            echo "::error::gaussx-sketch installed the packages listed above"
+            exit 1
+          fi
+          /tmp/sketch-only/bin/python -c "import gaussx_sketch; print(gaussx_sketch.__version__)"
+      - name: Install the four wheels and import gaussx
+        run: |
+          uv venv /tmp/all-wheels
+          uv pip install --python /tmp/all-wheels dist/gaussx*.whl
+          /tmp/all-wheels/bin/python -c "import gaussx; print(gaussx.__version__, len(gaussx.__all__))"

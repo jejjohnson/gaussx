@@ -4,7 +4,7 @@ With a `BBMMSolver` (or a `KeyedSolver` around one, or a `ComposedSolver`
 of one BBMM twice) the quadratic form and the log-determinant come from one
 `inv_quad_logdet` pass; every other strategy keeps its separate solve and
 logdet. A counting spy on `_shared_work_core` checks the route. The file is
-in the float32 lane (Makefile ``NO_X64_TESTS``).
+in the float32 lane (the ``float32`` lane in ``pyproject.toml``).
 """
 
 from __future__ import annotations

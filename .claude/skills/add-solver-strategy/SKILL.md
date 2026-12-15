@@ -70,9 +70,9 @@ Read contract 2 ("Solver strategies") in `AGENTS.md`. A strategy changes
   so the `max_steps` test covers them). grad vs dense, vmap over rhs and the
   float32 defaults then run for it, but `_cases` marks every strategy
   outside each test's short `fast` tuple as `slow`, so the new cases do
-  **not** run in `make test-fast` or PR CI: run
+  **not** run in `make test` or PR CI: run
   `uv run pytest tests/strategies/test_strategy_contract.py -k <name>` and
-  add the `run-slow` label to the PR. A known failure is
+  add the `ci:full` label to the PR. A known failure is
   `xfail(strict=True)` in the matching `_*_XFAIL` dict, naming its issue.
 - A preconditioner joins `test_preconditioner_halves_cg_steps_below_full_rank`
   (`_preconditioned_system`): at rank `k < n` it must at least halve the CG

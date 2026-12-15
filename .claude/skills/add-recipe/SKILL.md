@@ -66,10 +66,10 @@ may deserve a notebook (the `add-notebook` skill).
 - `jit`, `grad` (where it is on a gradient path) and `vmap` over a batch.
 - Sampling behaviour bounded by `assert_sample_moments`, not a flat `atol`.
 - float32: build inputs with `gaussx_linalg._testing` defaults; add the test file
-  to `NO_X64_TESTS` (Makefile; it lists test paths) when the routine should
+  to the `float32` lane's `paths` (`[tool.geostack.ci]` in `pyproject.toml`) when the routine should
   hold in float32; float64-only cases take `x64_only(reason=...)`.
 - Tier: SSM filters and long scans are often `slow`; add the
-  `run-slow` label to the PR when you touch them.
+  `ci:full` label to the PR when you touch them.
 
 ## 5. Verify
 

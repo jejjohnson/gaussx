@@ -3,8 +3,8 @@
 A system A = K + diag(d) is scaled to B = D^(−½) A D^(−½) = K_B + I, and a
 unit-shift preconditioner P_B of B is pulled back to P = D^½ P_B D^½. Every
 check is against a densified P, A or log det A. The file is in the float32
-lane (Makefile ``NO_X64_TESTS``); the efficacy and accuracy cases of the
-issue are float64 measurements and are marked ``x64_only``.
+lane (``pyproject.toml``); the efficacy and accuracy cases of the issue are
+float64 measurements and are marked ``x64_only``.
 """
 
 from __future__ import annotations

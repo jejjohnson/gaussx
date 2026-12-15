@@ -257,8 +257,9 @@ gaussx/
 
 ```bash
 make install       # uv sync --all-groups + pre-commit hooks
-make test-fast     # fast tier, x64 on (what PR CI runs, without coverage)
-make test-no-x64   # float32 lane: the NO_X64_TESTS subset with x64 off
+make test          # the unit tier, x64 on (no coverage)
+make test-docs     # the tests that read a README, a page or a notebook
+make test-no-x64   # the float32 lane: part of the unit tier with x64 off
 make lint          # ruff check .
 make format        # ruff format . && ruff check --fix .
 make typecheck     # ty check packages/*/src

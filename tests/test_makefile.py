@@ -1,7 +1,7 @@
 """Every Makefile target must be declared ``.PHONY``.
 
 A target missing from ``.PHONY`` silently becomes a no-op once a file or
-directory with its name exists (gh-398: ``test-fast`` and ``init`` were
+directory with its name exists (gh-398: a test target and ``init`` were
 missing). Pattern rules cannot be phony, so they must depend on one.
 """
 

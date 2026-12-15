@@ -147,10 +147,10 @@ what they cannot see.
   or a published one, for both a structured and a plain dense input.
 - Inputs come from `gaussx_linalg._testing` in the active default float; float64-only
   tests carry `x64_only(reason=...)`; the test file is covered by
-  `NO_X64_TESTS` (Makefile; `tests/operators`, `tests/primitives` and
+  the `float32` lane (`[tool.geostack.ci]`; `tests/operators`, `tests/primitives` and
   `tests/linalg` are listed whole) when it should run in the float32 lane.
-- Tier markers are right: unmarked under ~1 s with a warm compilation
-  cache, `slow` above ~1.5 s, `integration` for end-to-end workflows and optional backends.
+- Tier markers are right: unmarked at most 5 s with a cold compilation
+  cache, `slow` above that, `integration` for end-to-end workflows and optional backends.
 - `jit` / `grad` / `vmap` are exercised for code on the gradient path.
 
 ### 8. Modern Python (≥ 3.12)
