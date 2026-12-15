@@ -229,6 +229,7 @@ def test_tempering_is_exact(getkey):
     assert jnp.allclose(got_cov, post_cov, atol=1e-6, rtol=0.0)
 
 
+@pytest.mark.slow
 def test_schedule_not_summing_to_one_is_not_the_posterior(getkey):
     """The ``sum(dt) = 1`` condition is load-bearing, not decorative."""
     particles, obs_model, obs_noise, observation, prior_mean, prior_cov = _problem(
@@ -928,6 +929,7 @@ def test_a_shaped_diagonal_noise_draws_stochastic_perturbations(getkey):
     assert tree_allclose(updated, flat, rtol=1e-12, atol=1e-12)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("noise_kind", ["diagonal", "dense"])
 @pytest.mark.parametrize("mode", ["key", "perturbed_obs", "deterministic"])
 @pytest.mark.parametrize("step_size", [0.0, -1e-7])

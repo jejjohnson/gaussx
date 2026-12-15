@@ -62,6 +62,7 @@ def _problem(key, size=16):
     return prior_mean, kernel, labels, information, precision
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="the issue's agreement bar is rtol 1e-10")
 def test_both_forms_agree_for_sites_that_are_not_a_mode(getkey):
     prior_mean, kernel, labels, information, precision = _problem(getkey())
@@ -236,6 +237,7 @@ def test_a_diagonal_prior_stays_diagonal(getkey):
     )
 
 
+@pytest.mark.slow
 def test_stochastic_solvers_take_the_pseudo_observation_form(getkey, monkeypatch):
     import gaussx_linalg._primitives._inv_quad_logdet as inv_quad_module
 

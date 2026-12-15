@@ -38,6 +38,7 @@ def _state(mean, cov):
     )
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="matches rts_smoother to 1e-10")
 @pytest.mark.parametrize("save", [0, 4, 10])
 def test_matches_rts_smoother(save):

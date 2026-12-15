@@ -57,6 +57,7 @@ def _never_densify(monkeypatch, cls):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="asserts 1e-8 relative agreement with a dense eigh")
 @pytest.mark.parametrize(
     "fn",
@@ -72,6 +73,7 @@ def test_full_order_matches_dense_eigh(fn):
     assert error <= 1e-8 * jnp.linalg.norm(reference)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("t", [0.1, 1.0, 10.0])
 def test_path_graph_heat_kernel(t):
     """exp(−t L) v at order 40 against the dense heat kernel, N = 500."""
@@ -108,6 +110,7 @@ def test_zero_vector_maps_to_zero():
     assert jnp.array_equal(krylov.mv(zero), zero)
 
 
+@pytest.mark.slow
 def test_gradient_at_the_zero_vector_is_the_linear_map():
     """d f(A) v / dv at v = 0 is f(A), not NaN (f(A) v is linear in v)."""
     operator = lx.MatrixLinearOperator(
@@ -118,6 +121,7 @@ def test_gradient_at_the_zero_vector_is_the_linear_map():
     assert jnp.allclose(gradient, jnp.exp(2.0), rtol=1e-5)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("at_zero", [False, True], ids=["random", "zero"])
 def test_jacobian_in_v_at_full_order_is_f_of_a(at_zero):
     matrix = _spd(5)
@@ -140,6 +144,7 @@ def test_jacobian_in_v_keeps_the_basis_dependence():
     assert jnp.allclose(jacobian, jnp.eye(2), atol=1e-5)
 
 
+@pytest.mark.slow
 def test_gradient_with_repeated_ritz_values_is_finite():
     """A(θ) = θ I at θ = 0: T = 0 has a double eigenvalue; d/dθ exp(θ) v = v."""
     vector = jnp.array([1.0, 0.0], dtype=_float())
@@ -244,6 +249,7 @@ def test_jit_and_vmap_over_vectors():
     assert jnp.allclose(batched, reference, rtol=1e-4, atol=1e-4)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="finite-difference gradient check needs float64 steps")
 def test_grad_through_a_parameter_of_a_matches_finite_differences():
     """d/dθ vᵀ exp(−(θ L + I)) v by autodiff and by central differences."""

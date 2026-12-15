@@ -89,6 +89,7 @@ def _lazy_imports() -> list[tuple[str, str, int, bool]]:
     return found
 
 
+@pytest.mark.slow
 def test_lazy_imports_are_documented_cycle_edges():
     unexpected = [
         f"{module}:{line} -> {target}"

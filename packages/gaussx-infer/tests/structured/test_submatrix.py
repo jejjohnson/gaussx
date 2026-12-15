@@ -5,6 +5,7 @@ from __future__ import annotations
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
+import pytest
 
 from gaussx_infer import conditional
 from gaussx_linalg import LowRankUpdate
@@ -28,6 +29,7 @@ def _forbid_as_matrix(monkeypatch, *classes):
         monkeypatch.setattr(cls, "as_matrix", _forbidden)
 
 
+@pytest.mark.slow
 def test_conditional_low_rank_does_not_materialise(monkeypatch):
     op = _low_rank(jr.key(0))
     loc = jnp.zeros(9)

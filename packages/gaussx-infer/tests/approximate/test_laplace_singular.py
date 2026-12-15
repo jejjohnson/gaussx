@@ -169,6 +169,7 @@ def constrained_covariance(fit, V):
     return inverse - einsum(solved, gain, "i c, c j -> i j")
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", ALL)
 @pytest.mark.parametrize("storage", ["sparse", "banded", "dense"])
 @pytest.mark.parametrize("family", ["gaussian", "poisson"])
@@ -192,6 +193,7 @@ def test_mode_and_covariance_match_the_reduced_model(name, storage, family):
     np.testing.assert_allclose(constrained_covariance(fit, V), cov, atol=1e-8)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", PROPER)
 @pytest.mark.parametrize("family", ["gaussian", "poisson"])
 def test_log_marginal_and_its_gradient_match_the_reduced_model(name, family):
@@ -242,6 +244,7 @@ def test_free_trend_log_marginal_differences():
     np.testing.assert_allclose(fits[1] - fits[0], expected[1] - expected[0], rtol=1e-9)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", PROPER)
 def test_vb_mean_correction_matches_the_reduced_model(name):
     case = PROPER[name]()
@@ -265,6 +268,7 @@ def test_vb_mean_correction_matches_the_reduced_model(name):
     np.testing.assert_allclose(mean, einsum(N, reduced_mean, "i a, a -> i"), atol=1e-6)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", PROPER)
 @pytest.mark.parametrize("storage", ["sparse", "dense"])
 def test_posterior_field_matches_the_reduced_model(name, storage):
@@ -297,6 +301,7 @@ def test_posterior_field_matches_the_reduced_model(name, storage):
     )
 
 
+@pytest.mark.slow
 def test_constrained_value_off_zero():
     # A_c x = e with e ≠ 0, on a singular precision: the walk shifted by its mean.
     n = 6
@@ -332,6 +337,7 @@ def test_identity_projector_keeps_the_plain_factor():
     assert model.ground_nodes is None
 
 
+@pytest.mark.slow
 def test_scaled_structure_and_stored_zeros():
     # 3 R is a lazy multiple, and a square projector stores zeros on its diagonal:
     # neither may hide the singular posterior.
@@ -354,6 +360,7 @@ def test_scaled_structure_and_stored_zeros():
     np.testing.assert_allclose(fit.log_marginal, reduced.log_marginal, rtol=1e-10)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("noise", [1e-6, 1e-12])
 @pytest.mark.parametrize("order", [1, 2])
 def test_precise_observations_of_few_nodes(noise, order):
@@ -390,6 +397,7 @@ def test_precise_observations_of_few_nodes(noise, order):
     np.testing.assert_allclose(slope, expected_slope, rtol=1e-6)
 
 
+@pytest.mark.slow
 def test_float32_precise_observations():
     n = 100
     kernel = np.stack([np.ones(n), np.arange(n) - (n - 1) / 2]).T

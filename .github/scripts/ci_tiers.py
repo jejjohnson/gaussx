@@ -20,6 +20,7 @@ import json
 import os
 import sys
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -34,18 +35,23 @@ CHECK_INPUTS = os.environ.get("CI_INPUTS") == "1"
 SHARD = os.environ.get("CI_SHARD", "")
 REPORT = os.environ.get("CI_REPORT", "")
 
+# folders that hold generated files
+CACHES = {".venv", ".git", ".jax-cache", ".pytest_cache", ".hypothesis"}
+CACHES |= {"__pycache__", "ci-reports"}
 # the change classes that run each tier on a pull request
 RUN_BY = {"unit": {"source", "everything"}, "docs": {"docs", "source", "everything"}}
 
 _table = ci_table(load_pyproject(ROOT)) if CHECK_INPUTS else {}
 _reads: set[str] | None = None
+_module_reads: dict[str, set[str]] = {}
+_fixture_reads: dict[int, set[str]] = {}
 _failed: list[str] = []
 _durations: dict[str, float] = {}
 _wrong_tier: dict[str, str] = {}
 
 
 def _audit(event: str, args: tuple[Any, ...]) -> None:
-    """Record the repository files that the current test opens."""
+    """Record the files opened while a test, a fixture or a module import runs."""
     if event != "open" or _reads is None or not isinstance(args[0], str | os.PathLike):
         return
     _reads.add(os.fspath(args[0]) if isinstance(args[0], os.PathLike) else args[0])
@@ -63,23 +69,59 @@ def _unselected_inputs(paths: set[str]) -> dict[str, str]:
         if not path.startswith(f"{ROOT}{os.sep}") or not os.path.isfile(path):
             continue
         relative = os.path.relpath(path, ROOT).replace(os.sep, "/")
-        if relative.split("/")[0] in {".venv", ".git", ".jax-cache", "ci-reports"}:
+        if CACHES & set(relative.split("/")):
             continue
         if (name := classify(relative, _table)) not in RUN_BY[TIER]:
             found[relative] = name
     return found
 
 
+@contextmanager
+def _recording() -> Iterator[set[str]]:
+    """Collect the files opened inside the block, and pass them to the one around it."""
+    global _reads
+    outer, inner = _reads, set()
+    _reads = inner
+    try:
+        yield inner
+    finally:
+        _reads = outer
+        if outer is not None:
+            outer |= inner
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(collector: pytest.Collector) -> Iterator[Any]:
+    """What a test module reads when it is imported, its tests depend on."""
+    with _recording() as reads:
+        result = yield
+    if isinstance(collector, pytest.Module):
+        _module_reads[str(collector.path)] = reads
+    return result
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_fixture_setup(fixturedef: pytest.FixtureDef[Any]) -> Iterator[Any]:
+    """A shared fixture reads its files once, for every test that uses it."""
+    with _recording() as reads:
+        result = yield
+    _fixture_reads[id(fixturedef)] = reads
+    return result
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_call(item: pytest.Item) -> Iterator[None]:
-    """Collect the files that the test's call opens."""
-    global _reads
-    _reads = set()
-    try:
-        return (yield)
-    finally:
-        item.stash[_READS] = _reads
-        _reads = None
+    """Add up what the test's module, its fixtures and its call open."""
+    with _recording() as reads:
+        try:
+            return (yield)
+        finally:
+            reads |= _module_reads.get(str(item.path), set())
+            info = getattr(item, "_fixtureinfo", None)
+            for definitions in info.name2fixturedefs.values() if info else ():
+                for definition in definitions:
+                    reads |= _fixture_reads.get(id(definition), set())
+            item.stash[_READS] = reads
 
 
 _READS = pytest.StashKey[set[str]]()

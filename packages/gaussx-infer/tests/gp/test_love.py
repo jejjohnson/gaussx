@@ -73,6 +73,7 @@ class TestLOVEVariance:
 class TestLOVEConvergence:
     """gh-293: lanczos_order < N biases the variance high; love_residual flags it."""
 
+    @pytest.mark.slow
     @pytest.mark.x64_only(reason="rtol=1e-6 against a float64 dense solve")
     def test_converged_order_matches_dense(self):
         K_op, k_star, exact_var = _rbf_problem()

@@ -76,6 +76,7 @@ def test_core_idea_names_belong_to_their_package(package, names):
     assert not missing, f"README lists {missing} under {package}, which lacks them"
 
 
+@pytest.mark.slow
 def test_quickstart_runs():
     block = _first_python_block(_section("quickstart"), "README.md:quickstart")
     ns: dict = {}

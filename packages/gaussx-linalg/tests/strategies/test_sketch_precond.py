@@ -128,6 +128,7 @@ def test_grad_matches_lstsq():
         assert _rel_err(got, want) < 1e-6
 
 
+@pytest.mark.slow
 def test_sketch_and_solve_error_is_order_eps():
     m, n, d = 1000, 10, 200
     A = _ill_conditioned(jr.key(10), m, n, cond=1e3)
@@ -169,6 +170,7 @@ def test_sketch_and_solve_exact_for_orthogonal_sketch():
     assert _rel_err(x, _ridge(A, b, damp)) < 1e-10
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("name", "cls"),
     [
@@ -213,6 +215,7 @@ def test_matrix_free_sketch_matches_dense(sample):
     assert jnp.allclose(got, S.apply(A), atol=1e-10)
 
 
+@pytest.mark.slow
 def test_rank_deficient_undamped_raises_and_ridge_does_not():
     m, n = 200, 6
     A = jr.normal(jr.key(21), (m, n))

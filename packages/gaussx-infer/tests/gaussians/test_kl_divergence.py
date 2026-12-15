@@ -126,6 +126,7 @@ _SOLVERS = {
 }
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", list(_SOLVERS))
 def test_solver_matches_dense_up_to_its_own_logdet(name):
     """Each solver's KL is the dense KL with log det Σ_q swapped for its own.
@@ -263,6 +264,7 @@ def test_hutchinson_trace_is_exact_for_equal_covariances():
     assert jnp.abs(kl) < _tolerance(q_loc.dtype)
 
 
+@pytest.mark.slow
 def test_jit_vmap_grad_with_a_solver():
     """jit, vmap over the means and grad in both means and both covariances."""
     p_loc, p_cov, q_loc, q_cov = _pair()

@@ -10,6 +10,7 @@ from gaussx_linalg import SparseOperator
 from gaussx_linalg._sparse._takahashi import takahashi
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("ordering", "banded", "fixed_effect"),
     [
@@ -31,6 +32,7 @@ def test_equals_dense_inverse_on_pattern_of_l(
     np.testing.assert_allclose(Z, inverse[sym.rowidx, sym.colidx], atol=1e-12)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("symmetric", [True, False])
 def test_selected_inverse_in_original_order(grid, symmetric):
     op = grid(4, 4, symmetric=symmetric, fixed_effect=True)

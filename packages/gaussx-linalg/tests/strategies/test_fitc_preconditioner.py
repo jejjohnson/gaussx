@@ -66,6 +66,7 @@ def _rtol(dtype):
     return 1e-5 if dtype == jnp.float64 else 1e-3
 
 
+@pytest.mark.slow
 def test_inverse_matches_the_dense_inverse(getkey):
     kernel = _matern32(0.3)
     X, Z = _inputs()

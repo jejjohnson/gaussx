@@ -88,6 +88,7 @@ def test_indefinite_slq_logdet_psd():
     _assert_within_sem(IndefiniteSLQLogdet(num_probes=40, lanczos_order=8), op, ref)
 
 
+@pytest.mark.slow
 def test_indefinite_slq_logdet_indefinite():
     """IndefiniteSLQLogdet should handle indefinite symmetric matrices.
 
@@ -192,6 +193,7 @@ def _dense_estimate(lengthscale, probes, fun):
     return jnp.mean(einsum(coeffs**2, fun(eigenvalues), "p k, k -> p"))
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="central differences at rtol=1e-6 need float64")
 @pytest.mark.parametrize(
     ("strategy", "fun"),

@@ -38,6 +38,7 @@ def _residuals(matrix, eigenvalues, eigenvectors):
     return jnp.sqrt(reduce(residual**2, "n k -> k", "sum"))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("side", [6, 9])
 def test_full_rank_lanczos_is_exact_on_a_grid(side):
     """Depth N on a grid, whose start vector's Krylov space is invariant early."""
@@ -96,6 +97,7 @@ def test_generalized_diagonal_full_rank_is_exact():
     assert float(jnp.abs(residual).max()) < 10 * _tolerance(matrix)
 
 
+@pytest.mark.slow
 def test_lanczos_under_jit_matches_eager():
     matrix = _grid_laplacian(5)
     operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)
@@ -104,6 +106,7 @@ def test_lanczos_under_jit_matches_eager():
     assert jnp.allclose(eager, jitted, atol=_tolerance(matrix))
 
 
+@pytest.mark.slow
 def test_lanczos_eigenvalue_gradient_matches_dense():
     """d θ_max / d s of A(s) = L + s D, against the dense eigenvalue gradient."""
     matrix = _path_laplacian(12)
@@ -130,6 +133,7 @@ def test_rank_zero_returns_empty_pairs():
     assert eigvals(operator, rank=0).shape == (0,)
 
 
+@pytest.mark.slow
 def test_large_shift_is_not_a_breakdown():
     """c I + e₁e₁ᵀ: β is small next to ‖A q‖ but carries e₁, so no restart.
 

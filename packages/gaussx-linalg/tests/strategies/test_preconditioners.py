@@ -572,6 +572,7 @@ def test_from_operator_column_function_replaces_matvecs():
     assert jnp.array_equal(pre.factor, dense.factor)
 
 
+@pytest.mark.slow
 def test_matrix_free_build_costs_rank_plus_probes_matvecs():
     # gh-361: a matrix-free build used to materialise the operator (n
     # columns); now it is `rank` pivot columns plus 20 Hutchinson probes.

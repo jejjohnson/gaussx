@@ -164,6 +164,7 @@ INTRINSIC_KINDS = ["sparse", "banded", "dense", "kronecker_sum", "cg"]
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kind", PROPER_KINDS)
 def test_log_prob_matches_dense_mvn(kind):
     op, factors, solver, dense = proper_precision(kind, 3, 0.7)
@@ -465,6 +466,7 @@ def test_intrinsic_log_prob_structures_agree(kind):
     np.testing.assert_allclose(d.log_prob(x), expected, rtol=1e-9)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kind", INTRINSIC_KINDS)
 @pytest.mark.parametrize("constraint", ["hard", "none", "soft"])
 def test_intrinsic_samples_orthogonal_to_null_space(kind, constraint):
@@ -495,6 +497,7 @@ def test_intrinsic_hard_marginal_variances_equal_pinv(kind):
     np.testing.assert_allclose(d.marginal_variances(), expected, rtol=1e-9)
 
 
+@pytest.mark.slow
 def test_long_rw2_variances_and_draws_are_exact():
     # gh-866: √eps · diag as a ridge gave 0.22 of both at 500 nodes.
     n, tau = 300, 2.5
@@ -522,6 +525,7 @@ def test_long_rw2_variances_and_draws_are_exact():
     assert abs(float(ratio) - 1.0) < 7 * math.sqrt(2 / 2000)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("storage", ["sparse", "banded", "dense"])
 def test_scaled_structure_keeps_its_route(storage):
     # 3.0 * R is a lazy multiple: the same field as a precision scale of 3.
@@ -553,6 +557,7 @@ def test_scaled_structure_keeps_its_route(storage):
     )
 
 
+@pytest.mark.slow
 def test_uncentred_null_basis_loses_no_digits():
     # V = [1, t + c] spans the same null space for any c; a solve with VᵀV would
     # square its condition number, and lose six digits here.
@@ -569,6 +574,7 @@ def test_uncentred_null_basis_loses_no_digits():
     np.testing.assert_allclose(variances(1e6), variances(-4.5), rtol=1e-7)
 
 
+@pytest.mark.slow
 def test_intrinsic_two_components_ground_one_node_each():
     # Two disjoint paths, sparse: one node is fixed per component.
     L = np.zeros((9, 9))
@@ -770,6 +776,7 @@ def test_sparse_sample_is_the_factor_draw():
     np.testing.assert_allclose(d.sample(jr.key(21)), expected, rtol=1e-12)
 
 
+@pytest.mark.slow
 def test_perturbation_draws_go_through_the_strategy():
     # The draws solve Λ x = ∑_k F_kᵀ z_k; without a strategy by CGSolver at
     # √eps (gh-859), with one by that strategy, preconditioned CG included.

@@ -48,6 +48,7 @@ def test_matches_the_dense_ensemble_space_form(ensemble_size, state_size):
     assert tree_allclose(result, expected, rtol=TOL, atol=TOL)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(("ensemble_size", "state_size"), [(50, 3), (200, 10)])
 def test_matches_the_state_space_gain_when_the_covariance_is_invertible(
     ensemble_size, state_size
@@ -75,6 +76,7 @@ def test_a_cutoff_above_every_singular_value_returns_the_analysis():
     assert tree_allclose(result, analysis)
 
 
+@pytest.mark.slow
 def test_matches_the_moment_smoother_on_a_linear_gaussian_model():
     # Moment oracle: one Kalman step, then the RTS gain back to the first time.
     transition = jnp.array([[0.9, 0.2], [-0.1, 0.8]])
@@ -145,6 +147,7 @@ def test_gradients_are_finite_with_repeated_zero_singular_values(
     assert all(jnp.isfinite(gradient).all() for gradient in gradients)
 
 
+@pytest.mark.slow
 def test_gradients_are_finite_through_a_rank_deficient_forecast():
     _, analysis, _ = _ensembles(8, 12)
     keys = jr.split(jr.key(7))
@@ -270,6 +273,7 @@ def test_a_small_state_forms_no_ensemble_sized_matrix():
     assert "[40,40]" not in jaxpr
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("scale", [1e-20, 1e20])
 def test_the_forecast_scale_does_not_reach_the_gradient(scale):
     # F⁺ F⁺ᵀ overflows or underflows float32 here, though the step has no units.

@@ -487,7 +487,8 @@ def issue(jobs: str, *, dry_run: bool = False) -> None:
         body = _issue_body(repo, commit, url, environment, broken, results)
         if known:
             github("issue", "comment", str(known["number"]), "--body", body)
-            if not dry_run:
+            # the body keeps the newest failure, which a pass has to come after
+            if _is_newer(repo, known["body"], commit):
                 github("issue", "edit", str(known["number"]), "--body", body)
         else:
             colour = ["--color", "b60205", "--description", "A CI run on main failed"]

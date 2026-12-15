@@ -60,6 +60,7 @@ def test_parallel_kf_matches_sequential(getkey, T):
 
 # T = 1, 2 exercise the associative combine in the fast lane; the longer
 # sequences only add compile time.
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "T",
     [
@@ -142,6 +143,7 @@ def test_parallel_kf_rejects_unknown_form(getkey):
         parallel_kalman_filter(A, H, Q, R, obs, x0, P0, form="information")
 
 
+@pytest.mark.slow
 def test_parallel_rts_rejects_unknown_form(getkey):
     A, H, Q, R, x0, P0 = _make_model(getkey)
     obs = jr.normal(getkey(), (5, 2))
@@ -278,6 +280,7 @@ def test_parallel_kf_rejects_3d_with_operator(getkey):
 # ----------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_parallel_kf_ti_broadcast_matches(getkey):
     A, H, Q, R, x0, P0 = _make_model(getkey)
     T = 6
@@ -416,6 +419,7 @@ _TV_CASES = [
 ]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(("mask_name", "psd_project"), _TV_CASES)
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_tv_parity_random_params(mask_name, psd_project):
@@ -479,6 +483,7 @@ _FIELDS = (
 
 # As in _TV_CASES, the unmasked case is slow: the masked ones run the same
 # path with the mask handling on top.
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "mask_name", [pytest.param("none", marks=pytest.mark.slow), "steps", "channels"]
 )
@@ -508,6 +513,7 @@ def test_square_root_parity_with_covariance_form(mask_name):
     assert jnp.allclose(P_sq, P_seq, rtol=1e-12, atol=1e-12)
 
 
+@pytest.mark.slow
 def test_square_root_matches_covariance_form_in_default_precision():
     """Float32-lane parity on a well-conditioned model."""
     (A, H, Q, R, y, m0, P0), _ = _random_tv_model()
@@ -679,6 +685,7 @@ def test_square_root_float32_means_match_a_float64_reference(
     assert jnp.min(jnp.linalg.eigvalsh(single.filtered_covs)) > 0.0
 
 
+@pytest.mark.slow
 def test_square_root_rank_deficient_coupling_keeps_float32_means_finite():
     """gh-755 review: no matrix may hold I + Σ_cond Λ_lik in float32.
 
@@ -707,6 +714,7 @@ def test_square_root_rank_deficient_coupling_keeps_float32_means_finite():
     assert jnp.allclose(state.filtered_means, expected, atol=1e-3)
 
 
+@pytest.mark.slow
 def test_square_root_more_observations_than_states():
     """M = 3 > N = 2 compresses the information factor Z by QR."""
     k = jr.split(jr.key(1), 3)
@@ -733,6 +741,7 @@ def test_square_root_empty_window():
     assert state.log_likelihood == 0.0
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="mask invariance checked at float64 round-off")
 def test_square_root_masked_channels_leave_no_dummy_variance_term():
     """Masked channels' unit blocks are factored without the rounding shift.

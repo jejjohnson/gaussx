@@ -81,6 +81,7 @@ def _spv(key, num, lengthscale=0.2):
 _ESTIMATORS = {"sbpv": _sbpv, "spv": _spv}
 
 
+@pytest.mark.slow
 def test_sbpv_smoke_within_its_standard_error(getkey):
     prior, sample_fn, solve_fn, _, exact = _gp()
     estimate, error = sbpv_mean_and_error(

@@ -84,6 +84,7 @@ class TestLinearizeSDE:
         expected = 0.5 * dt * sum(o[2] for o in oracle) / sigma2
         np.testing.assert_allclose(kl, expected, rtol=1e-10)
 
+    @pytest.mark.slow
     def test_matches_expected_jacobian(self):
         """Stein's form equals E[df/dx] computed from the Jacobian itself."""
         nextkey = key_sequence(1)

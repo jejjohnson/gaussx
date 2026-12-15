@@ -185,6 +185,7 @@ def test_negative_timestep_is_rejected():
         )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "kernel",
     [

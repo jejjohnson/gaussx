@@ -144,6 +144,7 @@ class TestLogdet:
         op = random_pd_operator(jr.key(0), 20)
         _assert_logdet_within_sem(solver, op, dense_logdet(op), jr.PRNGKey(42))
 
+    @pytest.mark.slow
     def test_logdet_respects_shift(self):
         """Shifted solve/logdet pair should target the same matrix."""
         shift = 1.5

@@ -610,6 +610,7 @@ def test_kalman_filter_float32_with_partial_mask():
     assert jnp.allclose(state.log_likelihood, f64.log_likelihood, rtol=1e-5)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("woodbury", [False, True], ids=["dense", "woodbury"])
 def test_float32_covariances_exactly_symmetric(woodbury):
     # gh-388: round-off (and the one-sided Woodbury update) left P slightly
@@ -655,6 +656,7 @@ _FILTERS = {
 }
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", [*_FILTERS, "nonlinear_kalman_filter"])
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_first_observation_sees_one_transition(name):

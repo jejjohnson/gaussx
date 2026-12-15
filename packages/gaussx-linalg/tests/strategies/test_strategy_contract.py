@@ -296,6 +296,7 @@ def _f32_system(log_kappa):
     return A, b
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", _cases(STRATEGIES, _F32_XFAIL, ("cg", "bbmm")))
 def test_float32_defaults_converge(name):
     A, b = _f32_system(3)
@@ -422,6 +423,7 @@ def _preconditioned_system(name):
     return A, pre.as_operator(lx.MatrixLinearOperator(A, psd))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "name",
     _cases(

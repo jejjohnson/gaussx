@@ -42,6 +42,7 @@ def _batched(fn, seeds: int):
     return jax.vmap(fn)(jr.split(jr.key(123), seeds))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "estimator",
     [
@@ -198,6 +199,7 @@ def test_structure_with_a_matrix_free_part_is_estimated_whole():
     assert bool(jnp.all(info.stderr[3:] > 0))
 
 
+@pytest.mark.slow
 def test_hutchpp_and_xtrace_report_a_stderr():
     operator = _matrix_free(_spd(30, 9))
     for algorithm, sampler in (("hutchpp", None), ("xtrace", "normal")):

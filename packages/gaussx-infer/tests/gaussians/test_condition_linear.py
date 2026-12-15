@@ -58,6 +58,7 @@ def test_matches_the_dense_formulas(noise: bool) -> None:
     )
 
 
+@pytest.mark.slow
 def test_a_row_selector_equals_conditional() -> None:
     mean, cov, _, _, _ = _problem(jr.key(1), noise=False)
     observed = jnp.array([1, 4])

@@ -156,6 +156,7 @@ class TestStructuredInducingCovariance:
         return K_zz, K_xz, K_xx, q_mu, q_sqrt
 
     # white=False also traces the K_zz^{-1} whitening solve: ~5 s in CI.
+    @pytest.mark.slow
     @pytest.mark.parametrize(
         "white", [pytest.param(False, marks=pytest.mark.slow), True]
     )
@@ -207,6 +208,7 @@ def _dense_reference(K_mm, K_mn, K_nn, f, q_sqrt, white):
     return einsum(A, f, "m n, m r -> n r"), cov
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="1e-10 against a float64 dense reference")
 @pytest.mark.parametrize("q", ["none", "diag", "full"])
 @pytest.mark.parametrize("white", [False, True])

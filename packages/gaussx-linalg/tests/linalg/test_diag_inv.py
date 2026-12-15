@@ -180,6 +180,7 @@ class TestShiftedKronecker:
         n = temporal.in_size() * spatial_matrix.shape[0]
         return jnp.kron(temporal.as_matrix(), spatial_matrix) + self.c * jnp.eye(n)
 
+    @pytest.mark.slow
     @pytest.mark.parametrize("form", ["sum_of_kroneckers", "lineax_sum"])
     @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
     def test_matches_dense_without_materialising_spatial_factor(self, form):
@@ -198,6 +199,7 @@ class TestShiftedKronecker:
         expected = jnp.diag(jnp.linalg.inv(K))
         assert jnp.allclose(diag_inv(op), expected, atol=1e-12)
 
+    @pytest.mark.slow
     @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
     def test_fft_spatial_factor(self):
         spatial = gaussx_linalg.circulant(

@@ -52,6 +52,7 @@ class TestPeriodicClosedForm:
             n_harmonics=n_harmonics,
         )
 
+    @pytest.mark.slow
     @pytest.mark.parametrize("ell", [0.5, 1.0, 2.0])
     def test_matches_mackay_kernel(self, ell):
         # The truncation tail 2σ² Σ_{j>10} I_j(x) e^{-x} is 3e-6·σ² at ell = 0.5.

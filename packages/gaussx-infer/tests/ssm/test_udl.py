@@ -46,6 +46,7 @@ class TestSSMExtraction:
         assert jnp.allclose(direct.D_diag, via_prec.D_diag, atol=1e-8)
         assert jnp.allclose(direct.chol_D, via_prec.chol_D, atol=1e-8)
 
+    @pytest.mark.slow
     def test_from_ssm_params_precision_matches_ssm_to_naturals(self):
         T, d = 5, 2
         A, Q = _make_ssm(jr.key(12), T, d)

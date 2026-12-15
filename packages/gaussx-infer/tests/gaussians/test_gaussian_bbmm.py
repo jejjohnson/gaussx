@@ -82,6 +82,7 @@ _SHARED = {
 }
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", list(_SHARED))
 def test_one_shared_pass_per_call(getkey, monkeypatch, name):
     system, matrix, loc, value = _problem(getkey())
@@ -93,6 +94,7 @@ def test_one_shared_pass_per_call(getkey, monkeypatch, name):
     assert jnp.abs(log_prob - _dense_log_prob(loc, matrix, value)) < 5.0
 
 
+@pytest.mark.slow
 def test_composed_of_two_different_strategies_stays_separate(getkey, monkeypatch):
     system, _, loc, value = _problem(getkey())
     counter = _CountingCore(monkeypatch)
@@ -171,6 +173,7 @@ def test_log_marginal_likelihood_takes_a_key(getkey, monkeypatch):
     assert jnp.array_equal(first, again)
 
 
+@pytest.mark.slow
 def test_expected_log_lik_takes_the_shared_pass(getkey, monkeypatch):
     system, matrix, loc, value = _problem(getkey(), size=20)
     counter = _CountingCore(monkeypatch)

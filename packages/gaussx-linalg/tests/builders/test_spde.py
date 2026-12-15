@@ -133,6 +133,7 @@ class TestSpdePrecision:
 
 
 class TestSpdePrecisionGrid:
+    @pytest.mark.slow
     @pytest.mark.parametrize("alpha", [1, 2, 3])
     def test_equals_fem_on_right_triangle_mesh_in_the_interior(self, alpha):
         """Grid SPDE = FEM SPDE with lumped mass, away from the boundary.

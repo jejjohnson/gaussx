@@ -125,6 +125,7 @@ def _accepted_cases():
             )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(("combination", "preconditioner"), list(_accepted_cases()))
 def test_accepted_combinations_match_the_dense_reference(combination, preconditioner):
     make_solver, make_logdet, kind = _ACCEPTED[combination]

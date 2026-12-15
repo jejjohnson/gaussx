@@ -302,6 +302,7 @@ def test_transpose_keeps_capacitance(symmetric):
     )
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_transpose_of_singular_base_under_jit(disc_mask):
     # Bordered (null-vector) capacitance, transposed inside a trace.
@@ -314,6 +315,7 @@ def test_transpose_of_singular_base_under_jit(disc_mask):
     assert jnp.allclose(x, jnp.linalg.solve(B.T, f), atol=1e-10)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("old", "new"), [(0.0, 0.5), (1.0, 0.0)], ids=["singular-to-regular", "to-singular"]
 )

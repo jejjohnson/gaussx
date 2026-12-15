@@ -65,6 +65,7 @@ def _rebuild(prior, likelihood, *, steps: int = 50) -> gaussx_infer.LaplaceResul
     )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "make_prior", [_gaussian_prior, _intrinsic_prior], ids=["gaussian", "intrinsic"]
 )

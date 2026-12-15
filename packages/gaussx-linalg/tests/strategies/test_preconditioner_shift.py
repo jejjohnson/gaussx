@@ -101,6 +101,7 @@ def test_inverse_matches_the_dense_inverse_of_p(getkey, name):
     )
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="the issue's identity check is at 1e-6")
 @pytest.mark.parametrize("name", _NAMES)
 def test_full_rank_preconditions_to_a_scaled_identity(getkey, name):
@@ -171,6 +172,7 @@ def test_nystrom_logdet_shift_none_on_the_smooth_case():
     assert float(rms) < 0.05
 
 
+@pytest.mark.slow
 def test_nystrom_logdet_vector_and_none_agree(getkey):
     kernel, shift = _problem(getkey(), size=30, decades=2.0)
     system = _site_system(kernel, shift)
@@ -186,6 +188,7 @@ def test_nystrom_logdet_vector_and_none_agree(getkey):
     assert tree_allclose(from_system, exact, rtol=rtol)
 
 
+@pytest.mark.slow
 def test_nystrom_logdet_scalar_shift_with_noise_inside_the_kernel_part(getkey):
     # A = (K + 0.5 I) + diag(1e-6): the shift 0.5 exceeds the diagonal that
     # split_diagonal sees, yet A − 0.5 I = K + 1e-6 I is PSD, so it must run.
@@ -310,6 +313,7 @@ def _lengthscale_system(lengthscale, shift):
     return _site_system(kernel, shift), kernel
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "name", [pytest.param("partial_cholesky", marks=pytest.mark.slow), "nystrom"]
 )
@@ -369,6 +373,7 @@ def test_nystrom_logdet_grad_in_d(getkey):
     assert tree_allclose(gradient, jax.grad(exact)(shift), rtol=rtol, atol=rtol)
 
 
+@pytest.mark.slow
 def test_preconditioned_cg_solver_takes_a_per_point_shift(getkey):
     kernel, shift = _problem(getkey(), size=30)
     system = _site_system(kernel, shift)

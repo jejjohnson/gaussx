@@ -183,6 +183,7 @@ def _key_test_problem():
     return op, jr.normal(jr.key(1), (12,), dtype=op.as_matrix().dtype)
 
 
+@pytest.mark.slow
 def test_gaussian_log_prob_threads_the_key_to_the_probes():
     op, y = _key_test_problem()
     loc = jnp.zeros_like(y)

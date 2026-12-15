@@ -63,6 +63,7 @@ def _on_surface(n, seed):
     return x
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(("tau", "phi"), THETAS)
 def test_log_prob_is_the_constrained_density(tau, phi):
     R_star, V, n = _graph()

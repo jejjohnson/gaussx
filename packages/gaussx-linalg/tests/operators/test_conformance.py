@@ -421,6 +421,7 @@ def _cells():
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_zoo_covers_every_exported_operator():
     built = {type(case.build()) for case in ZOO}
     missing = {

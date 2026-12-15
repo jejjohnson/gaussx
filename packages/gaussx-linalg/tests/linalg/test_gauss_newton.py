@@ -295,6 +295,7 @@ class TestGaussNewtonOperator:
         batched = jax.jit(jax.vmap(apply))(points)
         assert jnp.allclose(batched, expected, rtol=10 * rtol, atol=10 * atol)
 
+    @pytest.mark.slow
     def test_gradient_through_a_cg_solve(self):
         """∂/∂b of ½ bᵀ A⁻¹ b is A⁻¹ b, and ∂/∂y flows through the operator."""
         point = _gn_point()

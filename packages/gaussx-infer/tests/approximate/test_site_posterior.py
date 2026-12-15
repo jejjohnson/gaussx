@@ -96,6 +96,7 @@ _SOLVER_NAMES = [
 ]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", _SOLVER_NAMES)
 def test_matches_the_dense_formulas(getkey, name):
     prior_mean, kernel, information, precision = _problem(getkey())
@@ -206,6 +207,7 @@ def _shapes_in(jaxpr):
     return shapes
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", ["cg", "bbmm"])
 def test_matrix_free_prior_is_never_densified(getkey, name):
     size = 40
@@ -281,6 +283,7 @@ def test_jit_and_vmap_over_sites(getkey):
         assert tree_allclose(batched_variance[row], variance)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", ["dense", "cg"])
 def test_grad_in_the_sites_and_the_lengthscale(getkey, name):
     prior_mean, _, information, precision = _problem(getkey())
@@ -351,6 +354,7 @@ def test_stochastic_variance_options_are_checked(getkey):
         posterior.variance(method="hutchinson")  # type: ignore[arg-type]
 
 
+@pytest.mark.slow
 def test_sbpv_warns_before_densifying_a_matrix_free_prior(getkey):
     prior_mean, kernel, information, precision = _problem(getkey())
     matrix_free = lx.FunctionLinearOperator(
@@ -366,6 +370,7 @@ def test_sbpv_warns_before_densifying_a_matrix_free_prior(getkey):
         posterior.variance_and_error(num_probes=4, estimator="spv", key=getkey())
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("weight", [0.5, -0.5])
 def test_sbpv_warns_when_a_low_rank_prior_falls_back_to_dense_draws(getkey, weight):
     # sample_mvn draws I + w e₁e₁ᵀ through its low-rank route only for w > 0;

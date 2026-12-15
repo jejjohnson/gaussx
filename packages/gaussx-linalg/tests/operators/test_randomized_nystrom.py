@@ -47,6 +47,7 @@ def test_matrix_free_operator_matches_dense():
     assert tree_allclose(free.as_matrix(), dense.as_matrix(), rtol=1e-10)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="orthonormality to 1e-10 needs float64")
 def test_returns_an_orthonormal_psd_low_rank_update():
     A = random_pd_matrix(jr.key(0), 30)
