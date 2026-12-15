@@ -11,6 +11,9 @@ inputs:
   packages:
     description: The workspace packages to test, or * for all of them
     default: "*"
+  changed-tests:
+    description: The test files the pull request changes; the unit budget fails only these
+    default: ""
 
 runs:
   using: composite
@@ -29,6 +32,7 @@ runs:
       shell: bash
       env:
         CI_PACKAGES: ${{ inputs.packages }}
+        CI_CHANGED_TESTS: ${{ inputs.changed-tests }}
         JOB_LANE: ${{ fromJSON(inputs.job).lane }}
         JOB_SHARD: ${{ fromJSON(inputs.job).shard }}
         JOB_KEY: ${{ fromJSON(inputs.job).key }}

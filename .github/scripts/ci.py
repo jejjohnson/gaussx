@@ -261,6 +261,7 @@ def plan(base: str | None = None, *, weekly: bool = False) -> None:
     lanes = _lanes(pyproject)
     event = os.environ.get("GITHUB_EVENT_NAME", "pull_request")
     classes, packages = {"everything"}, None
+    changed: list[str] = []
     is_top = True
     tiers: set[str] = {"unit", "docs", "extended"}
     if weekly:
@@ -302,6 +303,8 @@ def plan(base: str | None = None, *, weekly: bool = False) -> None:
         _emit(tier, jobs)
     whole = packages is None or packages >= set(consumers(ROOT))
     _emit("packages", "*" if packages is None else " ".join(sorted(packages)))
+    tests = [path for path in changed if Path(path).name.startswith("test_")]
+    _emit("changed-tests", " ".join(sorted(tests)))
     _emit("python", pythons[0])
     _emit("coverage", "unit" in tiers and whole and not weekly)
     _emit("code", is_top and code)
@@ -385,9 +388,25 @@ def run(
             if paths is None:
                 continue
             worst = max(worst, abs(_pytest(item, one, shard, paths, extra)))
+    _summarise_slow_tests()
     if key:
         _write_result(key, tier, worst)
     sys.exit(worst)
+
+
+def _summarise_slow_tests() -> None:
+    """List the unit tests over the budget that this run did not fail (T3)."""
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    over: dict[str, float] = {}
+    for file in sorted(REPORTS.glob("pytest-unit-*.json")):
+        over |= json.loads(file.read_text(encoding="utf-8"))["over_budget"]
+    if not summary or not over:
+        return
+    lines = [f"### Unit tests over {BUDGET} s in files this run did not change", ""]
+    for name, seconds in sorted(over.items(), key=lambda pair: -pair[1]):
+        lines.append(f"- {seconds:.1f} s `{name}`")
+    with open(summary, "a", encoding="utf-8") as file:
+        file.write("\n".join(lines) + "\n")
 
 
 def _write_result(key: str, tier: str, code: int) -> None:

@@ -31,6 +31,9 @@ on:
       packages:
         description: The workspace packages to test, or * for all of them
         value: ${{ jobs.plan.outputs.packages }}
+      changed-tests:
+        description: The test files a pull request changes, which the unit budget gates
+        value: ${{ jobs.plan.outputs.changed-tests }}
       python:
         description: The lowest supported Python
         value: ${{ jobs.plan.outputs.python }}
@@ -57,6 +60,7 @@ jobs:
       extended: ${{ steps.plan.outputs.extended }}
       validation: ${{ steps.plan.outputs.validation }}
       packages: ${{ steps.plan.outputs.packages }}
+      changed-tests: ${{ steps.plan.outputs.changed-tests }}
       python: ${{ steps.plan.outputs.python }}
       coverage: ${{ steps.plan.outputs.coverage }}
       code: ${{ steps.plan.outputs.code }}

@@ -5,7 +5,11 @@ it. Every part is switched by an environment variable, and all are off without
 one:
 
 - ``CI_TIER``: the tier that runs (``unit``, ``docs``, ``extended``, ``validation``).
-- ``CI_BUDGET``: seconds a unit test's call may take before it fails (rule T3).
+- ``CI_BUDGET``: seconds a unit test's call may take (rule T3). Over it, a test
+  fails if its file is in ``CI_CHANGED_TESTS``, and is listed in the report
+  otherwise: the first test to need a compiled JAX function pays for it, so a
+  change to one test can push an untouched one over.
+- ``CI_CHANGED_TESTS``: the test files the pull request changes, space-separated.
 - ``CI_INPUTS``: ``1`` fails a test that reads a file whose change would not
   run it, such as a unit test that reads a docs page (rule R2).
 - ``CI_SHARD``: ``i/n`` keeps the test modules of shard ``i`` of ``n``.
@@ -31,6 +35,7 @@ from ci_paths import ci_table, classify, load_pyproject
 ROOT = Path(__file__).resolve().parents[2]
 TIER = os.environ.get("CI_TIER", "")
 BUDGET = float(os.environ.get("CI_BUDGET") or 0.0)
+CHANGED = set(os.environ.get("CI_CHANGED_TESTS", "").split())
 CHECK_INPUTS = os.environ.get("CI_INPUTS") == "1"
 SHARD = os.environ.get("CI_SHARD", "")
 REPORT = os.environ.get("CI_REPORT", "")
@@ -48,6 +53,7 @@ _fixture_reads: dict[int, set[str]] = {}
 _failed: list[str] = []
 _durations: dict[str, float] = {}
 _wrong_tier: dict[str, str] = {}
+_over_budget: dict[str, float] = {}
 
 
 def _audit(event: str, args: tuple[Any, ...]) -> None:
@@ -135,7 +141,11 @@ def pytest_runtest_makereport(
     report = yield
     if report.when != "call" or not report.passed or hasattr(report, "wasxfail"):
         return report
-    if BUDGET and TIER == "unit" and call.duration > BUDGET:
+    over = BUDGET and TIER == "unit" and call.duration > BUDGET
+    if over and os.path.relpath(item.path, ROOT).replace(os.sep, "/") not in CHANGED:
+        report.user_properties.append(("ci_over_budget", "1"))
+        over = False
+    if over:
         report.outcome = "failed"
         report.user_properties.append(("ci_wrong_tier", "slow"))
         report.longrepr = (
@@ -187,8 +197,11 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
         _failed.append(report.nodeid)
     if report.when == "call":
         _durations[report.nodeid] = round(report.duration, 2)
-        if tier := dict(report.user_properties).get("ci_wrong_tier"):
+        properties = dict(report.user_properties)
+        if tier := properties.get("ci_wrong_tier"):
             _wrong_tier[report.nodeid] = str(tier)
+        if "ci_over_budget" in properties:
+            _over_budget[report.nodeid] = round(report.duration, 2)
 
 
 def pytest_collectreport(report: pytest.CollectReport) -> None:
@@ -204,6 +217,7 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     data = {
         "failed": sorted(set(_failed)),
         "wrong_tier": _wrong_tier,
+        "over_budget": _over_budget,
         "durations": _durations,
     }
     Path(REPORT).write_text(json.dumps(data), encoding="utf-8")

@@ -60,6 +60,7 @@ jobs:
         with:
           tier: unit
           job: ${{ toJSON(matrix) }}
+          changed-tests: ${{ needs.scope.outputs.changed-tests }}
           packages: ${{ needs.scope.outputs.packages }}
 
   docs:
