@@ -1584,6 +1584,7 @@ def test_obs_weights_float32_means_match_float64():
     assert jnp.allclose(run(jnp.float32), run(jnp.float64), atol=1e-3)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="compares float32 runs with a float64 reference")
 @pytest.mark.parametrize("variance", [1e-2, 1e-4, 1e-6, 1e-8])
 @pytest.mark.parametrize("output", [0, 1], ids=["mean", "transform"])
