@@ -124,6 +124,7 @@ def test_log_pdet_override_matches_the_matrix_tree_value():
     assert np.isclose(computed.log_prob(x), given.log_prob(x), atol=1e-10)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(("tau", "phi"), THETAS)
 def test_marginal_variances_are_exact(tau, phi):
     R_star, V, n = _graph()

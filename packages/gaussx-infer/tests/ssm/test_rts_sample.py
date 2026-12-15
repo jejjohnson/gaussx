@@ -118,6 +118,7 @@ def test_a_masked_observation_never_reaches_the_draws():
     assert jnp.array_equal(draws, draws_other)
 
 
+@pytest.mark.slow
 def test_time_varying_and_operator_transitions_give_the_same_draws():
     transition, obs, process, noise, y, mean0, cov0 = _model()
     state = kalman_filter(transition, obs, process, noise, y, mean0, cov0)

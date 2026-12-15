@@ -490,6 +490,7 @@ def test_intrinsic_samples_orthogonal_to_null_space(kind, constraint):
         assert jnp.max(jnp.abs(hard)) < 100 * jnp.finfo(draws.dtype).eps * scale
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kind", INTRINSIC_KINDS)
 def test_intrinsic_hard_marginal_variances_equal_pinv(kind):
     op, factors, null, dense = intrinsic_structure(kind, 4)

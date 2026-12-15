@@ -1445,6 +1445,7 @@ def test_obs_weights_gradients_are_finite_with_zero_weights(low_rank):
     assert jnp.allclose(by_obs[:, 1], 0.0)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="finite differences need float64")
 def test_obs_weights_gradient_matches_central_differences():
     _, _, y, R_op = _rank_route_problem(12, 3)
@@ -1572,6 +1573,7 @@ def test_ensemble_space_route_stays_finite_when_rounding_undershoots_the_prior()
     assert jnp.isfinite(transforms).all()
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="compares float32 runs with a float64 reference")
 def test_obs_weights_float32_means_match_float64():
     """Strong, nearly removed channels together; ρ / Σ_ε spans many decades."""
