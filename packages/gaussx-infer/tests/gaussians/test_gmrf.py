@@ -495,6 +495,7 @@ def test_intrinsic_hard_marginal_variances_equal_pinv(kind):
     np.testing.assert_allclose(d.marginal_variances(), expected, rtol=1e-9)
 
 
+@pytest.mark.slow
 def test_long_rw2_variances_and_draws_are_exact():
     # gh-866: √eps · diag as a ridge gave 0.22 of both at 500 nodes.
     n, tau = 300, 2.5
@@ -770,6 +771,7 @@ def test_sparse_sample_is_the_factor_draw():
     np.testing.assert_allclose(d.sample(jr.key(21)), expected, rtol=1e-12)
 
 
+@pytest.mark.slow
 def test_perturbation_draws_go_through_the_strategy():
     # The draws solve Λ x = ∑_k F_kᵀ z_k; without a strategy by CGSolver at
     # √eps (gh-859), with one by that strategy, preconditioned CG included.

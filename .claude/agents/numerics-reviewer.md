@@ -54,7 +54,7 @@ are given. Read "The three contracts" in `AGENTS.md`.
    flat `atol` on a sampling statistic (use `assert_sample_moments`); a
    float64-only assertion without `x64_only(reason=...)`; a test on the
    gradient path that never runs `jit` / `grad`; a test that should be in
-   `NO_X64_TESTS`.
+   the `float32` lane.
 
 ## Verify before reporting
 

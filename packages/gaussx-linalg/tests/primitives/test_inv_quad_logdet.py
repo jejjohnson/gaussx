@@ -50,6 +50,7 @@ def _exact_strategy(n: int, seed: int = 0) -> gaussx_linalg.BBMMSolver:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_multi_column_inv_quad_is_the_trace() -> None:
     operator = random_pd_operator(jr.key(2), 40)
     rhs = jr.normal(jr.key(3), (40, 4))
@@ -64,6 +65,7 @@ def test_multi_column_inv_quad_is_the_trace() -> None:
     assert jnp.allclose(inv_quad, expected, rtol=rtol, atol=atol)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_unreduced_inv_quad_is_per_column() -> None:
     operator = random_pd_operator(jr.key(4), 40)
@@ -452,6 +454,7 @@ def test_grad_of_inv_quad_matches_the_dense_derivative() -> None:
     )
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="exactness check at float64 tolerance")
 def test_grad_with_respect_to_the_right_hand_side_is_exact() -> None:
     n = 25
@@ -691,6 +694,7 @@ class _CountingCore:
         monkeypatch.setattr(module, "_shared_work_core", counting)
 
 
+@pytest.mark.slow
 def test_bbmm_key_none_is_the_seed_key() -> None:
     system, _, _, _ = _matern32_site_system(30, jr.key(0))
     rhs = jr.normal(jr.key(1), (30, 1))
@@ -703,6 +707,7 @@ def test_bbmm_key_none_is_the_seed_key() -> None:
     assert jnp.array_equal(default[1], keyed[1])
 
 
+@pytest.mark.slow
 def test_bbmm_preconditioned_solve_takes_fewer_steps() -> None:
     system, dense, _, _ = _matern32_site_system(200, jr.key(0))
     rhs = jnp.ones(200)
@@ -750,6 +755,7 @@ def test_bbmm_preconditioned_logdet_rms_is_a_quarter_of_the_plain_one() -> None:
     assert rms(pre) < 0.25 * rms(None)
 
 
+@pytest.mark.slow
 def test_keyed_bbmm_takes_the_shared_pass(monkeypatch) -> None:
     system, _, _, _ = _matern32_site_system(20, jr.key(0))
     rhs = jr.normal(jr.key(1), (20, 1))
@@ -824,6 +830,7 @@ class _NoDensify(lx.FunctionLinearOperator):
         raise AssertionError("as_matrix called on the matrix-free system")
 
 
+@pytest.mark.slow
 def test_bbmm_preconditioned_pass_never_densifies() -> None:
     _, dense, kernel, shift = _matern32_site_system(40, jr.key(0))
     structure = jax.ShapeDtypeStruct((40,), kernel.dtype)

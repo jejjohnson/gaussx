@@ -43,6 +43,7 @@ def _dense_conditional(joint, mean, observed_index, value):
     return mean_b + gain @ (value - mean_a), k_bb - gain @ k_ab
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("observed_index", [0, 1])
 def test_joint_draws_have_the_joint_moments(observed_index: int) -> None:
     joint, blocks, mean = _partition()

@@ -156,6 +156,7 @@ class TestStructuredInducingCovariance:
         return K_zz, K_xz, K_xx, q_mu, q_sqrt
 
     # white=False also traces the K_zz^{-1} whitening solve: ~5 s in CI.
+    @pytest.mark.slow
     @pytest.mark.parametrize(
         "white", [pytest.param(False, marks=pytest.mark.slow), True]
     )

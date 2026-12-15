@@ -86,6 +86,7 @@ def test_matches_rts_smoother():
         assert jnp.allclose(chol, jnp.tril(chol))
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="matches the covariance form to 1e-10")
 def test_exact_updates_and_a_known_start():
     """Singular filtered factors: a known start and exact conditioning.
@@ -106,6 +107,7 @@ def test_exact_updates_and_a_known_start():
         assert jnp.allclose(L @ L.T, P_ref, atol=1e-10)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="gradients compared to 1e-8")
 def test_grad_through_singular_factors_matches_covariance_form():
     """Exact updates leave singular factors; the gradient stays finite and exact.

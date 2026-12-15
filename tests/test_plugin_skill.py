@@ -54,10 +54,12 @@ def _run(block: str) -> dict:
     return namespace
 
 
+@pytest.mark.docs
 def test_shelf_is_current_and_covers_the_public_api():
     assert ss.violations(ss.load(), ss.public_names()) == [], "run make skill-shelf"
 
 
+@pytest.mark.docs
 def test_public_names_read_from_source_match_the_package():
     # The script reads __all__ from the source.
     public = {name.rsplit(".", 1)[-1] for name in ss.public_names()}
@@ -65,6 +67,7 @@ def test_public_names_read_from_source_match_the_package():
     assert len(gaussx.__all__) == len(ss.public_names())
 
 
+@pytest.mark.docs
 @pytest.mark.parametrize("path", _PAGES, ids=lambda p: str(p.relative_to(PLUGIN)))
 def test_named_api_is_current(path: Path):
     names = set(_NAMES.findall(path.read_text())) - {"__all__", "__version__"}

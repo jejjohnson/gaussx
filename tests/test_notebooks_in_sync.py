@@ -39,6 +39,7 @@ def test_every_source_has_a_notebook():
     assert not missing, f"no executed .ipynb for: {missing}"
 
 
+@pytest.mark.docs
 @pytest.mark.parametrize("source", SOURCES, ids=lambda p: p.stem)
 def test_notebook_matches_source(source: Path):
     notebook = source.with_suffix(".ipynb")
@@ -49,6 +50,7 @@ def test_notebook_matches_source(source: Path):
     )
 
 
+@pytest.mark.docs
 @pytest.mark.parametrize("source", SOURCES, ids=lambda p: p.stem)
 def test_notebook_was_executed(source: Path):
     """Matching sources alone pass for `jupytext --to notebook` without
@@ -67,6 +69,7 @@ def test_notebook_was_executed(source: Path):
     )
 
 
+@pytest.mark.docs
 @pytest.mark.parametrize("source", SOURCES, ids=lambda p: p.stem)
 def test_notebook_outputs_have_no_warnings_or_errors(source: Path):
     nb = jupytext.read(source.with_suffix(".ipynb"))

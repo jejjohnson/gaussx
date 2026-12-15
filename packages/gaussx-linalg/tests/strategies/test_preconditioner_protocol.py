@@ -3,8 +3,8 @@
 `as_operator` returns M⁻¹ = P⁻¹; `logdet`, `sample` and `approximation` are
 about P ≈ A. Every comparison here is against a densified P or M⁻¹, in both
 directions, so the sign convention is pinned. The file is in the float32 lane
-(Makefile ``NO_X64_TESTS``); `test_preconditioners.py` is not, since 14 of
-its older cases need float64.
+(``pyproject.toml``); `test_preconditioners.py` is not, since 14 of its older
+cases need float64.
 """
 
 from __future__ import annotations

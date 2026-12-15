@@ -75,6 +75,7 @@ def test_a_cutoff_above_every_singular_value_returns_the_analysis():
     assert tree_allclose(result, analysis)
 
 
+@pytest.mark.slow
 def test_matches_the_moment_smoother_on_a_linear_gaussian_model():
     # Moment oracle: one Kalman step, then the RTS gain back to the first time.
     transition = jnp.array([[0.9, 0.2], [-0.1, 0.8]])

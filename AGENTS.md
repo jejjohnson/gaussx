@@ -71,7 +71,7 @@ whether it exists:
    lists every public gaussx name, grouped like the API reference, with a
    one-line summary; then the public API of lineax, matfree and optimistix;
    then the private toolkits below. It is generated (`make capabilities`) and
-   checked in the fast lane, so it is current.
+   checked in the unit tier, so it is current.
 2. **Search the private toolkits** for plumbing gaussx's own modules share.
 3. **If it is missing, add it at its layer**, in the subpackage that owns
    the concept, and export it; a helper two modules need goes into the
@@ -224,7 +224,7 @@ that enforces it.
 
 ## What enforces them
 
-Most rules here are tests in the fast lane, so CI tells you when one breaks.
+Most rules here are tests in the unit tier, so CI tells you when one breaks.
 Read the test's docstring before changing what it checks.
 
 | Test | Enforces |
@@ -272,7 +272,7 @@ one entry per job, and every public name belongs to exactly one entry. When
 you add, rename or remove a public name, put it in an entry of `shelf.toml`,
 name it in that entry's file (`plugins/gaussx/skills/<skill>/shelf/<entry>.md`)
 and run `make skill-shelf`. `tests/test_plugin_skill.py` checks the shelf in
-the fast lane (every name covered, the generated parts current, every
+the unit tier (every name covered, the generated parts current, every
 `gaussx.X` the plugin names still public) and runs every `python` block of
 the plugin in the slow lane. `scripts/skill_shelf.py` is the copy of the
 shelf check that every GeoStack library carries: geostack owns it
@@ -288,10 +288,11 @@ Always run Python tools through `uv run` (never the system Python); `git`,
 
 ```bash
 make install              # uv sync --all-groups + pre-commit hooks
-make test-fast            # fast tier, x64 on (what PR CI runs, without coverage)
-make test-no-x64          # float32 lane: the NO_X64_TESTS subset with x64 off (PR CI)
-make test-slow            # slow + integration tiers
-make test                 # everything, in parallel
+make test                 # the unit tier, x64 on (no coverage)
+make test-docs            # the tests that read a README, a page or a notebook
+make test-no-x64          # the float32 lane: part of the unit tier with x64 off
+make test-extended        # the slow and integration tests (CI runs them after the merge)
+make test-all             # every tier
 make lint                 # ruff check .   (entire repo)
 make format               # ruff format . && ruff check --fix .
 make typecheck            # ty check packages/*/src
@@ -305,32 +306,33 @@ Run one test with `uv run pytest tests/operators/test_kronecker.py::test_name -v
 
 ### Test tiers
 
-CI on every PR runs the fast tier (`-m "not slow and not integration"`, with
-coverage gated by `fail_under` in `pyproject.toml`, a ratchet that is never
-lowered to make a PR pass) on Python 3.12 and 3.13, plus the float32 lane.
-The "Extended Tests" workflow (`tests-extended.yml`) runs the entire suite
-weekly on 3.12 and 3.13, the heavy lane (slow + integration) on PRs labelled
-`run-slow` (add it to PRs that touch the SSM filters, distributions
-or a strategy's contract cases), and either on demand. The
-weekly "Latest Dependencies" workflow re-resolves at the newest versions and
-at the declared floors; a failure opens a `ci-failure` issue.
+The tiers, their names and the workflows are the same in every repository of the stack; the rules are in geostack's [testing strategy](https://github.com/jejjohnson/geostack/blob/main/docs/design/testing_strategy.md).
 
-- **Unmarked:** unit tests under ~1 s each.
-- **`@pytest.mark.slow`:** over ~1.5 s (heavy numerics, `jit`+`grad`+`vmap`
-  sweeps, long scans). For a parametrised test, mark only the expensive
-  cases slow (`pytest.param(64, marks=pytest.mark.slow)`).
-- **`@pytest.mark.integration`:** end-to-end workflows and optional external backends (such as CHOLMOD), usually also `slow`.
+- **Unmarked (unit):** offline, deterministic, at most 5 s. The job summary lists every test over that, and CI fails one that takes over 10 s in a file the pull request changes. The margin is for slow runners and for compilation, which the first test to need a function pays for.
+- **`@pytest.mark.docs`:** reads a README, a docs page, a notebook or a skill card. A docs-only pull request runs only these, so CI fails an unmarked test that opens such a file.
+- **`@pytest.mark.slow`:** correct but over 5 s (heavy numerics, `jit`+`grad`+`vmap` sweeps, long scans). Make it smaller first. For a parametrised test, mark only the expensive cases (`pytest.param(64, marks=pytest.mark.slow)`).
+- **`@pytest.mark.integration`:** an end-to-end workflow, an optional external backend (such as CHOLMOD), or several stack libraries together.
+- **`@pytest.mark.validation`:** compares with a reference outside the repository: published numbers, data, another implementation.
+
+| Event | Tiers |
+|---|---|
+| Pull request | unit and docs, by what changed; the unit tests run again in float32 |
+| Pull request with the `ci:full` label (add it when the SSM filters, the distributions or a strategy's contract cases change) | slow and integration too |
+| Push to main, or `gh workflow run ci.yml --ref <branch>` | unit, docs, slow, integration |
+| Weekly (`full-tests.yml`) | all, on the lowest and the newest Python |
+
+Coverage of the unit tier is gated by `fail_under` in `pyproject.toml`, a ratchet that is never lowered to make a PR pass. A failure on main files an issue labelled `ci-failure`, and the next run that passes the same tests closes it. `uv run --script .github/scripts/ci.py plan origin/main` shows what a branch would run. What differs from other repositories goes in `[tool.geostack.ci]` in `pyproject.toml`; `ci.yml` and the `ci*.py` scripts are synced from pypackage_template and are never edited here. The weekly "Latest Dependencies" workflow re-resolves at the newest versions and at the declared floors, and opens a `ci-failure` issue of its own.
 
 Most runtime is XLA compiling each eagerly run operation, so a test's cost is
 the number of distinct programs it compiles. `conftest.py` turns on
-JAX's persistent compilation cache; judge a test's tier with a warm cache
-(`--durations`). `pytest-timeout` fails any test after 120 s; raise it for
+JAX's persistent compilation cache; judge a test's tier with a cold cache
+(`--durations`), since a lock update starts CI from one. `pytest-timeout` fails any test after 120 s; raise it for
 one test with `@pytest.mark.timeout(...)`.
 
 ### The float32 lane
 
 `conftest.py` enables x64 for the suite, so CI also runs the
-`NO_X64_TESTS` subset (Makefile) with `GAUSSX_TEST_X64=0`, where float64 does
+paths of the `float32` lane (`[tool.geostack.ci]` in `pyproject.toml`) with `GAUSSX_TEST_X64=0`, where float64 does
 not exist.
 
 - Build test inputs in the active default float: the `gaussx_linalg._testing`
@@ -360,8 +362,8 @@ Either way, say in a comment where the bound came from.
 
 All of these must pass, from the repo root:
 
-1. `make test-fast` and `make test-no-x64`: zero failures (plus
-   `make test-slow` on what you touched if it has slow tests).
+1. `make test`, `make test-docs` and `make test-no-x64`: zero failures (plus
+   `make test-extended` on what you touched if it has slow tests).
 2. `uv run --group lint ruff check .`: the **entire** repo, which includes
    `tests/`, `scripts/` and `docs/notebooks/*.py`. Never lint a subdirectory.
 3. `uv run --group lint ruff format --check .`

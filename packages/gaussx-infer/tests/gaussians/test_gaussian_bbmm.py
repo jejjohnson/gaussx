@@ -4,7 +4,7 @@ With a `BBMMSolver` (or a `KeyedSolver` around one, or a `ComposedSolver`
 of one BBMM twice) the quadratic form and the log-determinant come from one
 `inv_quad_logdet` pass; every other strategy keeps its separate solve and
 logdet. A counting spy on `_shared_work_core` checks the route. The file is
-in the float32 lane (Makefile ``NO_X64_TESTS``).
+in the float32 lane (the ``float32`` lane in ``pyproject.toml``).
 """
 
 from __future__ import annotations
@@ -154,6 +154,7 @@ def test_value_within_three_standard_errors_and_preconditioning_narrows_it():
     assert jnp.allclose(exact, _dense_log_prob(loc, matrix, value))
 
 
+@pytest.mark.slow
 def test_log_marginal_likelihood_takes_a_key(getkey, monkeypatch):
     system, _, loc, value = _problem(getkey())
     counter = _CountingCore(monkeypatch)

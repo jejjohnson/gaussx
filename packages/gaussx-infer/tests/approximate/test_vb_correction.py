@@ -33,7 +33,7 @@ from gaussx_infer._einx import einsum, rearrange, reduce
 from ._laplace_fit import laplace_fit
 
 
-GOLDEN = Path(__file__).parents[2] / "scripts" / "golden" / "inla"
+GOLDEN = Path(__file__).parents[4] / "scripts" / "golden" / "inla"
 
 
 # ---------------------------------------------------------------------------

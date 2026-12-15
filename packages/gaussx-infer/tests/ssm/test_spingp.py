@@ -98,6 +98,7 @@ class TestSpInGPPosterior:
 
 
 class TestSpInGPLogLikelihood:
+    @pytest.mark.slow
     def test_returns_scalar(self, getkey):
         """Log-likelihood should be a finite scalar."""
         N, d, d_obs = 5, 2, 1
@@ -208,6 +209,7 @@ def test_log_likelihood_and_gradient_match_dense_joint(per_step_h):
         assert jnp.allclose(a, b, rtol=1e-8, atol=1e-10)
 
 
+@pytest.mark.slow
 def test_diagonal_obs_noise_matches_dense():
     prior, H, R, y = _small_problem(False)
     r = jnp.diag(R)

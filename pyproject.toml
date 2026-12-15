@@ -98,17 +98,74 @@ lines-after-imports = 2
 python-version = "3.12"
 
 [tool.pytest.ini_options]
+xfail_strict = true
+strict_markers = true
 testpaths = ["tests", "packages"]
 # Hard per-test ceiling so a hang (e.g. an iterative solver that never
 # converges) fails in minutes, not at the runner's 6-hour limit. This is not
-# the tiering line (unmarked tests stay under ~1 s, see AGENTS.md); it leaves
+# the tiering line (a unit test may take 5 s, see AGENTS.md); it leaves
 # room for cold-cache compiles of the slow lane on a loaded runner. Raise it
 # for one test with @pytest.mark.timeout(...).
 timeout = 120
 markers = [
-    "slow: individually expensive tests (>~1.5s: heavy numerics, jit+grad+vmap sweeps)",
-    "integration: end-to-end workflows and optional external backends",
+    "docs: reads a README, a docs page, a notebook or a skill card",
+    "slow: correct but over the 5 s unit budget; runs after the merge",
+    "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
+    "validation: compares with a reference outside the repository; runs weekly",
     "x64_only: needs float64 (tight tolerances or float64 references); skipped in the no-x64 lane, with a reason in the marker",
+]
+
+# What this repository's CI does differently from the rest of the stack; the
+# options are listed in .github/scripts/ci.py.
+[tool.geostack.ci]
+pytest = ["-n", "auto"]
+jax-cache = true
+
+[[tool.geostack.ci.lanes]]
+name = "float64"
+shards = 3
+
+# The unit tests that run again in JAX's default precision, without float64.
+[[tool.geostack.ci.lanes]]
+name = "float32"
+tiers = ["unit"]
+coverage = false
+env = { GAUSSX_TEST_X64 = "0" }
+paths = [
+    "packages/gaussx-linalg/tests/primitives",
+    "packages/gaussx-linalg/tests/operators",
+    "packages/gaussx-linalg/tests/linalg",
+    "packages/gaussx-infer/tests/structured",
+    "packages/gaussx-linalg/tests/strategies/test_preconditioner_protocol.py",
+    "packages/gaussx-linalg/tests/strategies/test_preconditioner_shift.py",
+    "packages/gaussx-linalg/tests/strategies/test_compose_solver.py",
+    "packages/gaussx-linalg/tests/strategies/test_fitc_preconditioner.py",
+    "packages/gaussx-linalg/tests/strategies/test_preconditioned_slq.py",
+    "packages/gaussx-linalg/tests/strategies/test_logdet_control_variate.py",
+    "packages/gaussx-infer/tests/approximate/test_natural_gradient.py",
+    "packages/gaussx-linalg/tests/linalg/test_gauss_newton.py",
+    "packages/gaussx-linalg/tests/linalg/test_quadratic.py",
+    "packages/gaussx-infer/tests/approximate/test_site_posterior.py",
+    "packages/gaussx-infer/tests/approximate/test_site_evidence.py",
+    "packages/gaussx-infer/tests/gp/test_predictive_variance.py",
+    "packages/gaussx-infer/tests/quadrature/test_callable_likelihood.py",
+    "packages/gaussx-infer/tests/gaussians/test_conditional.py",
+    "packages/gaussx-infer/tests/gaussians/test_information.py",
+    "packages/gaussx-infer/tests/gaussians/test_gaussian.py",
+    "packages/gaussx-infer/tests/gaussians/test_gaussian_bbmm.py",
+    "packages/gaussx-infer/tests/gaussians/test_kl_divergence.py",
+    "packages/gaussx-infer/tests/gaussians/test_sample_mvn.py",
+    "packages/gaussx-infer/tests/gaussians/test_sample_dtype.py",
+    "packages/gaussx-infer/tests/ensemble/test_ensemble_da.py",
+    "packages/gaussx-infer/tests/ensemble/test_ensemble_smoother.py",
+    "packages/gaussx-infer/tests/ssm/test_sigma_point_update.py",
+    "packages/gaussx-infer/tests/ssm/test_kalman.py",
+    "packages/gaussx-infer/tests/ssm/test_rts_sample.py",
+    "packages/gaussx-infer/tests/ssm/test_parallel_kalman.py",
+    "packages/gaussx-infer/tests/ssm/test_infinite_horizon_kalman.py",
+    "packages/gaussx-infer/tests/ssm/test_sde_kernels.py",
+    "tests/test_dtype_preservation.py",
+    "tests/test_doctests.py",
 ]
 
 [tool.coverage.run]
@@ -122,7 +179,7 @@ omit = ["tests/*", "packages/*/tests/*"]
 
 [tool.coverage.report]
 show_missing = true
-# Ratchet: a little below the fast lane's measured total (97.1% at 0.4.0),
-# so a real drop fails the PR. Raise it as coverage rises; never lower it
-# to make a PR pass.
-fail_under = 95
+# Ratchet: a little below the unit tier's measured total (93.3% in Dec 2026,
+# when the tests over 5 s left it for the slow tier), so a real drop fails the
+# PR. Raise it as coverage rises; never lower it to make a PR pass.
+fail_under = 92

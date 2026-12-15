@@ -1,0 +1,53 @@
+name: Run a test tier
+description: One job of ci.yml. Synced from pypackage_template; change it there.
+
+inputs:
+  tier:
+    description: unit, docs, extended or validation
+    required: true
+  job:
+    description: The job's entry in the plan, as JSON
+    required: true
+  packages:
+    description: The workspace packages to test, or * for all of them
+    default: "*"
+  changed-tests:
+    description: The test files the pull request changes; the unit budget fails only these
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v7
+      with:
+        python-version: ${{ fromJSON(inputs.job).python }}
+    # Every branch reads the cache of main; only main writes it.
+    - uses: actions/cache/restore@v6
+      with:
+        path: .jax-cache
+        key: jax-${{ fromJSON(inputs.job).key }}-${{ hashFiles('uv.lock') }}-${{ github.run_id }}
+        restore-keys: |
+          jax-${{ fromJSON(inputs.job).key }}-${{ hashFiles('uv.lock') }}-
+    - name: Run the tests
+      shell: bash
+      env:
+        CI_PACKAGES: ${{ inputs.packages }}
+        CI_CHANGED_TESTS: ${{ inputs.changed-tests }}
+        JOB_LANE: ${{ fromJSON(inputs.job).lane }}
+        JOB_SHARD: ${{ fromJSON(inputs.job).shard }}
+        JOB_KEY: ${{ fromJSON(inputs.job).key }}
+        JOB_TIER: ${{ inputs.tier }}
+      run: >-
+        uv run --script .github/scripts/ci.py run "$JOB_TIER"
+        --lane "$JOB_LANE" --shard "$JOB_SHARD" --key "$JOB_KEY"
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}
+      with:
+        name: ci-${{ fromJSON(inputs.job).key }}
+        path: ci-reports
+        if-no-files-found: ignore
+    - uses: actions/cache/save@v6
+      if: ${{ github.ref == 'refs/heads/main' && hashFiles('.jax-cache/**') != '' }}
+      with:
+        path: .jax-cache
+        key: jax-${{ fromJSON(inputs.job).key }}-${{ hashFiles('uv.lock') }}-${{ github.run_id }}

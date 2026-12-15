@@ -5,7 +5,7 @@ Every case is checked against the dense formulas
     w = A⁻¹ (μ_site − μ_f),   μ_f|y = μ_f + K w,   Σ_f|y = K − K A⁻¹ K,
 
 with A = K + diag(1 / λ). The file is in the float32 lane (Makefile
-``NO_X64_TESTS``); its float32 accuracy test takes a NumPy float64 reference,
+the ``float32`` lane); its float32 accuracy test takes a NumPy float64 reference,
 so it runs in both lanes.
 """
 
@@ -281,6 +281,7 @@ def test_jit_and_vmap_over_sites(getkey):
         assert tree_allclose(batched_variance[row], variance)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", ["dense", "cg"])
 def test_grad_in_the_sites_and_the_lengthscale(getkey, name):
     prior_mean, _, information, precision = _problem(getkey())

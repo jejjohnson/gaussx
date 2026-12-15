@@ -67,6 +67,7 @@ def _module_names() -> list[str]:
     return sorted(names)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("module_name", _module_names())
 def test_docstring_examples(module_name):
     module = importlib.import_module(module_name)

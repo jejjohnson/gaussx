@@ -6,6 +6,7 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
+import pytest
 
 from gaussx_linalg._operators import BlockDiag, Kronecker, LowRankUpdate
 from gaussx_linalg._testing import (
@@ -89,6 +90,7 @@ def test_tree_allclose_float32_tolerates_round_off_near_zero():
     assert tree_allclose(ref + jnp.float32(1e-7), ref)
 
 
+@pytest.mark.slow
 def test_random_spd_block_tridiag_is_spd_for_every_key():
     """gh-316: SPD by construction, not by diagonal dominance."""
     from gaussx_linalg._testing import random_spd_block_tridiag

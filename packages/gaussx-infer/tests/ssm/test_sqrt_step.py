@@ -158,6 +158,7 @@ class TestTransforms:
             for left, right in zip(batched, single, strict=True):
                 assert jnp.allclose(left[i], right, atol=1e-5)
 
+    @pytest.mark.slow
     @pytest.mark.x64_only(reason="gradients compared to 1e-8")
     @pytest.mark.parametrize("exact", [False, True])
     def test_grad_matches_covariance_form(self, exact):

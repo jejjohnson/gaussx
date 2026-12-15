@@ -94,6 +94,7 @@ def _functions() -> list[tuple[str, int]]:
     return found
 
 
+@pytest.mark.slow
 def test_function_sizes():
     too_long = {
         key: lines
@@ -119,6 +120,7 @@ def test_module_sizes():
     )
 
 
+@pytest.mark.slow
 def test_allowlists_are_current():
     """Entries that no longer exist or are back under the limit are removed."""
     sizes = dict(_functions())

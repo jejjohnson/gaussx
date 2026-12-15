@@ -3,8 +3,7 @@ name: Type Check
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
+  pull_request: # every base, so each layer of a stack is checked
 
 permissions:
   contents: read

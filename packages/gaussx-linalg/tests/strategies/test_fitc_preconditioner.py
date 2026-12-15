@@ -66,6 +66,7 @@ def _rtol(dtype):
     return 1e-5 if dtype == jnp.float64 else 1e-3
 
 
+@pytest.mark.slow
 def test_inverse_matches_the_dense_inverse(getkey):
     kernel = _matern32(0.3)
     X, Z = _inputs()
@@ -80,6 +81,7 @@ def test_inverse_matches_the_dense_inverse(getkey):
     assert lx.is_positive_semidefinite(pre.as_operator(system))
 
 
+@pytest.mark.slow
 def test_logdet_matches_both_dense_forms():
     kernel = _matern32(0.3)
     X, Z = _inputs()
@@ -109,6 +111,7 @@ def test_full_rank_at_the_inputs_reproduces_the_system():
     assert jnp.allclose(pre.approximation().as_matrix(), expected, rtol=1e-6)
 
 
+@pytest.mark.slow
 def test_shift_none_reads_each_system():
     """One object, two diagonals, two preconditioners, also under jit."""
     kernel = _matern32(0.3)

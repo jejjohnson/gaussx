@@ -1,7 +1,7 @@
 name: Latest Dependencies
 
 # Weekly: re-resolve the dependencies at their newest versions, and at their
-# declared floors, then run the fast lane. uv.lock pins one tested set; this
+# declared floors, then run the unit tier. uv.lock pins one tested set; this
 # job is what reports that a new JAX/lineax/equinox release broke gaussx
 # (instead of an upper bound in pyproject.toml), and that the `>=` floors
 # still hold. The re-resolved lock is never committed.
@@ -39,7 +39,7 @@ jobs:
       - name: Show resolved versions
         run: uv pip list | grep -E '^(jax|jaxlib|equinox|lineax|matfree|jaxtyping|einx) '
       - name: Run fast tests
-        run: uv run pytest -n auto -m "not slow and not integration"
+        run: uv run pytest -n auto -m "not docs and not slow and not integration and not validation"
 
   report:
     needs: test

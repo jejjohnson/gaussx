@@ -100,8 +100,8 @@ never calling `as_matrix()` on the structured operator.
 - `tests/operators/test_lineax_interop.py` fails until every exported
   operator class has a `ZOO` builder, then runs lineax's own structure
   functions and solvers on it.
-- `tests/operators` is in the float32 lane as a whole (`NO_X64_TESTS` in
-  the Makefile), so your new test file runs with x64 off too: float64-only
+- `tests/operators` is in the float32 lane as a whole (its paths are in
+  `[tool.geostack.ci]` in `pyproject.toml`), so your new test file runs with x64 off too: float64-only
   assertions need `x64_only(reason=...)`.
 
 ## 7. Verify

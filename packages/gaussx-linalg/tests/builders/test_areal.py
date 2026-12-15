@@ -138,6 +138,7 @@ class TestGeneralizedVarianceScale:
         s = gaussx_linalg.generalized_variance_scale(R, jnp.ones(30))
         assert jnp.allclose(s, dense_scale(np.asarray(R.as_matrix())), rtol=1e-6)
 
+    @pytest.mark.slow
     def test_scaled_structure_has_unit_generalized_variance(self):
         R = graph_laplacian(30)
         s = gaussx_linalg.generalized_variance_scale(R, jnp.ones(30))
@@ -152,6 +153,7 @@ class TestGeneralizedVarianceScale:
 
     # A grounded path is conditioned like N² (RW1) and N⁴ (RW2), so each bound is
     # ~100 machine epsilons times that, capped by what the test is for.
+    @pytest.mark.slow
     @pytest.mark.parametrize("n", [100, pytest.param(500, marks=pytest.mark.slow)])
     @pytest.mark.parametrize(
         "dtype",
@@ -178,6 +180,7 @@ class TestGeneralizedVarianceScale:
         rtol = 2e-3 if dtype == jnp.float32 else 1e-10
         assert np.isclose(float(s), expected, rtol=rtol)
 
+    @pytest.mark.slow
     @pytest.mark.x64_only(reason="a grounded RW2 is conditioned like N⁴")
     @pytest.mark.parametrize("n", [100, pytest.param(500, marks=pytest.mark.slow)])
     def test_long_rw2_is_exact(self, n):
@@ -189,6 +192,7 @@ class TestGeneralizedVarianceScale:
         )
         assert np.isclose(float(s), rw2_scale(n), rtol=1e-6)
 
+    @pytest.mark.slow
     def test_sparse_and_banded_agree(self):
         n = 40
         banded = gaussx_linalg.rw2_structure(n)
@@ -204,6 +208,7 @@ class TestGeneralizedVarianceScale:
         rtol = 1e-2 if s_banded.dtype == jnp.float32 else 1e-8
         assert jnp.allclose(s_banded, s_sparse, rtol=rtol)
 
+    @pytest.mark.slow
     @pytest.mark.x64_only(reason="finite differences")
     def test_gradient_in_the_weights(self):
         n = 12
@@ -219,6 +224,7 @@ class TestGeneralizedVarianceScale:
         slope = jnp.vdot(jax.grad(scale)(point), direction)
         assert jnp.allclose(slope, (upper - lower) / (2 * step), rtol=1e-7)
 
+    @pytest.mark.slow
     @pytest.mark.x64_only(reason="promotion to float64 needs x64")
     def test_integer_null_space_keeps_float32(self):
         # gh-761
@@ -298,6 +304,7 @@ class TestBYM2:
         assert jnp.allclose(Q.as_matrix(), expected)
         assert lx.is_positive_semidefinite(Q)
 
+    @pytest.mark.slow
     def test_marginal_of_b_has_bym2_covariance(self):
         """Dense check at n = 30 under u*'s sum-to-zero constraint."""
         R_star = self._structure()
@@ -316,6 +323,7 @@ class TestBYM2:
         ) / tau
         assert np.allclose(constrained[:n, :n], expected, atol=1e-6)
 
+    @pytest.mark.slow
     def test_pattern_fixed_across_parameters(self):
         R_star = self._structure()
         Q1 = gaussx_linalg.bym2_precision(R_star, 1.0, 0.2)

@@ -56,7 +56,7 @@ similar and why it is not enough.
 - [ ] `jit` / `grad` / `vmap` exercised where the code is on a gradient path
 - [ ] Contract suites updated where they apply (conformance zoo, dispatch table, strategy contract)
 - [ ] Docstring with equation, reference and a runnable example
-- [ ] `make capabilities`; `make test-fast`, `make test-no-x64`, `make lint`, `make typecheck` green
+- [ ] `make capabilities`; `make test`, `make test-no-x64`, `make lint`, `make typecheck` green
 
 ## Relationships
 <!-- Apply the native links after opening (the link-gh-issues skill). -->

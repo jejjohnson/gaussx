@@ -72,6 +72,7 @@ def _masked(op, mask, periodic=True):
     )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("lam", [0.0, 1.0])
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_masked_solve_matches_dense(disc_mask, lam):
@@ -302,6 +303,7 @@ def test_transpose_keeps_capacitance(symmetric):
     )
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_transpose_of_singular_base_under_jit(disc_mask):
     # Bordered (null-vector) capacitance, transposed inside a trace.

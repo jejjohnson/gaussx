@@ -140,6 +140,7 @@ def test_jacobian_in_v_keeps_the_basis_dependence():
     assert jnp.allclose(jacobian, jnp.eye(2), atol=1e-5)
 
 
+@pytest.mark.slow
 def test_gradient_with_repeated_ritz_values_is_finite():
     """A(θ) = θ I at θ = 0: T = 0 has a double eigenvalue; d/dθ exp(θ) v = v."""
     vector = jnp.array([1.0, 0.0], dtype=_float())
@@ -244,6 +245,7 @@ def test_jit_and_vmap_over_vectors():
     assert jnp.allclose(batched, reference, rtol=1e-4, atol=1e-4)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="finite-difference gradient check needs float64 steps")
 def test_grad_through_a_parameter_of_a_matches_finite_differences():
     """d/dθ vᵀ exp(−(θ L + I)) v by autodiff and by central differences."""

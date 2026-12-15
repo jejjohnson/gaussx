@@ -100,6 +100,7 @@ def test_term_is_zero_with_the_control_variate_as_gradient(getkey):
     assert jnp.allclose(jax.grad(term)(scale), expected, rtol=1e-5)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("route", ["slq", "bbmm"])
 def test_forward_value_is_unchanged(route, monkeypatch):
     """The term adds exactly zero to the estimate."""
@@ -111,6 +112,7 @@ def test_forward_value_is_unchanged(route, monkeypatch):
     assert controlled == plain
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("route", ["slq", "bbmm"])
 def test_smoke_gradient_is_finite_under_jit_and_vmap(route):
     """jit(vmap(grad)) over keys runs and stays near the exact gradient."""

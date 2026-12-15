@@ -76,6 +76,7 @@ def _residual_factors(operator, pre, b, n_cycles):
     return [float(norms[i + 1] / norms[i]) for i in range(n_cycles)]
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="convergence-rate check down to 1e-8")
 @pytest.mark.parametrize(
     ("problem", "smoother", "sweeps"),
@@ -94,6 +95,7 @@ def test_v_cycle_converges_at_a_grid_independent_rate(problem, smoother, sweeps)
     assert jnp.linalg.norm(b - operator.mv(u)) <= 1e-8 * jnp.linalg.norm(b)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="symmetry to 1e-12")
 def test_v_cycle_is_symmetric():
     matrix, prolongations, scale = _problem_2d()
@@ -104,6 +106,7 @@ def test_v_cycle_is_symmetric():
     assert abs(float(left - right)) <= 1e-12 * abs(float(left))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("sign", [1.0, -1.0], ids=["positive", "negative"])
 def test_preconditioned_cg_converges_in_few_steps(sign):
     matrix, prolongations, scale = _problem_2d()
@@ -141,6 +144,7 @@ def test_negative_definite_levels_solve_the_negated_system():
     assert jnp.allclose(x, jnp.linalg.solve(-matrix, b), rtol=1e-10, atol=1e-10)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="reference solve to 1e-10")
 def test_solve_equals_the_dense_solve():
     matrix, prolongations, scale = _problem_1d()
@@ -178,6 +182,7 @@ def test_neumann_problem_with_its_null_space():
     assert jnp.linalg.norm(operator.mv(x) - b) <= 1e-8 * jnp.linalg.norm(b)
 
 
+@pytest.mark.slow
 def test_vmap_and_jit_over_rhs_match_a_loop():
     matrix, prolongations, scale = _problem_1d()
     operator, levels = _levels(matrix, prolongations, scale)
@@ -208,6 +213,7 @@ def test_gradient_with_respect_to_the_rhs():
     )
 
 
+@pytest.mark.slow
 def test_float32_stays_float32():
     matrix, prolongations, scale = _problem_1d()
     operator, levels = _levels(matrix, prolongations, scale, dtype=jnp.float32)

@@ -29,6 +29,7 @@ def _column_norms(matrix: jax.Array) -> jax.Array:
     return jnp.sqrt(reduce(matrix**2, "n k -> k", "sum"))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(("size", "count"), [(50, 1), (50, 5), (120, 20)])
 def test_smallest_matches_dense_eigh(size, count):
     matrix = random_pd_matrix(jr.key(size + count), size)
@@ -56,6 +57,7 @@ def test_smallest_is_ascending_and_largest_descending():
     assert bool(jnp.all(jnp.diff(largest) <= 0))
 
 
+@pytest.mark.slow
 def test_deflated_path_laplacian_matches_closed_form():
     size, count = 60, 4
     matrix = _path_laplacian(size)
@@ -97,6 +99,7 @@ def test_one_run_when_max_oversample_is_at_most_oversample():
     assert int(info.depth) == 13
 
 
+@pytest.mark.slow
 def test_restarts_reach_the_tolerance():
     matrix = jnp.diag(jnp.arange(1.0, 101.0))
     operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)
@@ -116,6 +119,7 @@ def test_rtol_raises_when_unconverged():
         eig(operator, rank=3, which="smallest", rtol=1e-6)
 
 
+@pytest.mark.slow
 def test_restarts_run_under_jit():
     matrix = jnp.diag(jnp.arange(1.0, 61.0))
     operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)

@@ -57,6 +57,7 @@ _PRECONDITIONERS = {
 }
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "name",
     [
@@ -81,6 +82,7 @@ def test_estimate_within_three_standard_errors(getkey, name):
     assert jnp.abs(estimate - exact) <= 3.0 * error + 1e-3 * jnp.abs(exact)
 
 
+@pytest.mark.slow
 def test_whitening_matches_the_dense_log_determinant_difference():
     """log det(R⁻¹ A R⁻ᵀ) = log det A − log det P for each form of P."""
     operator, dense = _system(n=64)

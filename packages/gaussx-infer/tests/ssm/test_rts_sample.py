@@ -74,6 +74,7 @@ def _dense_conditional(transition, obs, process, noise, y, mean0, cov0):
     return state_mean + gain @ residual, state_cov - gain @ obs_matrix @ state_cov
 
 
+@pytest.mark.slow
 def test_draws_have_the_dense_conditional_joint_moments():
     transition, obs, process, noise, y, mean0, cov0 = _model()
     state = kalman_filter(transition, obs, process, noise, y, mean0, cov0)
@@ -86,6 +87,7 @@ def test_draws_have_the_dense_conditional_joint_moments():
     assert_sample_moments(rearrange(draws, "s t n -> s (t n)"), mean, cov)
 
 
+@pytest.mark.slow
 def test_each_step_has_the_smoothers_moments():
     transition, obs, process, noise, y, mean0, cov0 = _model()
     mask = jnp.array([True, False, True, True, False])
@@ -142,6 +144,7 @@ def test_the_same_key_gives_the_same_draws():
     assert not jnp.allclose(first[0], first[1])
 
 
+@pytest.mark.slow
 def test_jit_vmap_and_reparameterised_gradients():
     transition, obs, process, noise, y, mean0, cov0 = _model()
 

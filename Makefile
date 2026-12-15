@@ -63,9 +63,9 @@ check-env-%: FORCE
 # ---------------------------------------------------------------------------
 # Phony declarations
 # ---------------------------------------------------------------------------
-.PHONY: help version install init lint format typecheck test test-fast \
-        test-slow test-no-x64 test-cov precommit build clean docs docs-check \
-        docs-api docs-serve capabilities skill-shelf FORCE
+.PHONY: test test-docs test-extended test-all help version install init lint format typecheck \
+ test-no-x64 test-cov precommit build clean docs docs-check \
+ docs-api docs-serve capabilities skill-shelf FORCE
 
 FORCE:
 
@@ -132,61 +132,30 @@ typecheck: ## 🔬 Type-check with ty
 ##@ Testing
 # ===========================================================================
 
-test: ## 🧪 Run tests with pytest (no coverage)
-	@printf "$(YELLOW)>>> Running tests (no coverage)...$(RESET)\n"
-	uv run pytest -v -n auto
-	@printf "$(GREEN)>>> ✅ Tests passed!$(RESET)\n"
+test: ## 🧪 Run the unit tier: unmarked tests, no coverage
+	@printf "$(YELLOW)>>> Running the unit tests...$(RESET)\n"
+	uv run --script .github/scripts/ci.py run unit
+	@printf "$(GREEN)>>> ✅ Passed!$(RESET)\n"
 
-test-fast: ## ⚡ Run fast unit tests (skips slow + integration; matches PR CI)
-	@printf "$(YELLOW)>>> Running fast tests...$(RESET)\n"
-	uv run pytest -v -n auto -m "not slow and not integration"
-	@printf "$(GREEN)>>> ✅ Fast tests passed!$(RESET)\n"
+test-docs: ## 📚 Run the tests that read a README, a page or a notebook
+	@printf "$(YELLOW)>>> Running the docs tests...$(RESET)\n"
+	uv run --script .github/scripts/ci.py run docs
+	@printf "$(GREEN)>>> ✅ Passed!$(RESET)\n"
 
-# Fast tests run with x64 off (JAX's default float32) by test-no-x64 and CI.
-NO_X64_TESTS := packages/gaussx-linalg/tests/primitives \
-	packages/gaussx-linalg/tests/operators \
-	packages/gaussx-linalg/tests/linalg \
-	packages/gaussx-infer/tests/structured \
-	packages/gaussx-linalg/tests/strategies/test_preconditioner_protocol.py \
-	packages/gaussx-linalg/tests/strategies/test_preconditioner_shift.py \
-	packages/gaussx-linalg/tests/strategies/test_compose_solver.py \
-	packages/gaussx-linalg/tests/strategies/test_fitc_preconditioner.py \
-	packages/gaussx-linalg/tests/strategies/test_preconditioned_slq.py \
-	packages/gaussx-linalg/tests/strategies/test_logdet_control_variate.py \
-	packages/gaussx-infer/tests/approximate/test_natural_gradient.py \
-	packages/gaussx-linalg/tests/linalg/test_gauss_newton.py \
-	packages/gaussx-linalg/tests/linalg/test_quadratic.py \
-	packages/gaussx-infer/tests/approximate/test_site_posterior.py \
-	packages/gaussx-infer/tests/approximate/test_site_evidence.py \
-	packages/gaussx-infer/tests/gp/test_predictive_variance.py \
-	packages/gaussx-infer/tests/quadrature/test_callable_likelihood.py \
-	packages/gaussx-infer/tests/gaussians/test_conditional.py \
-	packages/gaussx-infer/tests/gaussians/test_information.py \
-	packages/gaussx-infer/tests/gaussians/test_gaussian.py \
-	packages/gaussx-infer/tests/gaussians/test_gaussian_bbmm.py \
-	packages/gaussx-infer/tests/gaussians/test_kl_divergence.py \
-	packages/gaussx-infer/tests/gaussians/test_sample_mvn.py \
-	packages/gaussx-infer/tests/gaussians/test_sample_dtype.py \
-	packages/gaussx-infer/tests/ensemble/test_ensemble_da.py \
-	packages/gaussx-infer/tests/ensemble/test_ensemble_smoother.py \
-	packages/gaussx-infer/tests/ssm/test_sigma_point_update.py \
-	packages/gaussx-infer/tests/ssm/test_kalman.py \
-	packages/gaussx-infer/tests/ssm/test_rts_sample.py \
-	packages/gaussx-infer/tests/ssm/test_parallel_kalman.py \
-	packages/gaussx-infer/tests/ssm/test_infinite_horizon_kalman.py \
-	packages/gaussx-infer/tests/ssm/test_sde_kernels.py \
-	tests/test_dtype_preservation.py \
-	tests/test_doctests.py
+test-extended: ## 🐢 Run the slow and integration tests (CI runs them after the merge)
+	@printf "$(YELLOW)>>> Running the extended tests...$(RESET)\n"
+	uv run --script .github/scripts/ci.py run extended
+	@printf "$(GREEN)>>> ✅ Passed!$(RESET)\n"
 
-test-no-x64: ## 🔢 Run the float32 lane: fast tests with x64 off (matches PR CI)
-	@printf "$(YELLOW)>>> Running fast tests with x64 off...$(RESET)\n"
-	GAUSSX_TEST_X64=0 uv run pytest -n auto -m "not slow and not integration" $(NO_X64_TESTS)
+test-all: ## 🧪 Run every tier, validation included
+	@printf "$(YELLOW)>>> Running every test...$(RESET)\n"
+	uv run --script .github/scripts/ci.py run all
+	@printf "$(GREEN)>>> ✅ Passed!$(RESET)\n"
+
+test-no-x64: ## 🔢 Run the float32 lane: unit tests with x64 off (matches PR CI)
+	@printf "$(YELLOW)>>> Running the unit tests with x64 off...$(RESET)\n"
+	uv run --script .github/scripts/ci.py run unit --lane float32
 	@printf "$(GREEN)>>> ✅ No-x64 tests passed!$(RESET)\n"
-
-test-slow: ## 🐢 Run only the slow + integration tests
-	@printf "$(YELLOW)>>> Running slow/integration tests...$(RESET)\n"
-	uv run pytest -v -n auto -m "slow or integration"
-	@printf "$(GREEN)>>> ✅ Slow/integration tests passed!$(RESET)\n"
 
 test-cov: ## 📊 Run tests with coverage report
 	@printf "$(YELLOW)>>> Running tests with coverage...$(RESET)\n"

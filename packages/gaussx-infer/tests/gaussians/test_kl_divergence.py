@@ -225,6 +225,7 @@ def test_self_kl_is_zero_with_an_exact_solver():
     assert jnp.abs(kl) < atol
 
 
+@pytest.mark.slow
 def test_hutchinson_trace_within_its_sampling_error():
     """With a key, tr(Σ_q⁻¹ Σ_p) is a Rademacher estimate, bounded by its σ.
 
@@ -263,6 +264,7 @@ def test_hutchinson_trace_is_exact_for_equal_covariances():
     assert jnp.abs(kl) < _tolerance(q_loc.dtype)
 
 
+@pytest.mark.slow
 def test_jit_vmap_grad_with_a_solver():
     """jit, vmap over the means and grad in both means and both covariances."""
     p_loc, p_cov, q_loc, q_cov = _pair()

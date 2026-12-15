@@ -3,8 +3,8 @@
 A system A = K + diag(d) is scaled to B = D^(−½) A D^(−½) = K_B + I, and a
 unit-shift preconditioner P_B of B is pulled back to P = D^½ P_B D^½. Every
 check is against a densified P, A or log det A. The file is in the float32
-lane (Makefile ``NO_X64_TESTS``); the efficacy and accuracy cases of the
-issue are float64 measurements and are marked ``x64_only``.
+lane (``pyproject.toml``); the efficacy and accuracy cases of the issue are
+float64 measurements and are marked ``x64_only``.
 """
 
 from __future__ import annotations
@@ -186,6 +186,7 @@ def test_nystrom_logdet_vector_and_none_agree(getkey):
     assert tree_allclose(from_system, exact, rtol=rtol)
 
 
+@pytest.mark.slow
 def test_nystrom_logdet_scalar_shift_with_noise_inside_the_kernel_part(getkey):
     # A = (K + 0.5 I) + diag(1e-6): the shift 0.5 exceeds the diagonal that
     # split_diagonal sees, yet A − 0.5 I = K + 1e-6 I is PSD, so it must run.
@@ -310,6 +311,7 @@ def _lengthscale_system(lengthscale, shift):
     return _site_system(kernel, shift), kernel
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "name", [pytest.param("partial_cholesky", marks=pytest.mark.slow), "nystrom"]
 )

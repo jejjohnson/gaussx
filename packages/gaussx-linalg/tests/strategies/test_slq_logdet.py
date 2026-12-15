@@ -192,6 +192,7 @@ def _dense_estimate(lengthscale, probes, fun):
     return jnp.mean(einsum(coeffs**2, fun(eigenvalues), "p k, k -> p"))
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="central differences at rtol=1e-6 need float64")
 @pytest.mark.parametrize(
     ("strategy", "fun"),

@@ -232,6 +232,7 @@ def test_sqrt_inv_matmul_matches_dense_symmetric_root() -> None:
     assert jnp.allclose(result, _dense_power(operator, -0.5) @ rhs, atol=1e-8)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_sqrt_matmul_matches_dense_symmetric_root() -> None:
     operator = random_pd_operator(jr.key(3), 25)

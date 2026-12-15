@@ -3,7 +3,7 @@
 Every accepted combination is checked against a dense solve and slogdet of
 one PD system, at a tolerance stated per log-determinant; every rejected one
 checks that its message names the classes involved. The file is in the
-float32 lane (Makefile ``NO_X64_TESTS``).
+float32 lane (the ``float32`` lane in ``pyproject.toml``).
 """
 
 from __future__ import annotations
@@ -125,6 +125,7 @@ def _accepted_cases():
             )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(("combination", "preconditioner"), list(_accepted_cases()))
 def test_accepted_combinations_match_the_dense_reference(combination, preconditioner):
     make_solver, make_logdet, kind = _ACCEPTED[combination]

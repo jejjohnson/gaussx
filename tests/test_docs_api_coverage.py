@@ -128,6 +128,7 @@ def test_all_matches_the_module_namespace() -> None:
     )
 
 
+@pytest.mark.docs
 def test_every_symbol_is_on_its_layer_page() -> None:
     """Each symbol sits on the page of the package that defines it (gh-322)."""
     where = {
@@ -150,6 +151,7 @@ def test_every_symbol_is_on_its_layer_page() -> None:
     )
 
 
+@pytest.mark.docs
 def test_docs_api_dir_is_discovered() -> None:
     """Guard against the glob silently matching nothing."""
     pages = _documented_members()
@@ -160,6 +162,7 @@ def test_docs_api_dir_is_discovered() -> None:
     )
 
 
+@pytest.mark.docs
 def test_every_public_symbol_is_documented() -> None:
     """No public export may be missing from the API reference."""
     undocumented = _public_api() - set().union(*_documented_members().values())
@@ -170,6 +173,7 @@ def test_every_public_symbol_is_documented() -> None:
     )
 
 
+@pytest.mark.docs
 def test_no_documented_symbol_is_stale() -> None:
     """Every documented symbol must still exist on the public API."""
     stale = set().union(*_documented_members().values()) - _public_api()
@@ -179,6 +183,7 @@ def test_no_documented_symbol_is_stale() -> None:
     )
 
 
+@pytest.mark.docs
 def test_no_symbol_is_documented_twice() -> None:
     """Duplicate entries produce duplicate anchors and ambiguous cross-refs."""
     pages = _documented_members()
@@ -190,6 +195,7 @@ def test_no_symbol_is_documented_twice() -> None:
     assert not duplicates, f"symbols documented on more than one page: {duplicates}"
 
 
+@pytest.mark.docs
 @pytest.mark.parametrize("page", [p.name for p in _reference_pages()])
 def test_page_is_linked_from_api_index(page: str) -> None:
     """Each reference page must be reachable from the API overview."""

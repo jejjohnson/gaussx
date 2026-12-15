@@ -81,6 +81,7 @@ def test_matches_takahashi_on_a_mesh_that_factors():
     assert jnp.linalg.norm(estimate - exact) <= 3 * jnp.linalg.norm(sem)
 
 
+@pytest.mark.slow
 def test_beats_hutchinson_at_equal_solve_counts():
     """gh-485: XDiag with k probes (2k solves) beats Hutchinson with 2k."""
     Q = _grid_precision(15).as_matrix()

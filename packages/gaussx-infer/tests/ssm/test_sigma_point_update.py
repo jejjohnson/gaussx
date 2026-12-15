@@ -247,6 +247,7 @@ def test_gradient_with_respect_to_evaluations_matches_central_differences():
     )
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="compares float32 runs with a float64 reference")
 @pytest.mark.parametrize("joseph", [True, False])
 def test_float32_matches_float64(joseph):

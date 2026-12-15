@@ -4,7 +4,7 @@ The standard form (exact solvers) and the pseudo-observation form
 (stochastic log-determinants) are checked against each other, against the
 exact GP marginal likelihood, and against frozen values of the two
 implementations they replace. The file is in the float32 lane (Makefile
-``NO_X64_TESTS``); its float32 accuracy test takes a NumPy float64
+the ``float32`` lane); its float32 accuracy test takes a NumPy float64
 reference, so it runs in both lanes.
 """
 
@@ -236,6 +236,7 @@ def test_a_diagonal_prior_stays_diagonal(getkey):
     )
 
 
+@pytest.mark.slow
 def test_stochastic_solvers_take_the_pseudo_observation_form(getkey, monkeypatch):
     import gaussx_linalg._primitives._inv_quad_logdet as inv_quad_module
 

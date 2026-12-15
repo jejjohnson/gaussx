@@ -126,6 +126,7 @@ def rw2_null(n: int) -> jnp.ndarray:
 class TestGaussianConjugate:
     # The sparse and banded paths each trace their own Newton solve: ~3-5 s
     # in CI. TestStructures::test_matches_dense covers them in the slow lane.
+    @pytest.mark.slow
     @pytest.mark.parametrize(
         "structure",
         [
@@ -339,6 +340,7 @@ class TestStructures:
             "kronecker_sum": grid,
         }
 
+    @pytest.mark.slow
     @pytest.mark.parametrize(
         ("structure", "projector"),
         [
@@ -410,7 +412,7 @@ class TestStructures:
 # Golden: R-INLA on the Scotland lip cancer data
 # ---------------------------------------------------------------------------
 
-GOLDEN = Path(__file__).resolve().parents[2] / "scripts" / "golden" / "inla"
+GOLDEN = Path(__file__).resolve().parents[4] / "scripts" / "golden" / "inla"
 
 
 @pytest.mark.slow

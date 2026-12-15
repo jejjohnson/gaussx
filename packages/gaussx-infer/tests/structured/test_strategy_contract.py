@@ -197,6 +197,7 @@ def _cases(names, known: dict[str, str], fast: tuple[str, ...]):
     return cases
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="rtol=1e-6 contract needs float64 solves")
 @pytest.mark.parametrize(
     "name",

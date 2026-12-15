@@ -42,6 +42,7 @@ def _batched(fn, seeds: int):
     return jax.vmap(fn)(jr.split(jr.key(123), seeds))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "estimator",
     [
