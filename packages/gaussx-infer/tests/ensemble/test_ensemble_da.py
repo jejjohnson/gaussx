@@ -931,6 +931,7 @@ def test_low_rank_recovers_the_gradient_of_a_changing_observation_span():
     assert jnp.allclose(gradient, 4.0 / (4e8 + 3.0), rtol=1e-3, atol=0.0)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="reference value computed by hand in float64")
 def test_low_rank_recovers_the_gradient_of_a_strong_observation_noise():
     """gh-747 review: d w̄ / d R when dρ and dWᵀ w̄ nearly cancel.
@@ -1070,6 +1071,7 @@ def test_low_rank_float32_mean_survives_mixed_precision_channels(variance):
     assert jnp.allclose(single, reference, atol=1e-4)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="compares float32 runs with a float64 reference")
 @pytest.mark.parametrize("scale", [1e6, 1e8])
 def test_low_rank_float32_gradients_at_uniformly_strong_observations(scale):
@@ -1464,6 +1466,7 @@ def test_obs_weights_gradient_matches_central_differences():
     )
 
 
+@pytest.mark.slow
 def test_vmap_over_weight_rows_is_a_local_etkf():
     _, _, y, R_op = _rank_route_problem(12, 3)
     obs_particles = jr.normal(jr.key(0), (12, 3))

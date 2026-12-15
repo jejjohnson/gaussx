@@ -199,6 +199,7 @@ def test_parallel_rts_with_dense_solver_matches_default(getkey):
 # ----------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_parallel_kf_obs_noise_diagonal_operator(getkey):
     A, H, Q, R, x0, P0 = _make_model(getkey)
     obs = jr.normal(getkey(), (5, 2))
@@ -559,6 +560,7 @@ def test_square_root_gradient_matches_sequential():
         assert jnp.allclose(g_sq, g_seq, rtol=1e-6, atol=1e-9)
 
 
+@pytest.mark.slow
 def test_square_root_scan_has_no_eigendecomposition():
     """The compiled filter is QR-only: no eigh anywhere (gh-454)."""
     (A, H, Q, R, y, m0, P0), _ = _random_tv_model()
@@ -571,6 +573,7 @@ def test_square_root_scan_has_no_eigendecomposition():
     assert "qr" in jaxpr or "householder" in jaxpr
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="compares against a float64 sequential reference")
 def test_square_root_accepts_zero_process_noise_at_step_zero():
     """A0 = I, Q0 = 0 observes the prior directly (documented trick)."""

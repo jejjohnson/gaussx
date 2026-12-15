@@ -106,6 +106,7 @@ def test_spv_smoke_within_its_standard_error(getkey):
     assert jnp.all(_spv(getkey(), 50) >= 0.0)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", list(_ESTIMATORS))
 def test_variances_are_clamped_at_zero(getkey, name):
     """Ω_det = 0 makes every raw estimate negative; the result is zero."""

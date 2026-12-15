@@ -198,6 +198,7 @@ class _NoDensify(lx.FunctionLinearOperator):
         raise AssertionError("as_matrix called on the matrix-free covariance")
 
 
+@pytest.mark.slow
 def test_matrix_free_covariance_is_never_densified(getkey):
     _, matrix, loc, value = _problem(getkey())
     size = value.shape[0]

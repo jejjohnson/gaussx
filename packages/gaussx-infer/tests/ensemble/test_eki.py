@@ -513,6 +513,7 @@ def test_fixed_point_mean_is_invariant_to_step(getkey):
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("spread", [1e6, 1e8])
 def test_tikhonov_recovers_the_regularised_map(getkey, spread):
     """One augmented step from a diffuse ensemble lands on the TEKI objective's MAP.

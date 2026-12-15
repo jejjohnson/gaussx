@@ -111,6 +111,7 @@ def test_full_rank_at_the_inputs_reproduces_the_system():
     assert jnp.allclose(pre.approximation().as_matrix(), expected, rtol=1e-6)
 
 
+@pytest.mark.slow
 def test_shift_none_reads_each_system():
     """One object, two diagonals, two preconditioners, also under jit."""
     kernel = _matern32(0.3)

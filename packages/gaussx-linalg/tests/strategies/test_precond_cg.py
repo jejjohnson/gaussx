@@ -131,6 +131,7 @@ def test_rank_20_preconditioner_takes_few_cg_steps(built):
     assert int(sol.stats["num_steps"]) <= 6
 
 
+@pytest.mark.slow
 def test_solver_uses_a_prebuilt_preconditioner():
     kernel, noise = _rbf_system()
     n = kernel.shape[0]

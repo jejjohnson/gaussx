@@ -323,6 +323,7 @@ class TestBYM2:
         ) / tau
         assert np.allclose(constrained[:n, :n], expected, atol=1e-6)
 
+    @pytest.mark.slow
     def test_pattern_fixed_across_parameters(self):
         R_star = self._structure()
         Q1 = gaussx_linalg.bym2_precision(R_star, 1.0, 0.2)

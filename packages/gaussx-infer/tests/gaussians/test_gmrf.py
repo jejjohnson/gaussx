@@ -279,6 +279,7 @@ def test_condition_on_observations_dense_fallback_and_factors():
     np.testing.assert_allclose(gram, Q_post, atol=1e-12)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kind", ["spectral", "kronecker_sum", "banded"])
 def test_condition_on_observations_structured_prior_stays_matrix_free(kind):
     op, _, _, dense = proper_precision(kind, 4, 0.5)
@@ -352,6 +353,7 @@ def _constrained(kind: str):
     return field, dense, np.asarray(A), np.asarray(e), np.asarray(loc)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kind", PROPER_KINDS)
 def test_hard_constrained_samples_satisfy_the_constraint(kind):
     field, _, A, e, _ = _constrained(kind)

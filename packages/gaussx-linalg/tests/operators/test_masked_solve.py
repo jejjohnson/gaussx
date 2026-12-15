@@ -336,6 +336,7 @@ def test_with_base_rebuilds_the_capacitance(disc_mask, old, new):
     assert jnp.allclose(gaussx_linalg.solve(rebuilt.T, f), expected, atol=1e-10)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_traced_singular_base_needs_an_explicit_null_vector(disc_mask):
     # Built under jit, the null vector of a singular base cannot be derived:

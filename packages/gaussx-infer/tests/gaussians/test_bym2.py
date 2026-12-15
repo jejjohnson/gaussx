@@ -112,6 +112,7 @@ def test_default_density_has_the_right_theta_dependence():
     assert not np.isclose(intrinsic(a) - intrinsic(b), exact(a) - exact(b), atol=1e-3)
 
 
+@pytest.mark.slow
 def test_log_pdet_override_matches_the_matrix_tree_value():
     R_star, V, n = _graph()
     x = jnp.asarray(_on_surface(n, 2))
