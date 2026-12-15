@@ -253,6 +253,7 @@ def test_sqrt_round_trip_recovers_the_right_hand_side() -> None:
     assert jnp.allclose(gaussx_linalg.sqrt_matmul(operator, whitened), rhs, atol=1e-6)
 
 
+@pytest.mark.slow
 def test_two_inverse_roots_equal_one_inverse() -> None:
     operator = random_pd_operator(jr.key(7), 20)
     rhs = jr.normal(jr.key(8), (20, 2))

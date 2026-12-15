@@ -162,6 +162,7 @@ def test_gradient_with_repeated_ritz_values_is_finite():
     assert jnp.allclose(gradient, 1.0, atol=1e-5)
 
 
+@pytest.mark.slow
 def test_small_distinct_ritz_values_keep_their_divided_difference():
     """A(θ) = [[1e-5, θ], [θ, 2e-5]], f = log: d/dθ f(A) e₁ at θ = 0.
 
@@ -237,6 +238,7 @@ def test_krylov_function_is_symmetric_and_carries_tags():
     assert not lx.is_diagonal(plain)
 
 
+@pytest.mark.slow
 def test_jit_and_vmap_over_vectors():
     matrix = _spd(8)
     operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)

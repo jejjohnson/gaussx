@@ -36,6 +36,7 @@ def _linear_problem(getkey, dim=4, out=3):
     return state, gain, offset, noise
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("integrator", _POINT_RULES)
 def test_linear_conditional_is_recovered_exactly(getkey, integrator):
     """For E[y|f] = H f + c and constant Var[y|f] = R, SLR returns (H, c, R)."""

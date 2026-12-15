@@ -61,6 +61,7 @@ def test_matches_rts_smoother(save):
     )
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="matches rts_smoother to 1e-10")
 def test_scan_carry_has_fixed_size():
     """Under ``lax.scan`` the carry keeps its shapes whatever the step count.

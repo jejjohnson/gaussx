@@ -95,6 +95,7 @@ def test_v_cycle_converges_at_a_grid_independent_rate(problem, smoother, sweeps)
     assert jnp.linalg.norm(b - operator.mv(u)) <= 1e-8 * jnp.linalg.norm(b)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="symmetry to 1e-12")
 def test_v_cycle_is_symmetric():
     matrix, prolongations, scale = _problem_2d()
@@ -144,6 +145,7 @@ def test_negative_definite_levels_solve_the_negated_system():
     assert jnp.allclose(x, jnp.linalg.solve(-matrix, b), rtol=1e-10, atol=1e-10)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="reference solve to 1e-10")
 def test_solve_equals_the_dense_solve():
     matrix, prolongations, scale = _problem_1d()

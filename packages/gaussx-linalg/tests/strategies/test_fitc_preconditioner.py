@@ -81,6 +81,7 @@ def test_inverse_matches_the_dense_inverse(getkey):
     assert lx.is_positive_semidefinite(pre.as_operator(system))
 
 
+@pytest.mark.slow
 def test_logdet_matches_both_dense_forms():
     kernel = _matern32(0.3)
     X, Z = _inputs()

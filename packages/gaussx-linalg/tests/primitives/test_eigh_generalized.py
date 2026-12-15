@@ -155,6 +155,7 @@ def test_diagonal_b_lanczos_rank_matches_dense(which):
     np.testing.assert_allclose(_gram(V, jnp.diag(d)), jnp.eye(k), atol=1e-8)
 
 
+@pytest.mark.slow
 def test_diagonal_b_lanczos_jits_and_keeps_float32():
     n = 10
     L, degree = _random_graph_laplacian(jr.key(8), n)

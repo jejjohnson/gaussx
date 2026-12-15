@@ -47,6 +47,7 @@ def _lyapunov_Q(F, Q_c, dt):
     return jnp.asarray(P - A @ P @ A.T), float(residual)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("dt", [0.01, 0.5, 3.0])
 def test_agrees_with_stationary_route_on_matern(dt):
     """Where both routes are valid they must agree to near machine precision."""

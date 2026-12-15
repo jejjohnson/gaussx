@@ -65,10 +65,12 @@ def _table_rows() -> list[tuple[str, set[str]]]:
     return rows
 
 
+@pytest.mark.docs
 def test_core_idea_table_has_every_package():
     assert {package for package, _ in _table_rows()} == set(PACKAGES)
 
 
+@pytest.mark.docs
 @pytest.mark.parametrize(("package", "names"), _table_rows())
 def test_core_idea_names_belong_to_their_package(package, names):
     """A name in a row is public in the package that row names."""

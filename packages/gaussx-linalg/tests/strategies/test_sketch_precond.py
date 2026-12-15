@@ -195,6 +195,7 @@ def test_logdet_delegates_to_lsmr_solver():
     assert jnp.allclose(got, gaussx_linalg.LSMRSolver(seed=3).logdet(op))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "sample",
     [

@@ -19,7 +19,7 @@ What differs between repositories is declared in ``[tool.geostack.ci]``::
 
     [[tool.geostack.ci.lanes]]       # default: one lane with pytest's testpaths
     name = "float32"
-    paths = ["packages/core/tests"]
+    paths = ["tests"]               # relative to `directory`, if one is given
     tiers = ["unit"]
     env = { CORE_TEST_X64 = "0" }
     shards = 2                       # splits the unit and extended tiers

@@ -226,6 +226,7 @@ def test_self_kl_is_zero_with_an_exact_solver():
     assert jnp.abs(kl) < atol
 
 
+@pytest.mark.slow
 def test_hutchinson_trace_within_its_sampling_error():
     """With a key, tr(Σ_q⁻¹ Σ_p) is a Rademacher estimate, bounded by its σ.
 

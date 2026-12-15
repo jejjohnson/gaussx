@@ -162,6 +162,7 @@ def test_gradients_are_finite_through_a_rank_deficient_forecast():
     assert jnp.isfinite(jax.grad(loss)(forecast)).all()
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="finite differences need float64")
 @pytest.mark.parametrize(("ensemble_size", "state_size"), [(6, 2), (6, 12)])
 def test_gradient_matches_central_differences(ensemble_size, state_size):

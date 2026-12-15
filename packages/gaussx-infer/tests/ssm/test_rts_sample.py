@@ -87,6 +87,7 @@ def test_draws_have_the_dense_conditional_joint_moments():
     assert_sample_moments(rearrange(draws, "s t n -> s (t n)"), mean, cov)
 
 
+@pytest.mark.slow
 def test_each_step_has_the_smoothers_moments():
     transition, obs, process, noise, y, mean0, cov0 = _model()
     mask = jnp.array([True, False, True, True, False])

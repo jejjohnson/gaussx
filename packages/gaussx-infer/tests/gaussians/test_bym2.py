@@ -80,6 +80,7 @@ def test_log_prob_is_the_constrained_density(tau, phi):
     assert np.isclose(float(prior.log_prob(jnp.asarray(x))), reference, atol=1e-10)
 
 
+@pytest.mark.slow
 def test_default_density_has_the_right_theta_dependence():
     # Without the constant, differences across theta must still be exact:
     # that is what a marginal likelihood or a hyperparameter posterior sees.

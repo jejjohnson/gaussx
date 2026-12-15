@@ -56,6 +56,7 @@ def test_full_rank_lanczos_is_exact_on_a_grid(side):
     assert jnp.allclose(gram, jnp.eye(size), atol=_tolerance(matrix))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("offset", [0, 1, 5])
 def test_near_full_rank_ritz_values_lie_in_the_spectrum(offset):
     """rank N − offset: every Ritz value within the spectrum's range, no blow-up."""

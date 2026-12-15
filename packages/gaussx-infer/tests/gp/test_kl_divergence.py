@@ -159,6 +159,7 @@ def _kl_inputs(M=16, R=2):
     return q_mu, q_full, q_diag
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("layout", ["full", "diag"])
 def test_kronecker_prior_matches_dense_without_16x16_cholesky(layout):
     from gaussx_linalg._testing import random_kronecker_pd

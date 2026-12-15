@@ -185,6 +185,7 @@ def test_jit_and_vmap_match_a_loop():
     assert tree_allclose(jitted, update(observations[0]), rtol=rtol, atol=atol)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "prior", ["full", "isotropic"], ids=["full", "repeated-eigenvalues"]
 )

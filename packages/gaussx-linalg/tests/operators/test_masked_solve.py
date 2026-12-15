@@ -72,6 +72,7 @@ def _masked(op, mask, periodic=True):
     )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("lam", [0.0, 1.0])
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_masked_solve_matches_dense(disc_mask, lam):

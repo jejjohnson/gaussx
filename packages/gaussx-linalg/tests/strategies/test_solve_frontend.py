@@ -213,6 +213,7 @@ def _counting(A, count):
     )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("wrapper", ["composed", "auto"])
 def test_preconditioner_reaches_the_cg_of_composed_and_auto(wrapper):
     from gaussx_linalg import (

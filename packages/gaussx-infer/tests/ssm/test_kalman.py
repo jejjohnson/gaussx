@@ -682,6 +682,7 @@ def test_first_observation_sees_one_transition(name):
     assert jnp.allclose(state.predicted_means[0], _PF_A @ _PF_M0, atol=1e-12)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", list(_FILTERS))
 def test_identity_first_transition_observes_the_prior(name):
     # The documented recipe: A₀ = I, Q₀ = 0 scores observations[0] against x₀.

@@ -108,6 +108,7 @@ BRANCHES = {p: _isinstance_classes(p) for p in PRIMITIVE_NAMES}
 NAMED_ROWS = [row for row in ROWS if _row_names(row)]
 
 
+@pytest.mark.docs
 def test_table_shape():
     expected = ["solve", "logdet", "cholesky", "diag", "trace", "sqrt", "inv"]
     assert set(PRIMITIVE_NAMES) == set(expected)
@@ -128,6 +129,7 @@ def _resolve(name: str) -> object | None:
     return None
 
 
+@pytest.mark.docs
 @pytest.mark.parametrize("row", NAMED_ROWS, ids=lambda row: row[0])
 def test_row_names_resolve(row):
     """Every name in the operator column is a real gaussx or lineax object."""
@@ -137,6 +139,7 @@ def test_row_names_resolve(row):
         )
 
 
+@pytest.mark.docs
 @pytest.mark.parametrize("primitive", PRIMITIVE_NAMES)
 def test_every_branch_has_a_row(primitive):
     documented = [name for row in NAMED_ROWS for name in _row_names(row)]
@@ -151,6 +154,7 @@ def test_every_branch_has_a_row(primitive):
     )
 
 
+@pytest.mark.docs
 @pytest.mark.parametrize("row", NAMED_ROWS, ids=lambda row: row[0])
 def test_cells_match_branches(row):
     # A factory function such as ``circulant`` is covered by the class it

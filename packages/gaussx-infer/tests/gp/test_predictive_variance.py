@@ -96,6 +96,7 @@ def test_sbpv_smoke_within_its_standard_error(getkey):
     assert jnp.all(_sbpv(getkey(), 50) >= 0.0)
 
 
+@pytest.mark.slow
 def test_spv_smoke_within_its_standard_error(getkey):
     prior, _, _, quadratic_fn, exact = _gp()
     estimate, error = spv_mean_and_error(

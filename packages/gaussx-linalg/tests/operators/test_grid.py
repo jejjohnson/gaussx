@@ -101,6 +101,7 @@ def _linear_stencil(points, grid):
 
 
 class TestInterpolationOperator:
+    @pytest.mark.slow
     @pytest.mark.parametrize("grid", _grids())
     def test_transpose_matches_the_dense_transpose(self, grid):
         field = _field(grid)

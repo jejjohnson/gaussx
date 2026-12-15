@@ -82,6 +82,7 @@ def test_deflated_path_laplacian_matches_closed_form():
     )
 
 
+@pytest.mark.slow
 def test_residual_norms_match_dense_residuals():
     matrix = random_pd_matrix(jr.key(5), 40)
     operator = lx.MatrixLinearOperator(matrix, lx.symmetric_tag)

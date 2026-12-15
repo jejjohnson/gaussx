@@ -219,6 +219,7 @@ def test_kronecker_sum_sqrt_second_derivative(inverse):
     assert jnp.allclose(jax.grad(jax.grad(f))(s), expected, rtol=1e-10)
 
 
+@pytest.mark.slow
 def test_kronecker_sum_sqrt_keeps_diagonal_factors_lazy():
     class LazyDiagonal(lx.DiagonalLinearOperator):
         def as_matrix(self):

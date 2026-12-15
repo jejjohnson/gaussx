@@ -84,6 +84,7 @@ _NAMES = [
 ]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", _NAMES)
 def test_inverse_matches_the_dense_inverse_of_p(getkey, name):
     kernel, shift = _problem(getkey())

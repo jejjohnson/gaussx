@@ -644,6 +644,7 @@ def test_low_rank_gradients_match_the_full_route(J, M, noise):
     assert jnp.allclose(forward_low, jnp.sum(grad_full[0] * direction), rtol=1e-8)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="gradients compared with the full route to 1e-8")
 @pytest.mark.parametrize(("J", "M"), [(20, 3), (4, 6)])
 def test_low_rank_gradient_through_the_noise_matches_the_full_route(J, M):
@@ -866,6 +867,7 @@ def test_low_rank_recovers_the_mean_of_a_strongly_informative_observation():
     )
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="compares float32 runs with a float64 reference")
 @pytest.mark.parametrize("scale", [1e2, 1e3, 1e4])
 def test_low_rank_float32_observation_gradient_matches_float64(scale):
@@ -908,6 +910,7 @@ def test_low_rank_recovers_the_observation_gradient_of_a_strong_observation():
     assert jnp.allclose(gradient, 1.0, atol=1e-3)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="reference value computed by hand in float64")
 def test_low_rank_recovers_the_gradient_of_a_changing_observation_span():
     """gh-747 review: d w̄ / d t when the span of H̃ itself moves.
@@ -993,6 +996,7 @@ def test_low_rank_second_derivative_matches_finite_differences():
     assert jnp.allclose(jax.grad(first)(1.0), central, rtol=1e-6)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="derivatives compared with the full route to 1e-8")
 @pytest.mark.parametrize(
     "make_noise",

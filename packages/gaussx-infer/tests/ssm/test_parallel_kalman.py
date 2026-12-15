@@ -181,6 +181,7 @@ def test_parallel_kf_with_dense_solver_matches_default(getkey):
     )
 
 
+@pytest.mark.slow
 def test_parallel_rts_with_dense_solver_matches_default(getkey):
     A, H, Q, R, x0, P0 = _make_model(getkey)
     obs = jr.normal(getkey(), (5, 2))
@@ -766,6 +767,7 @@ def test_square_root_masked_channels_leave_no_dummy_variance_term():
     assert L[0, 0] > jnp.sqrt(0.3)
 
 
+@pytest.mark.slow
 def test_square_root_mixed_precision_prior():
     """A float32 prior with float64 data is factored in float32 (and promoted)."""
     (A, H, Q, R, y, m0, P0), _ = _random_tv_model()

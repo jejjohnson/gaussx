@@ -103,6 +103,7 @@ def test_composed_of_two_different_strategies_stays_separate(getkey, monkeypatch
     assert counter.calls == 0
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "solver",
     [
@@ -156,6 +157,7 @@ def test_value_within_three_standard_errors_and_preconditioning_narrows_it():
     assert jnp.allclose(exact, _dense_log_prob(loc, matrix, value))
 
 
+@pytest.mark.slow
 def test_log_marginal_likelihood_takes_a_key(getkey, monkeypatch):
     system, _, loc, value = _problem(getkey())
     counter = _CountingCore(monkeypatch)

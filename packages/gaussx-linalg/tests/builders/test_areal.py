@@ -304,6 +304,7 @@ class TestBYM2:
         assert jnp.allclose(Q.as_matrix(), expected)
         assert lx.is_positive_semidefinite(Q)
 
+    @pytest.mark.slow
     def test_marginal_of_b_has_bym2_covariance(self):
         """Dense check at n = 30 under u*'s sum-to-zero constraint."""
         R_star = self._structure()

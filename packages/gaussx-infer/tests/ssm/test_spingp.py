@@ -218,6 +218,7 @@ def test_diagonal_obs_noise_matches_dense():
     assert jnp.allclose(got, _dense_log_likelihood(prior, H, jnp.diag(r), y))
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(jax.default_backend() != "cpu", reason="counts LAPACK calls")
 def test_obs_noise_factorised_once():
     prior, H, R, y = _small_problem(False)

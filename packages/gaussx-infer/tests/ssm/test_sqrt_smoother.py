@@ -87,6 +87,7 @@ def test_matches_rts_smoother():
         assert jnp.allclose(chol, jnp.tril(chol))
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="matches the covariance form to 1e-10")
 def test_exact_updates_and_a_known_start():
     """Singular filtered factors: a known start and exact conditioning.

@@ -65,6 +65,7 @@ def test_multi_column_inv_quad_is_the_trace() -> None:
     assert jnp.allclose(inv_quad, expected, rtol=rtol, atol=atol)
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="dense-reference tolerance below float32 round-off")
 def test_unreduced_inv_quad_is_per_column() -> None:
     operator = random_pd_operator(jr.key(4), 40)

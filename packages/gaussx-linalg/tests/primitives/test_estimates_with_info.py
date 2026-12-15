@@ -147,6 +147,7 @@ def test_rtol_mode_on_a_complex_operator():
     assert float(info.stderr) > 0
 
 
+@pytest.mark.slow
 def test_fixed_mode_reproduces_the_plain_estimators():
     matrix = _spd(15, 5)
     operator = _matrix_free(matrix)

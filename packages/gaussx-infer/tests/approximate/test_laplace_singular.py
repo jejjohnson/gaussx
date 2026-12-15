@@ -215,6 +215,7 @@ def test_log_marginal_and_its_gradient_match_the_reduced_model(name, family):
     np.testing.assert_allclose(slope, expected_slope, rtol=1e-6)
 
 
+@pytest.mark.slow
 def test_free_trend_log_marginal_differences():
     # The free trend makes the prior improper, so only differences in θ that leave
     # its constant alone are comparable: the two-walk parts of the data scale.
