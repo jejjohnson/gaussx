@@ -10,7 +10,7 @@ repos:
         args: [--unsafe]
       - id: check-added-large-files
   # ruff runs from the `lint` dependency group (uv.lock), the same version
-  # `make lint` and CI's lint job use, so the hook cannot drift from it
+  # `uv run poe lint` and CI's lint job use, so the hook cannot drift from it
   # (#274). Bump ruff with `uv lock --upgrade-package ruff`; local hooks are
   # not touched by `pre-commit autoupdate`.
   - repo: local

@@ -54,7 +54,7 @@ gaussx exists to exploit.
 
 `packages/<package>/src/<import name>/__init__.py` (import + `__all__`), the `members:` block of the
 layer's page (`docs/api/distributions.md`, `gp.md`, `ssm.md`,
-`quadrature.md` or `inference.md`), `make capabilities`. A user-facing flow
+`quadrature.md` or `inference.md`), `uv run poe capabilities`. A user-facing flow
 may deserve a notebook (the `add-notebook` skill).
 
 ## 4. Tests

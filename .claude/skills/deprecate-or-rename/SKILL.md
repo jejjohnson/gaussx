@@ -46,7 +46,7 @@ gh-332).
 - An exported deprecated subclass or wrapper moves to the page's
   "Deprecated aliases" block (create it at the end of the page if missing),
   with a docstring summary starting "Deprecated".
-- `make capabilities`.
+- `uv run poe capabilities`.
 
 ## 4. Tests
 

@@ -80,7 +80,7 @@ never calling `as_matrix()` on the structured operator.
   section (`tests/test_docs_api_coverage.py`).
 - If it is a headline operator, add it to `_MUST_HAVE_EXAMPLES` in
   `tests/test_doctests.py`.
-- `make capabilities`.
+- `uv run poe capabilities`.
 
 ## 6. Tests
 

@@ -7,7 +7,7 @@ reference groups it, with the first line of its docstring; then the
 public API of the libraries gaussx builds on, and the private toolkits
 gaussx's own modules share. Search this page before writing a helper:
 if what you need is here, compose it; if it is almost here, extend it
-where it lives. Regenerate with `make capabilities` after changing a
+where it lives. Regenerate with `uv run poe capabilities` after changing a
 public API (`tests/test_capabilities.py` checks it is current).
 
 gaussx is three packages, each importing only the ones before it:

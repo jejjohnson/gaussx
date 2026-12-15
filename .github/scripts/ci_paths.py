@@ -32,6 +32,17 @@ EVERYTHING = (
     ".github/workflows/full-tests.yml",
     ".github/workflows/stack-top.yml",
 )
+# The scripts that build the docs, with the docs-tier tests that import them.
+DOCS_CODE = (
+    "scripts/build_docs.py",
+    "scripts/capabilities.py",
+    "scripts/check_docs.py",
+    "scripts/review_guidelines.py",
+    "scripts/skill_shelf.py",
+    "tests/*test_build_docs.py",
+    "tests/*test_capabilities.py",
+    "tests/*test_review_guidelines.py",
+)
 META = (
     ".github/*",
     ".claude-plugin/*",
@@ -58,6 +69,13 @@ DOCS = (
     "CITATION.cff",
 )
 SOURCE = ("src/*", "tests/*", "scripts/*", "examples/*", "benchmarks/*", "packages/*")
+
+# What no test can see in a pyproject.toml or a lock file: the groups (or
+# extras) of the other jobs, the developers' tools, and their settings.
+OTHER_GROUPS = {"docs", "lint", "typecheck"}
+OTHER_TOOLS = {"nbstripout", "poethepoet", "pre-commit", "ruff", "ty"}
+OTHER_TABLES = {"importlinter", "poe", "ruff", "ty"}
+PROJECT_TABLE = ("name", "requires-python", "scripts", "gui-scripts", "entry-points")
 
 
 def load_pyproject(root: Path) -> dict[str, Any]:
@@ -91,6 +109,8 @@ def classify(path: str, table: dict[str, Any] | None = None) -> str:
         return "docs"
     if _match(path, META):
         return "meta"
+    if _match(path, DOCS_CODE):
+        return "docs"
     # a README inside a test or source tree is an input of that code
     if re.match(r"(packages/[^/]+/)?(src|tests)/", path):
         return "source"
@@ -99,6 +119,87 @@ def classify(path: str, table: dict[str, Any] | None = None) -> str:
     if _match(path, SOURCE):
         return "source"
     return "everything"
+
+
+def _requirements(tables: dict[str, Any]) -> set[str]:
+    """The requirements of the extras or groups that the tests install."""
+    return {
+        item
+        for name, group in tables.items()
+        if name not in OTHER_GROUPS
+        for item in group
+        if isinstance(item, str) and _normalise(item) not in OTHER_TOOLS
+    }
+
+
+def _tested_settings(pyproject: dict[str, Any]) -> dict[str, Any]:
+    """The part of a ``pyproject.toml`` that can change a test's result."""
+    project = pyproject.get("project", {})
+    extras = project.get("optional-dependencies", {})
+    groups = pyproject.get("dependency-groups", {})
+    kept = {k: v for k, v in pyproject.items() if k not in {"project", "tool"}}
+    kept.pop("dependency-groups", None)
+    return kept | {
+        "project": {key: project.get(key) for key in PROJECT_TABLE},
+        "needs": set(project.get("dependencies", [])),
+        "development": _requirements(extras) | _requirements(groups),
+        "tool": {
+            name: table
+            for name, table in pyproject.get("tool", {}).items()
+            if name not in OTHER_TABLES
+        },
+    }
+
+
+def _tested_packages(lock: dict[str, Any]) -> set[tuple[str, str, str]]:
+    """Name, version and source of each locked package that the tests install."""
+    found: dict[str, list[dict[str, Any]]] = {}
+    for package in lock.get("package", []):
+        found.setdefault(package["name"], []).append(package)
+    ours = {
+        name
+        for name, versions in found.items()
+        if any({"editable", "virtual"} & p.get("source", {}).keys() for p in versions)
+    }
+    seen, queue = set(ours), sorted(ours)
+    while queue:
+        name = queue.pop()
+        skip = OTHER_GROUPS if name in ours else set()
+        for package in found.get(name, []):
+            lists = [package.get("dependencies", [])]
+            for table in ("optional-dependencies", "dev-dependencies"):
+                items = package.get(table, {}).items()
+                lists += [needs for group, needs in items if group not in skip]
+            for need in (item["name"] for needs in lists for item in needs):
+                if need not in seen and not (name in ours and need in OTHER_TOOLS):
+                    seen.add(need)
+                    queue.append(need)
+    return {
+        (name, package.get("version", ""), str(package.get("source")))
+        for name in seen - ours
+        for package in found.get(name, [])
+    }
+
+
+def classify_change(
+    path: str, table: dict[str, Any] | None, before: str | None, after: str | None
+) -> str:
+    """The change class of one path, given its text on both sides (None: absent).
+
+    Two files hold settings for every job, and their content decides. A
+    ``pyproject.toml`` or ``uv.lock`` that changed only what no test can see is
+    ``docs``, whose job builds the site and reads the packaging.
+    """
+    name = classify(path, table)
+    reader = {"pyproject.toml": _tested_settings, "uv.lock": _tested_packages}.get(
+        Path(path).name
+    )
+    if name not in {"source", "everything"} or reader is None:
+        return name
+    if before is None or after is None:
+        return name
+    same = reader(tomllib.loads(before)) == reader(tomllib.loads(after))
+    return "docs" if same else name
 
 
 def package_of(path: str) -> str | None:
