@@ -124,6 +124,11 @@ markers = [
 pytest = ["-n", "auto"]
 jax-cache = true
 
+# tests/test_einx_convention.py scans every test file, this one included, so a
+# change to it runs the unit tier.
+[tool.geostack.ci.paths]
+source = ["tests/test_capabilities.py"]
+
 [[tool.geostack.ci.lanes]]
 name = "float64"
 shards = 3

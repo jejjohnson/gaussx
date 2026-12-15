@@ -132,7 +132,19 @@ def _requirements(groups: dict[str, Any], name: str) -> set[str]:
     return needs
 
 
-def _tested_settings(pyproject: dict[str, Any]) -> dict[str, Any]:
+def _untested_groups(table: dict[str, Any]) -> set[str]:
+    """The groups of the other jobs, less those that a test lane also installs."""
+    asked = [
+        option
+        for lane in (table, *table.get("lanes", []))
+        for option in lane.get("sync", [])
+    ]
+    if "--all-groups" in asked:
+        return set()
+    return OTHER_GROUPS - {option.removeprefix("--group=") for option in asked}
+
+
+def _tested_settings(pyproject: dict[str, Any], skip: set[str]) -> dict[str, Any]:
     """The part of a ``pyproject.toml`` that can change a test's result."""
     project = pyproject.get("project", {})
     groups = pyproject.get("dependency-groups", {})
@@ -142,9 +154,7 @@ def _tested_settings(pyproject: dict[str, Any]) -> dict[str, Any]:
         "project": {key: project.get(key) for key in PROJECT_TABLE},
         "needs": set(project.get("dependencies", [])),
         "extras": project.get("optional-dependencies", {}),
-        "groups": {
-            name: _requirements(groups, name) for name in groups.keys() - OTHER_GROUPS
-        },
+        "groups": {name: _requirements(groups, name) for name in groups.keys() - skip},
         "tool": {
             name: table
             for name, table in pyproject.get("tool", {}).items()
@@ -153,19 +163,21 @@ def _tested_settings(pyproject: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _tested_needs(package: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+def _tested_needs(
+    package: dict[str, Any], skip: set[str]
+) -> dict[str, list[dict[str, Any]]]:
     """What a locked package needs, by the list that asks for it."""
     lists = {"": package.get("dependencies", [])}
     for extra, items in package.get("optional-dependencies", {}).items():
         lists[f"extra {extra}"] = items
     for group, items in package.get("dev-dependencies", {}).items():
-        if group not in OTHER_GROUPS:
+        if group not in skip:
             kept = [item for item in items if item["name"] not in OTHER_TOOLS]
             lists[f"group {group}"] = kept
     return lists
 
 
-def _tested_packages(lock: dict[str, Any]) -> dict[str, Any]:
+def _tested_packages(lock: dict[str, Any], skip: set[str]) -> dict[str, Any]:
     """The part of a ``uv.lock`` that can change what the tests install.
 
     Each package that the tests reach, with its version, its source and what it
@@ -183,7 +195,7 @@ def _tested_packages(lock: dict[str, Any]) -> dict[str, Any]:
     seen, queue = set(ours), sorted(ours)
     while queue:
         for package in found.get(queue.pop(), []):
-            for items in _tested_needs(package).values():
+            for items in _tested_needs(package, skip).values():
                 new = {item["name"] for item in items} - seen
                 seen |= new
                 queue += sorted(new)
@@ -195,7 +207,7 @@ def _tested_packages(lock: dict[str, Any]) -> dict[str, Any]:
                 "name": name,
                 "version": None if name in ours else package.get("version"),
                 "source": package.get("source"),
-                "needs": _tested_needs(package),
+                "needs": _tested_needs(package, skip),
             }
             for name in sorted(seen)
             for package in found.get(name, [])
@@ -220,7 +232,8 @@ def classify_change(
         return name
     if before is None or after is None:
         return name
-    same = reader(tomllib.loads(before)) == reader(tomllib.loads(after))
+    skip = _untested_groups(table or {})
+    same = reader(tomllib.loads(before), skip) == reader(tomllib.loads(after), skip)
     return "docs" if same else name
 
 
