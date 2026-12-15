@@ -121,28 +121,30 @@ def classify(path: str, table: dict[str, Any] | None = None) -> str:
     return "everything"
 
 
-def _requirements(tables: dict[str, Any]) -> set[str]:
-    """The requirements of the extras or groups that the tests install."""
-    return {
-        item
-        for name, group in tables.items()
-        if name not in OTHER_GROUPS
-        for item in group
-        if isinstance(item, str) and _normalise(item) not in OTHER_TOOLS
-    }
+def _requirements(groups: dict[str, Any], name: str) -> set[str]:
+    """What one dependency group installs, the groups it includes counted in."""
+    needs: set[str] = set()
+    for item in groups.get(name, []):
+        if not isinstance(item, str):
+            needs |= _requirements(groups, item.get("include-group", ""))
+        elif _normalise(item) not in OTHER_TOOLS:
+            needs.add(item)
+    return needs
 
 
 def _tested_settings(pyproject: dict[str, Any]) -> dict[str, Any]:
     """The part of a ``pyproject.toml`` that can change a test's result."""
     project = pyproject.get("project", {})
-    extras = project.get("optional-dependencies", {})
     groups = pyproject.get("dependency-groups", {})
     kept = {k: v for k, v in pyproject.items() if k not in {"project", "tool"}}
     kept.pop("dependency-groups", None)
     return kept | {
         "project": {key: project.get(key) for key in PROJECT_TABLE},
         "needs": set(project.get("dependencies", [])),
-        "development": _requirements(extras) | _requirements(groups),
+        "extras": project.get("optional-dependencies", {}),
+        "groups": {
+            name: _requirements(groups, name) for name in groups.keys() - OTHER_GROUPS
+        },
         "tool": {
             name: table
             for name, table in pyproject.get("tool", {}).items()
@@ -151,8 +153,25 @@ def _tested_settings(pyproject: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _tested_packages(lock: dict[str, Any]) -> set[tuple[str, str, str]]:
-    """Name, version and source of each locked package that the tests install."""
+def _tested_needs(package: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """What a locked package needs, by the list that asks for it."""
+    lists = {"": package.get("dependencies", [])}
+    for extra, items in package.get("optional-dependencies", {}).items():
+        lists[f"extra {extra}"] = items
+    for group, items in package.get("dev-dependencies", {}).items():
+        if group not in OTHER_GROUPS:
+            kept = [item for item in items if item["name"] not in OTHER_TOOLS]
+            lists[f"group {group}"] = kept
+    return lists
+
+
+def _tested_packages(lock: dict[str, Any]) -> dict[str, Any]:
+    """The part of a ``uv.lock`` that can change what the tests install.
+
+    Each package that the tests reach, with its version, its source and what it
+    needs. The version of the repository's own packages is left out, so that a
+    release changes nothing.
+    """
     found: dict[str, list[dict[str, Any]]] = {}
     for package in lock.get("package", []):
         found.setdefault(package["name"], []).append(package)
@@ -163,21 +182,24 @@ def _tested_packages(lock: dict[str, Any]) -> set[tuple[str, str, str]]:
     }
     seen, queue = set(ours), sorted(ours)
     while queue:
-        name = queue.pop()
-        skip = OTHER_GROUPS if name in ours else set()
-        for package in found.get(name, []):
-            lists = [package.get("dependencies", [])]
-            for table in ("optional-dependencies", "dev-dependencies"):
-                items = package.get(table, {}).items()
-                lists += [needs for group, needs in items if group not in skip]
-            for need in (item["name"] for needs in lists for item in needs):
-                if need not in seen and not (name in ours and need in OTHER_TOOLS):
-                    seen.add(need)
-                    queue.append(need)
+        for package in found.get(queue.pop(), []):
+            for items in _tested_needs(package).values():
+                new = {item["name"] for item in items} - seen
+                seen |= new
+                queue += sorted(new)
     return {
-        (name, package.get("version", ""), str(package.get("source")))
-        for name in seen - ours
-        for package in found.get(name, [])
+        "python": lock.get("requires-python"),
+        "markers": lock.get("resolution-markers"),
+        "packages": [
+            {
+                "name": name,
+                "version": None if name in ours else package.get("version"),
+                "source": package.get("source"),
+                "needs": _tested_needs(package),
+            }
+            for name in sorted(seen)
+            for package in found.get(name, [])
+        ],
     }
 
 
