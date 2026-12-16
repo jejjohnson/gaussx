@@ -24,6 +24,12 @@ project:
     - name: J. Emmanuel Johnson
   references:
     api: http://127.0.0.1:8910/
+  # The stack's kind-named macros (geostack's style-math skill).
+  math:
+    '\vect': '\mathbf{#1}'
+    '\mat': '\mathbf{#1}'
+    '\gvect': '\boldsymbol{#1}'
+    '\gmat': '\boldsymbol{#1}'
   # README sections included in index.md write inline maths as GitHub does.
   plugins:
     - github-math.mjs
@@ -48,6 +54,10 @@ project:
       children:
         - file: design/unified-solvers.md
           title: Unified solvers
+    - title: Tutorials
+      children:
+        - file: notebooks/tutorials.md
+          title: Contents
     - title: Examples
       children:
         - title: Operators
