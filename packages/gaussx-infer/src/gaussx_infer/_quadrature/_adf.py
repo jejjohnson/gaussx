@@ -37,7 +37,7 @@ class AssumedDensityFilter(AbstractIntegrator):
         4. Optionally compute skewness, kurtosis and the spectrum of Σ_y.
 
     Attributes:
-        n_samples: Number of Monte Carlo samples |ℰ|. Default ``5000``.
+        n_samples: Number of Monte Carlo samples N_ℰ. Default ``5000``.
         regularization: Base regularization β₀. Default ``1e-6``.
         adaptive_regularization: Scale regularization by output
             variance. Default ``True``.

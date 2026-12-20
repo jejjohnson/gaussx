@@ -18,12 +18,12 @@ def ensemble_covariance(
 ) -> LowRankUpdate:
     """Empirical covariance from an ensemble as a low-rank operator.
 
-        Σ̂_x = c X̃ᵀ X̃,   x̃⁽ᵉ⁾ = x⁽ᵉ⁾ − x̄,   x̄ = (1 / |ℰ|) ∑ₑ x⁽ᵉ⁾
+        Σ̂_x = c X̃ᵀ X̃,   x̃⁽ᵉ⁾ = x⁽ᵉ⁾ − x̄,   x̄ = (1 / N_ℰ) ∑ₑ x⁽ᵉ⁾
 
-    with c = 1 / |ℰ| when ``bessel=False`` (maximum likelihood) and
-    c = 1 / (|ℰ| − 1) when ``bessel=True`` (unbiased, the ensemble Kalman
-    convention). The result has rank ≤ |ℰ| − 1 and never materialises the
-    (D_x, D_x) matrix, which pays off when |ℰ| ≪ D_x.
+    with c = 1 / N_ℰ when ``bessel=False`` (maximum likelihood) and
+    c = 1 / (N_ℰ − 1) when ``bessel=True`` (unbiased, the ensemble Kalman
+    convention). The result has rank ≤ N_ℰ − 1 and never materialises the
+    (D_x, D_x) matrix, which pays off when N_ℰ ≪ D_x.
 
     Algorithm:
         1. Check that the ensemble is large enough for the divisor.
@@ -33,25 +33,25 @@ def ensemble_covariance(
 
     Args:
         particles: Ensemble members x⁽ᵉ⁾, one row per member.
-        bessel: If ``True``, use the divisor |ℰ| − 1 from the ensemble Kalman
+        bessel: If ``True``, use the divisor N_ℰ − 1 from the ensemble Kalman
             literature. This lower-level helper defaults to ``False`` for
             backwards compatibility; `ensemble_kalman_gain` defaults to
             ``True`` for the EnKF convention.
 
     Returns:
-        A `LowRankUpdate` holding Σ̂_x, with a zero base and an |ℰ|-column
+        A `LowRankUpdate` holding Σ̂_x, with a zero base and an N_ℰ-column
         low-rank factor.
 
     Raises:
         ValueError: If the ensemble is empty, or if ``bessel`` is set with
-            |ℰ| < 2.
+            N_ℰ < 2.
 
     Note:
         The ``bessel`` default differs across this module: these two
-        covariance helpers default to ``bessel=False`` (1 / |ℰ|), while
+        covariance helpers default to ``bessel=False`` (1 / N_ℰ), while
         `ensemble_kalman_gain`, `localized_kalman_gain`, `enkf_analysis`,
         `eki_step` and `discrepancy_step_size` default to ``True``
-        (1 / (|ℰ| − 1)) and `etkf_transform` is 1 / (|ℰ| − 1) throughout. A
+        (1 / (N_ℰ − 1)) and `etkf_transform` is 1 / (N_ℰ − 1) throughout. A
         gain assembled by hand from these helpers with their defaults
         therefore differs from `ensemble_kalman_gain`'s; pass ``bessel=True``
         to match it.
@@ -86,7 +86,7 @@ def ensemble_covariance(
     _check_ensemble_size(ensemble_size, bessel)
     # jnp, not einx: D_x = 0 returns an empty operator here today, and einx
     # raises AxisSizeError on a zero-length axis.
-    # x̄ = (1 / |ℰ|) ∑ₑ x⁽ᵉ⁾
+    # x̄ = (1 / N_ℰ) ∑ₑ x⁽ᵉ⁾
     mean = jnp.mean(particles, axis=0)
     # x̃⁽ᵉ⁾ = x⁽ᵉ⁾ − x̄
     anomalies = particles - mean[None, :]
@@ -109,7 +109,7 @@ def ensemble_cross_covariance(
 
         Σ̂_xy = c ∑ₑ x̃⁽ᵉ⁾ h̃⁽ᵉ⁾ᵀ = c X̃ᵀ H̃
 
-    with c = 1 / |ℰ| by default or c = 1 / (|ℰ| − 1) when ``bessel=True``. The
+    with c = 1 / N_ℰ by default or c = 1 / (N_ℰ − 1) when ``bessel=True``. The
     tilde marks the anomaly from each ensemble's own sample mean.
 
     Algorithm:
@@ -120,7 +120,7 @@ def ensemble_cross_covariance(
     Args:
         particles_theta: First ensemble x⁽ᵉ⁾, one row per member.
         particles_G: Second ensemble h⁽ᵉ⁾, one row per member.
-        bessel: If ``True``, use the divisor |ℰ| − 1 used by the ensemble
+        bessel: If ``True``, use the divisor N_ℰ − 1 used by the ensemble
             Kalman recipes. This lower-level helper defaults to ``False`` for
             backwards compatibility; `ensemble_kalman_gain` defaults to
             ``True`` for the EnKF convention.
@@ -130,14 +130,14 @@ def ensemble_cross_covariance(
 
     Raises:
         ValueError: If the first ensemble is empty, or if ``bessel`` is set
-            with |ℰ| < 2.
+            with N_ℰ < 2.
 
     Note:
         The ``bessel`` default differs across this module: these two
-        covariance helpers default to ``bessel=False`` (1 / |ℰ|), while
+        covariance helpers default to ``bessel=False`` (1 / N_ℰ), while
         `ensemble_kalman_gain`, `localized_kalman_gain`, `enkf_analysis`,
         `eki_step` and `discrepancy_step_size` default to ``True``
-        (1 / (|ℰ| − 1)) and `etkf_transform` is 1 / (|ℰ| − 1) throughout. A
+        (1 / (N_ℰ − 1)) and `etkf_transform` is 1 / (N_ℰ − 1) throughout. A
         gain assembled by hand from these helpers with their defaults
         therefore differs from `ensemble_kalman_gain`'s; pass ``bessel=True``
         to match it.
@@ -192,20 +192,20 @@ def ledoit_wolf_shrinkage(
 
         Σ̂_λ = (1 − λ) Σ̂_x + λ μ I,   μ = tr(Σ̂_x) / D_x
         d² = ‖Σ̂_x − μ I‖_F²
-        b² = (1 / |ℰ|²) ∑ₑ ‖x̃⁽ᵉ⁾ x̃⁽ᵉ⁾ᵀ − Σ̂_x‖_F²
+        b² = (1 / N_ℰ²) ∑ₑ ‖x̃⁽ᵉ⁾ x̃⁽ᵉ⁾ᵀ − Σ̂_x‖_F²
         λ = min(1, b² / d²)
 
     The estimator of Ledoit & Wolf (2004), shrinking toward a scaled identity.
-    With the anomalies X̃ as rows and the (|ℰ|, |ℰ|) Gram matrix G = X̃ X̃ᵀ, and
+    With the anomalies X̃ as rows and the (N_ℰ, N_ℰ) Gram matrix G = X̃ X̃ᵀ, and
     c the divisor of `ensemble_covariance`, everything comes from G at
-    O(|ℰ|² D_x) and no (D_x, D_x) array is formed:
+    O(N_ℰ² D_x) and no (D_x, D_x) array is formed:
 
         tr(Σ̂_x) = c tr(G),   ‖Σ̂_x‖_F² = c² ‖G‖_F²
         d² = ‖Σ̂_x‖_F² − tr(Σ̂_x)² / D_x
-        b² = (1 / |ℰ|²) (∑ₑ Gₑₑ² + (|ℰ| c² − 2 c) ‖G‖_F²)
+        b² = (1 / N_ℰ²) (∑ₑ Gₑₑ² + (N_ℰ c² − 2 c) ‖G‖_F²)
 
-    Ledoit and Wolf define Σ̂_x with c = 1 / |ℰ|. With ``bessel=True`` the same
-    formulas are read with c = 1 / (|ℰ| − 1), a small difference.
+    Ledoit and Wolf define Σ̂_x with c = 1 / N_ℰ. With ``bessel=True`` the same
+    formulas are read with c = 1 / (N_ℰ − 1), a small difference.
 
     Algorithm:
         1. Check that the ensemble is large enough for the divisor.
@@ -215,7 +215,7 @@ def ledoit_wolf_shrinkage(
 
     Args:
         particles: Ensemble in state space, one row per member.
-        bessel: Use c = 1 / (|ℰ| − 1) rather than c = 1 / |ℰ|. Defaults to
+        bessel: Use c = 1 / (N_ℰ − 1) rather than c = 1 / N_ℰ. Defaults to
             ``True``, the ensemble Kalman convention, unlike
             `ensemble_covariance`.
 
@@ -225,7 +225,7 @@ def ledoit_wolf_shrinkage(
         carry 1 − λ, so its gradient stays finite where λ clips at 1.
 
     Raises:
-        ValueError: If |ℰ| < 2 with ``bessel=True``, or |ℰ| < 1.
+        ValueError: If N_ℰ < 2 with ``bessel=True``, or N_ℰ < 1.
 
     Examples:
         Few members in a large state: the operator is structured, and it solves
@@ -290,9 +290,9 @@ def ledoit_wolf_shrinkage(
     distance_squared = covariance_squared - trace * trace / state_size
     # ∑ₑ Gₑₑ² / s⁴
     member_squared = jnp.sum(scaled_diagonal * scaled_diagonal) / (scale * scale)
-    # (|ℰ| c² − 2 c) ‖G‖_F² / s⁴, with ‖G‖_F² = ‖Σ̂_x‖_F² / c²
+    # (N_ℰ c² − 2 c) ‖G‖_F² / s⁴, with ‖G‖_F² = ‖Σ̂_x‖_F² / c²
     cross_squared = (ensemble_size - 2.0 / scale) * covariance_squared
-    # b² / s⁴ = (1 / |ℰ|²) (∑ₑ Gₑₑ² + (|ℰ| c² − 2 c) ‖G‖_F²) / s⁴
+    # b² / s⁴ = (1 / N_ℰ²) (∑ₑ Gₑₑ² + (N_ℰ c² − 2 c) ‖G‖_F²) / s⁴
     deviation_squared = (member_squared + cross_squared) / ensemble_size**2
     # λ = 1 where b² ≥ d², decided first so that the division never meets d² = 0,
     # whose ∞ slope would give NaN gradients through the clipped branch.
@@ -315,14 +315,14 @@ def ledoit_wolf_shrinkage(
 
 
 def _check_ensemble_size(ensemble_size: int, bessel: bool) -> None:
-    """Check that an ensemble of |ℰ| members can supply the chosen divisor.
+    """Check that an ensemble of N_ℰ members can supply the chosen divisor.
 
     Args:
-        ensemble_size: Number of members |ℰ|.
-        bessel: Whether the caller divides by |ℰ| − 1 rather than |ℰ|.
+        ensemble_size: Number of members N_ℰ.
+        bessel: Whether the caller divides by N_ℰ − 1 rather than N_ℰ.
 
     Raises:
-        ValueError: If |ℰ| < 1, or if ``bessel`` is set with |ℰ| < 2.
+        ValueError: If N_ℰ < 1, or if ``bessel`` is set with N_ℰ < 2.
     """
     if ensemble_size < 1:
         raise ValueError(

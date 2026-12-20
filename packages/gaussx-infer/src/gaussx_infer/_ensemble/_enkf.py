@@ -49,18 +49,18 @@ def ensemble_kalman_gain(
     round-off:
 
     - **Woodbury** (``dense_innovation=False``): Σ_y is a `LowRankUpdate` of
-      Σ_ε, and `solve_rows` inverts an (|ℰ|, |ℰ|) capacitance through Σ_ε's own
-      structured solve. It costs O(|ℰ|³ + |ℰ|² D_y) and never materialises Σ_ε,
+      Σ_ε, and `solve_rows` inverts an (N_ℰ, N_ℰ) capacitance through Σ_ε's own
+      structured solve. It costs O(N_ℰ³ + N_ℰ² D_y) and never materialises Σ_ε,
       so it is the route for a few dozen members against many observations. It
       solves against Σ_ε itself, so Σ_ε must be positive **definite**.
     - **Dense** (``dense_innovation=True``): Σ_y is formed as a (D_y, D_y)
       matrix, calling ``obs_noise.as_matrix()``, and solved directly. It costs
-      O(|ℰ| D_y² + D_y³), so it is the route for many members against few
+      O(N_ℰ D_y² + D_y³), so it is the route for many members against few
       observations, where the capacitance would be the larger matrix (3.2 GB
-      in float64 at |ℰ| = 20 000). It also handles a positive *semi*-definite
+      in float64 at N_ℰ = 20 000). It also handles a positive *semi*-definite
       Σ_ε.
 
-    ``dense_innovation=None`` (the default) picks dense when |ℰ| ≥ D_y and
+    ``dense_innovation=None`` (the default) picks dense when N_ℰ ≥ D_y and
     Woodbury otherwise, the same rule as `enkf_analysis` and `eki_step`.
 
     Algorithm:
@@ -78,9 +78,9 @@ def ensemble_kalman_gain(
             ``dense_innovation=False`` so it is handed the structured operator.
         bessel: Defaults to ``True``, unlike the lower-level covariance
             helpers, because this recipe follows the unbiased EnKF convention.
-            Use ``False`` for maximum-likelihood recipes with a 1 / |ℰ| divisor.
+            Use ``False`` for maximum-likelihood recipes with a 1 / N_ℰ divisor.
         dense_innovation: Whether to form the (D_y, D_y) Σ_y densely. ``None``
-            chooses by shape (dense when |ℰ| ≥ D_y); ``True`` and ``False``
+            chooses by shape (dense when N_ℰ ≥ D_y); ``True`` and ``False``
             force the dense and the Woodbury route.
 
     Returns:
@@ -88,7 +88,7 @@ def ensemble_kalman_gain(
 
     Raises:
         ValueError: If the ensembles have different sizes, ``obs_noise`` does
-            not match the observation size, or ``bessel`` is set with |ℰ| < 2.
+            not match the observation size, or ``bessel`` is set with N_ℰ < 2.
 
     Examples:
         Eight members of a three-dimensional state with two observations:
@@ -133,7 +133,7 @@ def ensemble_kalman_gain(
     )
     if use_dense:
         # A `LowRankUpdate` Σ_y would send `solve_rows` through Woodbury and
-        # form an (|ℰ|, |ℰ|) capacitance matrix, 320 GB at |ℰ| = 200 000, so
+        # form an (N_ℰ, N_ℰ) capacitance matrix, 320 GB at N_ℰ = 200 000, so
         # assemble the (D_y, D_y) Σ_y densely instead. Same solve, same answer.
         # Σ̂_h
         obs_ensemble_covariance = ensemble_cross_covariance(
@@ -147,7 +147,7 @@ def ensemble_kalman_gain(
         )
         # G = Σ̂_xy Σ_y⁻¹
         return solve_rows(obs_covariance_op, cross_covariance, solver=solver)
-    # Fewer members than observations: the Woodbury capacitance is (|ℰ|, |ℰ|)
+    # Fewer members than observations: the Woodbury capacitance is (N_ℰ, N_ℰ)
     # and cheap, so keep the ensemble term low-rank.
     # Σ̂_h = U Uᵀ
     obs_ensemble_covariance_op = ensemble_covariance(obs_particles, bessel=bessel)
@@ -268,10 +268,10 @@ def _check_analysis_shapes(
         obs_particles: Its image h⁽ᵉ⁾ = h(x⁽ᵉ⁾) in observation space.
         observation: The observation y.
         obs_noise: Observation-error covariance Σ_ε.
-        bessel: Whether the caller divides by |ℰ| − 1 rather than |ℰ|.
+        bessel: Whether the caller divides by N_ℰ − 1 rather than N_ℰ.
 
     Returns:
-        Tuple ``(ensemble_size, state_size, obs_size)`` holding |ℰ|, D_x and
+        Tuple ``(ensemble_size, state_size, obs_size)`` holding N_ℰ, D_x and
         D_y.
 
     Raises:
@@ -348,7 +348,7 @@ def _analysis_gain(
             ``localization`` means all ones.
         solver: Solver strategy for Σ_y; ``None`` uses structural dispatch.
         use_dense: Whether to form Σ_y densely when there is no localization.
-        bessel: Whether to use the 1 / (|ℰ| − 1) divisor.
+        bessel: Whether to use the 1 / (N_ℰ − 1) divisor.
 
     Returns:
         The dense Kalman gain G.
@@ -426,7 +426,7 @@ def enkf_analysis(
     coordinates, not of sampling. On the lognormal / logit-normal prior of
     Chipilski (2025), whose exact posterior mean is [0.548062, 0.353937], the
     physical-space update plateaus several percent off that value and stays
-    there as |ℰ| grows by two orders of magnitude.
+    there as N_ℰ grows by two orders of magnitude.
 
     The fix is to conjugate the update with a bijection Γ that Gaussianises the
     prior: call this function on Γ⁻¹(x⁽ᵉ⁾) and map the result back through Γ.
@@ -479,7 +479,7 @@ def enkf_analysis(
             assembly, which is the way out when ``obs_noise`` is only positive
             *semi*-definite, since the structured route solves against
             ``obs_noise`` itself.
-        bessel: Use the 1 / (|ℰ| − 1) divisor. Defaults to ``True``, matching
+        bessel: Use the 1 / (N_ℰ − 1) divisor. Defaults to ``True``, matching
             `ensemble_kalman_gain`.
 
     Returns:
@@ -488,18 +488,18 @@ def enkf_analysis(
     Note:
         How Σ_y = Σ̂_h + Σ_ε is assembled defaults to a choice made from the
         static shapes, because the two regimes have wildly different costs.
-        With |ℰ| < D_y the gain comes from `ensemble_kalman_gain`, which keeps
-        the ensemble term low-rank and inverts an (|ℰ|, |ℰ|) Woodbury
+        With N_ℰ < D_y the gain comes from `ensemble_kalman_gain`, which keeps
+        the ensemble term low-rank and inverts an (N_ℰ, N_ℰ) Woodbury
         capacitance, the right choice for the geoscience regime of a few dozen
-        members against many observations. With |ℰ| ≥ D_y that capacitance is
-        the larger of the two (320 GB at |ℰ| = 200 000), so the (D_y, D_y) Σ_y
+        members against many observations. With N_ℰ ≥ D_y that capacitance is
+        the larger of the two (320 GB at N_ℰ = 200 000), so the (D_y, D_y) Σ_y
         is formed densely instead. Both routes solve the same system and agree
         to round-off.
 
         Shapes are the wrong criterion in two cases, which is why
         ``dense_innovation`` exists to override them:
 
-        - **A matrix-free solver.** With |ℰ| ≥ D_y and D_y still large, the
+        - **A matrix-free solver.** With N_ℰ ≥ D_y and D_y still large, the
           dense assembly allocates a (D_y, D_y) array before the solver is ever
           called, around 40 GB at D_y = 100 000 in float32, even though an
           iterative strategy could work through matvecs on the structured
@@ -508,7 +508,7 @@ def enkf_analysis(
           Σ_ε itself, so a positive *semi*-definite Σ_ε divides by zero and
           returns infinities or ``NaN`` even when Σ̂_h + Σ_ε is perfectly
           invertible, e.g. Σ_ε = diag(1, 1, 0) with ensemble anomalies spanning
-          the third observation direction. The |ℰ| < D_y path therefore requires
+          the third observation direction. The N_ℰ < D_y path therefore requires
           Σ_ε to be positive **definite**; with a singular Σ_ε, pass
           ``dense_innovation=True`` to solve the full Σ_y instead. This is not
           checked: positive semi-definiteness of an arbitrary operator is not
@@ -582,7 +582,7 @@ def enkf_analysis(
         # The factor dispatches on structure, so a DiagonalLinearOperator stays
         # diagonal and its matvec stays O(D_y). Materialising Σ_ε here would
         # allocate a dense (D_y, D_y) and cost O(D_y³), which for the low-rank
-        # branch (|ℰ| < D_y, D_y possibly enormous) would OOM before the gain is
+        # branch (N_ℰ < D_y, D_y possibly enormous) would OOM before the gain is
         # ever formed.
         #
         # Unless the gain is about to allocate that (D_y, D_y) anyway: every

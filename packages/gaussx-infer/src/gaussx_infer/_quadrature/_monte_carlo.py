@@ -21,9 +21,9 @@ class MonteCarloIntegrator(AbstractIntegrator):
     """Monte Carlo moment matching: sample, propagate, take empirical moments.
 
         x⁽ᵉ⁾ ~ 𝒩(μ_x, Σ_x),    y⁽ᵉ⁾ = g(x⁽ᵉ⁾),    e ∈ ℰ
-        μ_y = 1 / |ℰ| ∑ₑ y⁽ᵉ⁾
-        Σ_y = 1 / (|ℰ| − 1) ∑ₑ (y⁽ᵉ⁾ − μ_y)(y⁽ᵉ⁾ − μ_y)ᵀ + β I
-        Σ_xy = 1 / (|ℰ| − 1) ∑ₑ (x⁽ᵉ⁾ − μ_x)(y⁽ᵉ⁾ − μ_y)ᵀ
+        μ_y = 1 / N_ℰ ∑ₑ y⁽ᵉ⁾
+        Σ_y = 1 / (N_ℰ − 1) ∑ₑ (y⁽ᵉ⁾ − μ_y)(y⁽ᵉ⁾ − μ_y)ᵀ + β I
+        Σ_xy = 1 / (N_ℰ − 1) ∑ₑ (x⁽ᵉ⁾ − μ_x)(y⁽ᵉ⁾ − μ_y)ᵀ
 
     Algorithm:
         1. Draw the members from 𝒩(μ_x, Σ_x) through the Cholesky factor.
@@ -31,7 +31,7 @@ class MonteCarloIntegrator(AbstractIntegrator):
         3. Assemble the empirical moments and add β I to Σ_y.
 
     Attributes:
-        n_samples: Number of members |ℰ|. Default ``1000``.
+        n_samples: Number of members N_ℰ. Default ``1000``.
         regularization: Diagonal jitter β for numerical stability.
         key: PRNG key. If ``None``, uses ``jax.random.key(0)``.
 
@@ -119,9 +119,9 @@ class MonteCarloIntegrator(AbstractIntegrator):
             state: Input Gaussian 𝒩(μ_x, Σ_x).
 
         Returns:
-            Tuple ``(points, w_m, w_c)`` with P = |ℰ| = ``n_samples``. Mean
-            weights are 1 / |ℰ|; covariance weights carry the Bessel
-            correction 1 / (|ℰ| − 1).
+            Tuple ``(points, w_m, w_c)`` with P = N_ℰ = ``n_samples``. Mean
+            weights are 1 / N_ℰ; covariance weights carry the Bessel
+            correction 1 / (N_ℰ − 1).
 
         Raises:
             ValueError: If ``n_samples < 2``.
@@ -163,11 +163,11 @@ class MonteCarloIntegrator(AbstractIntegrator):
         points = input_mean[None, :] + standard_draws @ cholesky_factor.T
 
         ensemble_size = self.n_samples
-        # w_m = 1 / |ℰ|
+        # w_m = 1 / N_ℰ
         mean_weights = jnp.full(
             ensemble_size, 1.0 / ensemble_size, dtype=input_mean.dtype
         )
-        # w_c = 1 / (|ℰ| − 1)
+        # w_c = 1 / (N_ℰ − 1)
         covariance_weights = jnp.full(
             ensemble_size, 1.0 / (ensemble_size - 1), dtype=input_mean.dtype
         )

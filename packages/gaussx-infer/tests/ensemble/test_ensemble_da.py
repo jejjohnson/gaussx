@@ -1363,7 +1363,7 @@ def test_unit_weights_are_the_unweighted_filter(low_rank):
 
 @pytest.mark.parametrize("low_rank", [True, False], ids=["low_rank", "full"])
 def test_zero_weights_remove_every_observation(low_rank):
-    """w̄ = 0 and W = √ζ I: the analysis is the inflated forecast."""
+    """w̄ = 0 and W = √c_infl I: the analysis is the inflated forecast."""
     _, _, y, R_op = _rank_route_problem(12, 3)
     obs_particles = jr.normal(jr.key(0), (12, 3))
     w_mean, transform = etkf_transform(

@@ -98,7 +98,7 @@ def localized_kalman_gain(
         rho_yy: Observation-observation taper ρ_yy.
         solver: Solver strategy for the dense Σ_y; ``None`` uses structural
             dispatch.
-        bessel: Use the 1 / (|ℰ| − 1) divisor (the EnKF convention, default).
+        bessel: Use the 1 / (N_ℰ − 1) divisor (the EnKF convention, default).
 
     Returns:
         The dense localized Kalman gain G.
@@ -106,7 +106,7 @@ def localized_kalman_gain(
     Raises:
         ValueError: If the two ensembles have different sizes, or if
             ``obs_noise`` or the tapers do not match the state and observation
-            dimensions, or if ``bessel`` is set with |ℰ| < 2.
+            dimensions, or if ``bessel`` is set with N_ℰ < 2.
 
     Examples:
         Unit tapers recover the unlocalized gain:
