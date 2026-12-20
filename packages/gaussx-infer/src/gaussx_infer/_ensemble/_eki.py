@@ -125,8 +125,8 @@ def eki_step(
             positive *semi*-definite Σ_ε needs ``True``. Stochastic variant only:
             the deterministic one forms no gain, because `etkf_transform`
             supplies the mean update as well, and it solves against Σ_ε itself.
-        bessel: Use the 1 / (|ℰ| − 1) divisor. Must stay ``True`` when
-            ``deterministic``, since `etkf_transform` is 1 / (|ℰ| − 1) throughout
+        bessel: Use the 1 / (N_ℰ − 1) divisor. Must stay ``True`` when
+            ``deterministic``, since `etkf_transform` is 1 / (N_ℰ − 1) throughout
             and a mismatched gain would move the mean and the anomalies by
             inconsistent amounts.
 
@@ -248,7 +248,7 @@ def eki_step(
         mean_increment, transformed_anomalies = _etkf_increments(
             particles, obs_particles, observation, tempered_noise, 1.0, solver, True
         )
-        # x̄ = (1 / |ℰ|) ∑ₑ x⁽ᵉ⁾
+        # x̄ = (1 / N_ℰ) ∑ₑ x⁽ᵉ⁾
         particle_mean = reduce(particles, "member state -> state", "mean")
         # x̃⁽ᵉ⁾ = x⁽ᵉ⁾ − x̄
         anomalies = einx.subtract(
@@ -428,7 +428,7 @@ def tikhonov_augment(
             f"got ({prior_cov.out_size()}, {prior_cov.in_size()})."
         )
 
-    # jnp, not einx: |ℰ| = 0 returns an empty ensemble here today, and einx
+    # jnp, not einx: N_ℰ = 0 returns an empty ensemble here today, and einx
     # raises AxisSizeError on a zero-length axis.
     # h_aug(x⁽ᵉ⁾) = [h⁽ᵉ⁾, x⁽ᵉ⁾]
     obs_particles_aug = jnp.concatenate([obs_particles, particles], axis=1)
@@ -483,7 +483,7 @@ def discrepancy_step_size(
         obs_noise: Observation-error covariance Σ_ε.
         remaining: Tempering budget left, 1 − ∑ₖ Δt⁽ᵏ⁾ over the steps k already
             taken. May be traced.
-        bessel: Use the 1 / (|ℰ| − 1) divisor for σ²_𝒥. Defaults to ``True``,
+        bessel: Use the 1 / (N_ℰ − 1) divisor for σ²_𝒥. Defaults to ``True``,
             matching the rest of this module.
 
     Returns:
@@ -494,7 +494,7 @@ def discrepancy_step_size(
 
     Raises:
         ValueError: If the shapes disagree, or if ``bessel`` is set with
-            |ℰ| < 2.
+            N_ℰ < 2.
 
     Note:
         gh-230 specified both terms in the misfit of the ensemble *mean*,

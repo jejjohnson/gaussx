@@ -25,7 +25,7 @@ def ensemble_rts_step(
     where A and F are the anomalies of X_t^a and X_t+1^f, with members as rows,
     and D = X_t+1^s − X_t+1^f. This applies the smoother gain Σ_af Σ_ff⁺ of
     `rts_smoother` to each member, and no square matrix larger than the smaller
-    of |ℰ| and D_x is formed.
+    of N_ℰ and D_x is formed.
 
     F e = 0 for the constant vector e, so F has a singular value at rounding level
     that the pseudo-inverse has to drop. F⁺ comes from the singular values of F, not
@@ -41,19 +41,19 @@ def ensemble_rts_step(
         3. Contract D F⁺, then apply the result to A.
 
     Args:
-        smoothed_next: Smoothed ensemble X_t+1^s, shape (|ℰ|, D_x).
-        analysis: Analysis ensemble X_t^a, shape (|ℰ|, D_x).
+        smoothed_next: Smoothed ensemble X_t+1^s, shape (N_ℰ, D_x).
+        analysis: Analysis ensemble X_t^a, shape (N_ℰ, D_x).
         forecast_next: Forecast ensemble X_t+1^f propagated from ``analysis``,
-            shape (|ℰ|, D_x). Members must correspond across all three ensembles.
+            shape (N_ℰ, D_x). Members must correspond across all three ensembles.
         rcond: Singular values of F at or below ``rcond`` times the largest are
-            dropped. ``None`` means |ℰ| + √D_x times the machine epsilon of the
+            dropped. ``None`` means N_ℰ + √D_x times the machine epsilon of the
             dtype.
 
     Returns:
-        The smoothed ensemble X_t^s, shape (|ℰ|, D_x).
+        The smoothed ensemble X_t^s, shape (N_ℰ, D_x).
 
     Raises:
-        ValueError: If |ℰ| < 2, or if the three ensembles differ in shape.
+        ValueError: If N_ℰ < 2, or if the three ensembles differ in shape.
 
     Examples:
         A smoothed ensemble that equals the forecast leaves the analysis alone:
@@ -100,8 +100,8 @@ def ensemble_rts_step(
     scale = jnp.where(largest > 0.0, largest, 1.0)
     # D / s = (X_t+1^s − X_t+1^f) / s
     discrepancy = (smoothed_next - forecast_next) / scale
-    # Rounding an (|ℰ|, D_x) matrix leaves singular values at about ε (√|ℰ| + √D_x)
-    # relative to one near √(|ℰ| D_x), and computing them adds a few ε more, which
+    # Rounding an (N_ℰ, D_x) matrix leaves singular values at about ε (√N_ℰ + √D_x)
+    # relative to one near √(N_ℰ D_x), and computing them adds a few ε more, which
     # this bound clears at every size.
     tolerance = (
         (ensemble_size + state_size**0.5) * jnp.finfo(forecast_anomalies.dtype).eps
@@ -110,7 +110,7 @@ def ensemble_rts_step(
     )
     # (F / s)⁺
     forecast_pinv = jnp.linalg.pinv(forecast_anomalies / scale, tolerance)
-    # D F⁺ A, contracted through the smaller of |ℰ| and D_x
+    # D F⁺ A, contracted through the smaller of N_ℰ and D_x
     if ensemble_size <= state_size:
         # D F⁺
         member_weights = einsum(

@@ -12,18 +12,19 @@ def inflate_multiplicative(
 ) -> Float[Array, "J N"]:
     """Multiplicative ensemble inflation about the sample mean.
 
-        x⁽ᵉ⁾ ← x̄ + ζ (x⁽ᵉ⁾ − x̄)
+        x⁽ᵉ⁾ ← x̄ + √c_infl (x⁽ᵉ⁾ − x̄),   so   Σ̂_x ← c_infl Σ̂_x
 
     Restores the spread lost to sampling error or model collapse by scaling
-    the anomalies.
+    the anomalies by ``factor`` = √c_infl, which multiplies the sample
+    covariance by the covariance inflation c_infl.
 
     Algorithm:
         1. Take the sample mean x̄ over the members.
-        2. Scale each anomaly x⁽ᵉ⁾ − x̄ by ζ and add x̄ back.
+        2. Scale each anomaly x⁽ᵉ⁾ − x̄ by √c_infl and add x̄ back.
 
     Args:
         ensemble: Ensemble members x⁽ᵉ⁾, one row per member.
-        factor: Inflation factor ζ ≥ 1, e.g. 1.02 to 1.10.
+        factor: Anomaly scale √c_infl ≥ 1, e.g. 1.02 to 1.10.
 
     Returns:
         The inflated ensemble, with the same sample mean.
@@ -43,15 +44,15 @@ def inflate_multiplicative(
         >>> bool(jnp.allclose(inflated, ensemble))
         True
     """
-    # jnp, not einx: an empty |ℰ| or D_x returns an empty ensemble here today,
+    # jnp, not einx: an empty N_ℰ or D_x returns an empty ensemble here today,
     # and einx raises AxisSizeError on a zero-length axis.
-    # x̄ = (1 / |ℰ|) ∑ₑ x⁽ᵉ⁾
+    # x̄ = (1 / N_ℰ) ∑ₑ x⁽ᵉ⁾
     mean = jnp.mean(ensemble, axis=0, keepdims=True)
     # x̃⁽ᵉ⁾ = x⁽ᵉ⁾ − x̄
     anomalies = ensemble - mean
-    # ζ x̃⁽ᵉ⁾
+    # √c_infl x̃⁽ᵉ⁾
     scaled_anomalies = factor * anomalies
-    # x⁽ᵉ⁾ ← x̄ + ζ x̃⁽ᵉ⁾
+    # x⁽ᵉ⁾ ← x̄ + √c_infl x̃⁽ᵉ⁾
     return mean + scaled_anomalies
 
 
@@ -99,9 +100,9 @@ def inflate_rtpp(
     References:
         Zhang et al. (2004).
     """
-    # jnp, not einx: an empty |ℰ| or D_x returns an empty ensemble here today,
+    # jnp, not einx: an empty N_ℰ or D_x returns an empty ensemble here today,
     # and einx raises AxisSizeError on a zero-length axis.
-    # x̄_t|t = (1 / |ℰ|) ∑ₑ x⁽ᵉ⁾_t|t
+    # x̄_t|t = (1 / N_ℰ) ∑ₑ x⁽ᵉ⁾_t|t
     posterior_mean = jnp.mean(posterior, axis=0, keepdims=True)
     # x̃⁽ᵉ⁾_t|t = x⁽ᵉ⁾_t|t − x̄_t|t
     posterior_anomalies = posterior - posterior_mean
@@ -127,7 +128,7 @@ def inflate_rtps(
 
     Scales each posterior anomaly, per coordinate, so the analysis spread
     relaxes back toward the prior spread. σ_x is the per-coordinate ensemble
-    standard deviation with the 1 / |ℰ| divisor.
+    standard deviation with the 1 / N_ℰ divisor.
 
     Algorithm:
         1. Take the posterior sample mean and anomalies.
@@ -165,9 +166,9 @@ def inflate_rtps(
     References:
         Whitaker & Hamill (2012).
     """
-    # jnp, not einx: an empty |ℰ| or D_x returns an empty ensemble here today,
+    # jnp, not einx: an empty N_ℰ or D_x returns an empty ensemble here today,
     # and einx raises AxisSizeError on a zero-length axis.
-    # x̄_t|t = (1 / |ℰ|) ∑ₑ x⁽ᵉ⁾_t|t
+    # x̄_t|t = (1 / N_ℰ) ∑ₑ x⁽ᵉ⁾_t|t
     posterior_mean = jnp.mean(posterior, axis=0, keepdims=True)
     # x̃⁽ᵉ⁾_t|t = x⁽ᵉ⁾_t|t − x̄_t|t
     posterior_anomalies = posterior - posterior_mean

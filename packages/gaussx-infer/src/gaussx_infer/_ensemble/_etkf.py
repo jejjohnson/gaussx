@@ -30,12 +30,12 @@ def etkf_transform(
 ) -> tuple[Float[Array, " J"], Float[Array, "J J"]]:
     """Ensemble Transform Kalman Filter (ETKF) analysis weights.
 
-        Λ_w = ((|ℰ| − 1) / ζ) I + H̃ Σ_ε⁻¹ H̃ᵀ,   Σ_w = Λ_w⁻¹
-        w̄ = Σ_w H̃ Σ_ε⁻¹ r̄,   W = ((|ℰ| − 1) Σ_w)^½
+        Λ_w = ((N_ℰ − 1) / c_infl) I + H̃ Σ_ε⁻¹ H̃ᵀ,   Σ_w = Λ_w⁻¹
+        w̄ = Σ_w H̃ Σ_ε⁻¹ r̄,   W = ((N_ℰ − 1) Σ_w)^½
 
     Deterministic, perturbation-free ensemble square-root analysis in the
-    |ℰ|-dimensional ensemble space, where H̃ stacks the observation anomalies
-    h̃⁽ᵉ⁾ = h⁽ᵉ⁾ − h̄ as rows, r̄ = y − h̄ is the mean residual, ζ is the
+    N_ℰ-dimensional ensemble space, where H̃ stacks the observation anomalies
+    h̃⁽ᵉ⁾ = h⁽ᵉ⁾ − h̄ as rows, r̄ = y − h̄ is the mean residual, c_infl is the
     multiplicative ``inflation`` and W is the **symmetric** square root. With
     the state anomalies X̃ stacked as rows, the analysis ensemble is
 
@@ -43,21 +43,21 @@ def etkf_transform(
 
     The symmetric (eigendecomposition) square root is required, not a Cholesky
     factor: the observation anomalies have zero mean, so the all-ones vector is
-    an eigenvector of W with eigenvalue √ζ, which makes the transform exactly
+    an eigenvector of W with eigenvalue √c_infl, which makes the transform exactly
     mean-preserving (∑ₑ x̃⁽ᵉ⁾_t|t = 0).
 
-    Σ_ε⁻¹ is applied to the |ℰ| + 1 right-hand sides [H̃, r̄] in one `solve_rows`
+    Σ_ε⁻¹ is applied to the N_ℰ + 1 right-hand sides [H̃, r̄] in one `solve_rows`
     call, so a structured Σ_ε (diagonal, `gaussx_linalg.BlockDiag`,
     `gaussx_linalg.Kronecker`, ...) keeps its own solve and is never materialised, and a
     dense Σ_ε is factored once. The ensemble-space algebra then takes a single
     eigendecomposition Λ_w = Φ diag(γ) Φᵀ, from which Σ_w = Φ diag(1 / γ) Φᵀ and W = Φ
-    diag(√((|ℰ| − 1) / γ)) Φᵀ are read off, with no explicit inverse. Its derivative is
+    diag(√((N_ℰ − 1) / γ)) Φᵀ are read off, with no explicit inverse. Its derivative is
     taken in closed form in the eigenbasis (Daleckii-Krein), which stays finite at the
-    repeated prior eigenvalue (|ℰ| − 1) / ζ that has multiplicity |ℰ| − D_y whenever D_y
-    < |ℰ|.
+    repeated prior eigenvalue (N_ℰ − 1) / c_infl that has multiplicity N_ℰ − D_y
+    whenever D_y < N_ℰ.
 
-    Λ_w exceeds its prior term by rank at most D_y, so with D_y < |ℰ| the
-    default replaces that (|ℰ|, |ℰ|) eigendecomposition with a thin QR of H̃ and
+    Λ_w exceeds its prior term by rank at most D_y, so with D_y < N_ℰ the
+    default replaces that (N_ℰ, N_ℰ) eigendecomposition with a thin QR of H̃ and
     a (D_y, D_y) one. The two routes agree to round-off in float64, and in
     float32 the low-rank route stays finite where the other can turn non-finite
     or lose accuracy. Use
@@ -70,18 +70,18 @@ def etkf_transform(
         1. Centre the observation ensemble: H̃ and r̄ = y − h̄.
         2. Solve Σ_ε⁻¹ against [H̃, r̄] in one call.
         3. Read Σ_w and Λ_w^−½ off the spectrum of Λ_w, by either route.
-        4. Return w̄ = Σ_w H̃ Σ_ε⁻¹ r̄ and W = √(|ℰ| − 1) Λ_w^−½.
+        4. Return w̄ = Σ_w H̃ Σ_ε⁻¹ r̄ and W = √(N_ℰ − 1) Λ_w^−½.
 
     Args:
         obs_particles: Forecast ensemble h⁽ᵉ⁾ in observation space.
         y: Observation y.
         obs_noise: Observation-error covariance Σ_ε.
-        inflation: Multiplicative covariance inflation ζ ≥ 1, applied to the
-            prior term (|ℰ| − 1) / ζ.
+        inflation: Multiplicative covariance inflation c_infl ≥ 1, applied to the
+            prior term (N_ℰ − 1) / c_infl.
         solver: Solver strategy for the Σ_ε⁻¹ solves; ``None`` uses structural
             dispatch.
-        low_rank: Use the rank-D_y route when D_y < |ℰ|, where it exists.
-            ``False`` always takes the (|ℰ|, |ℰ|) eigendecomposition.
+        low_rank: Use the rank-D_y route when D_y < N_ℰ, where it exists.
+            ``False`` always takes the (N_ℰ, N_ℰ) eigendecomposition.
         obs_weights: Per-observation weights ρ ∈ [0, 1], which replace Σ_ε⁻¹ by
             D_ρ^½ Σ_ε⁻¹ D_ρ^½ with D_ρ = diag(ρ). ``None`` weights every
             observation by 1, and a value that is not positive counts as 0. The
@@ -96,14 +96,14 @@ def etkf_transform(
         ``transform @ Xp``.
 
     Raises:
-        ValueError: If |ℰ| < 2 (the prior term (|ℰ| − 1) / ζ is then zero and
+        ValueError: If N_ℰ < 2 (the prior term (N_ℰ − 1) / c_infl is then zero and
             Λ_w singular), if ``y`` or ``obs_noise`` do not match D_y, or if a
             concrete ``inflation`` is not positive.
 
     With ``obs_weights`` this is R-localization (Hunt et al. 2007): a weight
     of 1 keeps an observation, a weight of 0 removes it provided its entries are
     finite, and ρ = 0 everywhere
-    gives w̄ = 0 and W = √ζ I. For a diagonal Σ_ε the weight divides the variance,
+    gives w̄ = 0 and W = √c_infl I. For a diagonal Σ_ε the weight divides the variance,
     ρₖ / Σ_ε,kk. Applying `etkf_transform` with one row of weights per grid point
     is the local ETKF, as a `jax.vmap`.
 
@@ -125,7 +125,7 @@ def etkf_transform(
         >>> bool(jnp.allclose(transform @ jnp.ones(5), jnp.ones(5), atol=1e-4))
         True
 
-        Inflation scales that eigenvalue to √ζ:
+        Inflation scales that eigenvalue to √c_infl:
 
         >>> _, inflated = gaussx_infer.etkf_transform(
         ...     obs_particles, jnp.zeros(2), obs_noise, inflation=4.0
@@ -152,10 +152,10 @@ def etkf_transform(
     obs_anomalies, _, whitened_anomalies, whitened_residual = _whiten(
         obs_particles, y, obs_noise, solver, obs_weights
     )
-    # √(|ℰ| − 1)
+    # √(N_ℰ − 1)
     root_size = jnp.sqrt(jnp.asarray(ensemble_size - 1, dtype=obs_anomalies.dtype))
     identity = jnp.eye(ensemble_size, dtype=obs_anomalies.dtype)
-    # (|ℰ| − 1) / ζ
+    # (N_ℰ − 1) / c_infl
     prior_precision = jnp.asarray(
         (ensemble_size - 1) / inflation, dtype=obs_anomalies.dtype
     )
@@ -173,7 +173,7 @@ def etkf_transform(
             identity,
             obs_weights,
         )
-        # W = √(|ℰ| − 1) Λ_w^−½
+        # W = √(N_ℰ − 1) Λ_w^−½
         return w_mean, root_size * inverse_sqrt
 
     # --- ensemble space ---
@@ -181,7 +181,7 @@ def etkf_transform(
     obs_precision = einsum(
         obs_anomalies, whitened_anomalies, "member obs, other obs -> member other"
     )
-    # Λ_w = ((|ℰ| − 1) / ζ) I + H̃ Σ_ε⁻¹ H̃ᵀ
+    # Λ_w = ((N_ℰ − 1) / c_infl) I + H̃ Σ_ε⁻¹ H̃ᵀ
     weight_precision = prior_precision * identity + obs_precision
     weight_precision = symmetrize(weight_precision)
     # Σ_w = Λ_w⁻¹ and Λ_w^−½
@@ -197,7 +197,7 @@ def etkf_transform(
     w_mean = einsum(
         weight_covariance, projected_residual, "member other, other -> member"
     )
-    # W = √(|ℰ| − 1) Λ_w^−½
+    # W = √(N_ℰ − 1) Λ_w^−½
     transform = root_size * inverse_sqrt
     return w_mean, transform
 
@@ -213,7 +213,7 @@ def etkf_analysis(
     low_rank: bool = True,
     obs_weights: Float[Array, " M"] | None = None,
 ) -> Float[Array, "J N"]:
-    """ETKF analysis ensemble, without forming the (|ℰ|, |ℰ|) transform.
+    """ETKF analysis ensemble, without forming the (N_ℰ, N_ℰ) transform.
 
         x̄_t|t = x̄_t|t−1 + X̃ᵀ w̄,   X̃_t|t = W X̃
         x⁽ᵉ⁾_t|t = x̄_t|t + x̃⁽ᵉ⁾_t|t
@@ -221,7 +221,7 @@ def etkf_analysis(
     The deterministic counterpart of `enkf_analysis`, and the same update as
     `etkf_transform` followed by those two products, with w̄ and W as defined
     there. On the rank-D_y route W is applied by matrix-vector products, so with
-    D_y < |ℰ| one analysis costs O(|ℰ| D_y² + |ℰ| D_y D_x) and no (|ℰ|, |ℰ|) array
+    D_y < N_ℰ one analysis costs O(N_ℰ D_y² + N_ℰ D_y D_x) and no (N_ℰ, N_ℰ) array
     exists, which is what makes a large ensemble with few observations cheap. See
     `etkf_transform` for what its derivatives assume.
 
@@ -236,12 +236,12 @@ def etkf_analysis(
         obs_particles: Forecast ensemble h⁽ᵉ⁾ in observation space.
         y: Observation y.
         obs_noise: Observation-error covariance Σ_ε.
-        inflation: Multiplicative covariance inflation ζ ≥ 1, applied to the
-            prior term (|ℰ| − 1) / ζ.
+        inflation: Multiplicative covariance inflation c_infl ≥ 1, applied to the
+            prior term (N_ℰ − 1) / c_infl.
         solver: Solver strategy for the Σ_ε⁻¹ solves; ``None`` uses structural
             dispatch.
-        low_rank: Use the rank-D_y route when D_y < |ℰ|, where it exists.
-            ``False`` always takes the (|ℰ|, |ℰ|) eigendecomposition.
+        low_rank: Use the rank-D_y route when D_y < N_ℰ, where it exists.
+            ``False`` always takes the (N_ℰ, N_ℰ) eigendecomposition.
         obs_weights: Per-observation weights ρ ∈ [0, 1], which replace Σ_ε⁻¹ by
             D_ρ^½ Σ_ε⁻¹ D_ρ^½ with D_ρ = diag(ρ). ``None`` weights every
             observation by 1, and a value that is not positive counts as 0. The
@@ -254,8 +254,8 @@ def etkf_analysis(
         The analysis ensemble.
 
     Raises:
-        ValueError: If |ℰ| < 2, if ``particles`` and ``obs_particles`` disagree
-            on |ℰ|, if ``y`` or ``obs_noise`` do not match D_y, or if a concrete
+        ValueError: If N_ℰ < 2, if ``particles`` and ``obs_particles`` disagree
+            on N_ℰ, if ``y`` or ``obs_noise`` do not match D_y, or if a concrete
             ``inflation`` is not positive.
 
     Examples:
@@ -294,7 +294,7 @@ def etkf_analysis(
     mean_increment, analysis_anomalies = _etkf_increments(
         particles, obs_particles, y, obs_noise, inflation, solver, low_rank, obs_weights
     )
-    # x̄ = (1 / |ℰ|) ∑ₑ x⁽ᵉ⁾
+    # x̄ = (1 / N_ℰ) ∑ₑ x⁽ᵉ⁾
     particle_mean = reduce(particles, "member state -> state", "mean")
     # x⁽ᵉ⁾_t|t = x̄ + X̃ᵀ w̄ + x̃⁽ᵉ⁾_t|t
     return einx.add(
@@ -323,9 +323,9 @@ def _etkf_increments(
         obs_particles: Forecast ensemble h⁽ᵉ⁾ in observation space.
         y: Observation y.
         obs_noise: Observation-error covariance Σ_ε.
-        inflation: Multiplicative covariance inflation ζ.
+        inflation: Multiplicative covariance inflation c_infl.
         solver: Solver strategy for the Σ_ε⁻¹ solves.
-        low_rank: Use the rank-D_y route when D_y < |ℰ|.
+        low_rank: Use the rank-D_y route when D_y < N_ℰ.
         obs_weights: Per-observation weights ρ, or ``None`` for 1.
 
     Returns:
@@ -338,7 +338,7 @@ def _etkf_increments(
             "particles and obs_particles must share the same ensemble size, "
             f"got J={particles.shape[0]} and J={ensemble_size}."
         )
-    # x̄ = (1 / |ℰ|) ∑ₑ x⁽ᵉ⁾
+    # x̄ = (1 / N_ℰ) ∑ₑ x⁽ᵉ⁾
     particle_mean = reduce(particles, "member state -> state", "mean")
     # x̃⁽ᵉ⁾ = x⁽ᵉ⁾ − x̄
     anomalies = einx.subtract(
@@ -349,7 +349,7 @@ def _etkf_increments(
         obs_anomalies, _, whitened_anomalies, whitened_residual = _whiten(
             obs_particles, y, obs_noise, solver, obs_weights
         )
-        # (|ℰ| − 1) / ζ
+        # (N_ℰ − 1) / c_infl
         prior_precision = jnp.asarray(
             (ensemble_size - 1) / inflation, dtype=obs_anomalies.dtype
         )
@@ -365,7 +365,7 @@ def _etkf_increments(
             anomalies,
             obs_weights,
         )
-        # W X̃ = √(|ℰ| − 1) Λ_w^−½ X̃
+        # W X̃ = √(N_ℰ − 1) Λ_w^−½ X̃
         root_size = jnp.sqrt(jnp.asarray(ensemble_size - 1, dtype=anomalies.dtype))
         analysis_anomalies = root_size * inverse_sqrt_anomalies
     else:
@@ -400,11 +400,11 @@ def _check_etkf_inputs(
         obs_particles: Forecast ensemble h⁽ᵉ⁾ in observation space.
         y: Observation y.
         obs_noise: Observation-error covariance Σ_ε.
-        inflation: Multiplicative covariance inflation ζ.
+        inflation: Multiplicative covariance inflation c_infl.
         obs_weights: Per-observation weights ρ, or ``None`` for 1.
 
     Raises:
-        ValueError: If |ℰ| < 2, if ``y``, ``obs_noise`` or ``obs_weights`` do not
+        ValueError: If N_ℰ < 2, if ``y``, ``obs_noise`` or ``obs_weights`` do not
             match D_y, if ``inflation`` is not a scalar, or if a concrete one is
             not positive.
     """
@@ -428,11 +428,11 @@ def _check_etkf_inputs(
 
 
 def _use_low_rank(low_rank: bool, ensemble_size: int, obs_size: int) -> bool:
-    """Whether to take the rank-D_y route, which exists only when D_y < |ℰ|.
+    """Whether to take the rank-D_y route, which exists only when D_y < N_ℰ.
 
     Args:
         low_rank: The caller's choice.
-        ensemble_size: Ensemble size |ℰ|.
+        ensemble_size: Ensemble size N_ℰ.
         obs_size: Observation size D_y.
 
     Returns:
@@ -478,7 +478,7 @@ def _whiten(
     )
     # D_ρ^½ r̄
     mean_residual = root_weights * unweighted_residual
-    # [H̃, r̄]: all |ℰ| + 1 right-hand sides at once, so a dense Σ_ε is factored
+    # [H̃, r̄]: all N_ℰ + 1 right-hand sides at once, so a dense Σ_ε is factored
     # once and a structured Σ_ε is never densified.
     right_hand_sides = jnp.vstack([obs_anomalies, mean_residual])
     # Σ_ε⁻¹ [H̃, r̄]
@@ -493,13 +493,13 @@ def _anomalies_and_residual(
     """H̃ and r̄, with no weights.
 
     Args:
-        obs_particles: Observation ensemble, shape (|ℰ|, D_y).
+        obs_particles: Observation ensemble, shape (N_ℰ, D_y).
         y: Observation y.
 
     Returns:
         Tuple ``(obs_anomalies, mean_residual)``.
     """
-    # h̄ = (1 / |ℰ|) ∑ₑ h⁽ᵉ⁾
+    # h̄ = (1 / N_ℰ) ∑ₑ h⁽ᵉ⁾
     obs_mean = reduce(obs_particles, "member obs -> obs", "mean")
     # h̃⁽ᵉ⁾ = h⁽ᵉ⁾ − h̄
     obs_anomalies = einx.subtract(
@@ -539,7 +539,7 @@ def _inverse_and_inverse_sqrt(
     The custom JVP exists for the same reason as `dense_symmetric_sqrt`'s:
     differentiating through `jax.numpy.linalg.eigh` divides by eigenvalue gaps
     and is non-finite at a repeated eigenvalue, which `etkf_transform`'s
-    ensemble-space precision always has when D_y < |ℰ| − 1. See
+    ensemble-space precision always has when D_y < N_ℰ − 1. See
     `_inverse_and_inverse_sqrt_jvp` for the gap-free derivative.
 
     A has every eigenvalue at or above ``floor``, which rounding can undershoot,
@@ -747,7 +747,7 @@ def _low_rank_apply(
     mode_values: Float[Array, " R"],
     rhs: Float[Array, "J C"],
 ) -> Float[Array, "J C"]:
-    """f(Λ_w) B = U diag(f(c + λ)) Uᵀ B + f(c) P B, no (|ℰ|, |ℰ|) array.
+    """f(Λ_w) B = U diag(f(c + λ)) Uᵀ B + f(c) P B, no (N_ℰ, N_ℰ) array.
 
     The two components are applied apart: f(c) B + U diag(f(c + λ) − f(c)) Uᵀ B
     is the same in exact arithmetic, but it cancels once λ / c reaches about
@@ -755,7 +755,7 @@ def _low_rank_apply(
 
     Args:
         basis: Orthonormal U.
-        prior_value: f(c), for the prior term c = (|ℰ| − 1) / ζ.
+        prior_value: f(c), for the prior term c = (N_ℰ − 1) / c_infl.
         mode_values: f(c + λ) on each mode.
         rhs: Right-hand sides B, one per column.
 
@@ -792,11 +792,11 @@ def _low_rank_route(
     Args:
         obs_noise: Observation-error covariance Σ_ε.
         solver: Solver strategy for the Σ_ε⁻¹ solves.
-        obs_particles: Observation ensemble, shape (|ℰ|, D_y).
+        obs_particles: Observation ensemble, shape (N_ℰ, D_y).
         y: Observation y.
         whitened_anomalies: Σ_ε⁻¹ D_ρ^½ H̃ᵀ, stacked as rows.
         whitened_residual: Σ_ε⁻¹ D_ρ^½ r̄.
-        prior_precision: The prior term c = (|ℰ| − 1) / ζ.
+        prior_precision: The prior term c = (N_ℰ − 1) / c_infl.
         anomaly_rhs: Right-hand sides B of Λ_w^−½, one per column.
         obs_weights: Per-observation weights ρ, or ``None`` for 1.
 
@@ -849,7 +849,7 @@ def _low_rank_matmul(
         unweighted_residual: r̄ before the weights, read only by the derivative.
         whitened_anomalies: Σ_ε⁻¹ D_ρ^½ H̃ᵀ, stacked as rows.
         whitened_residual: Σ_ε⁻¹ D_ρ^½ r̄.
-        prior_precision: The prior term c = (|ℰ| − 1) / ζ.
+        prior_precision: The prior term c = (N_ℰ − 1) / c_infl.
         anomaly_rhs: Right-hand sides B of Λ_w^−½, one per column.
         root_weights: D_ρ^½.
 
@@ -901,7 +901,7 @@ def _deflate_strong_modes(
     Args:
         obs_anomalies: Observation anomalies H̃, stacked as rows.
         whitened_anomalies: Σ_ε⁻¹ H̃ᵀ, stacked as rows.
-        prior_precision: The prior term c = (|ℰ| − 1) / ζ.
+        prior_precision: The prior term c = (N_ℰ − 1) / c_infl.
         whitened_residual: ρ = Σ_ε⁻¹ r̄.
         basis: Orthonormal U.
         excess: λ, ascending, with H̃ Σ_ε⁻¹ H̃ᵀ = U diag(λ) Uᵀ.
@@ -963,7 +963,7 @@ def _analysis_residual(
     Args:
         obs_anomalies: Observation anomalies H̃, stacked as rows.
         whitened_anomalies: Σ_ε⁻¹ H̃ᵀ, stacked as rows.
-        prior_precision: The prior term c = (|ℰ| − 1) / ζ.
+        prior_precision: The prior term c = (N_ℰ − 1) / c_infl.
         whitened_residual: ρ = Σ_ε⁻¹ r̄.
         basis: Orthonormal U.
         excess: λ, with H̃ Σ_ε⁻¹ H̃ᵀ = U diag(λ) Uᵀ.
