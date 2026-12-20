@@ -784,7 +784,7 @@ them.
 | `ledoit_wolf_shrinkage` | `gaussx-infer` | function | Ledoit-Wolf shrinkage of an ensemble covariance, without forming it. |
 | `ensemble_kalman_gain` | `gaussx-infer` | function | Kalman gain from an ensemble and its image in observation space. |
 | `enkf_analysis` | `gaussx-infer` | function | Stochastic (perturbed-observation) ensemble Kalman analysis step. |
-| `etkf_analysis` | `gaussx-infer` | function | ETKF analysis ensemble, without forming the (\|ℰ\|, \|ℰ\|) transform. |
+| `etkf_analysis` | `gaussx-infer` | function | ETKF analysis ensemble, without forming the (N_ℰ, N_ℰ) transform. |
 | `etkf_transform` | `gaussx-infer` | function | Ensemble Transform Kalman Filter (ETKF) analysis weights. |
 | `ensemble_rts_step` | `gaussx-infer` | function | One backward step of the ensemble Rauch-Tung-Striebel smoother. |
 
