@@ -5,7 +5,7 @@ description: Add a solver strategy (how a solve or log-determinant is computed â
 
 # Add a solver strategy or preconditioner
 
-Read contract 2 ("Solver strategies") in `AGENTS.md`. A strategy changes
+Read contract 2 ("Solver strategies") in `.claude/rules/code.md`. A strategy changes
 *how* a solve or logdet is computed, never *what*: any code that takes
 `solver=` must give the same answer, to tolerance, with every strategy.
 

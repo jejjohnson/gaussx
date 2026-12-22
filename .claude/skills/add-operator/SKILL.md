@@ -5,7 +5,7 @@ description: Add a structured linear operator to gaussx (Layer 1) — a lineax A
 
 # Add a gaussx operator
 
-Read "What gaussx is built on" and "The three contracts" in `AGENTS.md`
+Read "What gaussx is built on" in `.claude/rules/code.md` and "The three contracts" in `.claude/rules/code.md`
 first; this skill is the step-by-step for contract 1. An operator touches
 about eight places, and the fast-lane tests fail on each one you miss.
 
@@ -54,7 +54,7 @@ about eight places, and the fast-lane tests fail on each one you miss.
   such as `ToeplitzCholesky`, `SparseOperator` and `SpectralFunction`,
   register in their own module; follow whichever pattern avoids an import
   cycle.)
-- A new structure tag goes in `gaussx/_tags.py` (a `_Tag` singleton with an
+- A new structure tag goes in `packages/gaussx-linalg/src/gaussx_linalg/_tags.py` (a `_Tag` singleton with an
   attribute docstring, plus an `is_*` singledispatch predicate registered
   for the class).
 
