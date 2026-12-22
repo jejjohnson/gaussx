@@ -6,13 +6,15 @@ what gaussx is built on, "reuse before you write", the three contracts, the
 tests that enforce them, commands, the pre-commit checklist, git and PR
 rules).
 
+Rules that matter only for some files are in `.claude/rules/`; `AGENTS.md` has the table of which file to read before you change what.
+
 The essentials, in case you only read this file:
 
 - Three packages under `packages/` (`gaussx-sketch`, `gaussx-linalg`, `gaussx-infer`) and the re-export `gaussx`: private subpackages by layer (`_primitives`,
   `_operators`, `_strategies`, `_gaussians`, `_gp`, `_ssm`, …), public
   API in `gaussx.__all__`. Search [`docs/capabilities.md`](../docs/capabilities.md)
   before writing a helper.
-- Keep the three contracts in `AGENTS.md`:
+- Keep the three contracts in `.claude/rules/code.md`:
   - **operators** are `lineax.AbstractLinearOperator`s with their lineax and
     gaussx predicates registered, an `isinstance` fast path per primitive
     that never densifies, a row in the dispatch table and a case in the
@@ -26,7 +28,7 @@ The essentials, in case you only read this file:
   `uv run poe typecheck`; `uv run poe capabilities` after a public API change.
 - Step-by-step recipes (add an operator, a fast path, a strategy, a recipe;
   deprecate; pre-PR check; review) are plain Markdown in
-  `.claude/skills/<name>/SKILL.md`; the "Recipes" table in `AGENTS.md` lists
-  them. Follow the matching one.
+  `.claude/skills/<name>/SKILL.md`. Follow the
+  matching one.
 - Path-scoped standards live in `.github/instructions/`; code review follows
   [`CODE_REVIEW.md`](../CODE_REVIEW.md).

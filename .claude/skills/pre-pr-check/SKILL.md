@@ -5,7 +5,7 @@ description: Run gaussx's full pre-PR verification — lint and format on the wh
 
 # Pre-PR check
 
-Run from the repo root and fix what fails before committing. Report results
+Run from the repo root once, before the pull request, and fix what fails. While you fix it, re-run only what failed; do not repeat a check that passed on the same files. Report results
 honestly: what ran, what passed, what was skipped and why.
 
 ## Always

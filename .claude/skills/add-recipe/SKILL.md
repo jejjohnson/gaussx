@@ -34,7 +34,7 @@ gaussx exists to exploit.
   `schur_complement`, `safe_cholesky`, `symmetrize`, `solve_columns`; and
   the existing Layer 2 helpers (`gaussian_log_prob`, `gaussian_kl`,
   `conditional`, `sample_mvn`, `joseph_update`). Search the "Reuse before you
-  write" table in `AGENTS.md` before each one you are tempted to write.
+  write" table in `.claude/rules/code.md` before each one you are tempted to write.
 - Take `solver: AbstractSolverStrategy | None = None` where the recipe
   solves or computes a logdet, and route it with `dispatch_solve` /
   `dispatch_logdet`, so users can swap in CG / BBMM.

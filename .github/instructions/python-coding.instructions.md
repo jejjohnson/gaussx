@@ -22,7 +22,7 @@ applyTo: "src/**/*.py,tests/**/*.py,docs/notebooks/**/*.py"
 ## Package Preferences
 
 No new runtime dependency without discussion; build on what gaussx already
-depends on (see "What gaussx is built on" in `AGENTS.md`).
+depends on (see "What gaussx is built on" in `.claude/rules/code.md`).
 
 | Purpose | Preferred Package |
 |---------|-------------------|
@@ -37,7 +37,7 @@ depends on (see "What gaussx is built on" in `AGENTS.md`).
 
 ## JAX
 
-Keep the three contracts in `AGENTS.md`: pure functions, explicit PRNG keys,
+Keep the three contracts in `.claude/rules/code.md`: pure functions, explicit PRNG keys,
 the input dtype preserved, no Python control flow on traced values, runtime
 checks on traced values through `eqx.error_if`, and lineax operators with
 their predicates registered.

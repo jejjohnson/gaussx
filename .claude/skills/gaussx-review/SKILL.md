@@ -1,6 +1,6 @@
 ---
 name: gaussx-review
-description: Review a change or pull request in gaussx against the repo's own rules — CODE_REVIEW.md, the three contracts in AGENTS.md (operators, solver strategies, JAX numerics), reuse of gaussx / lineax / matfree primitives, and numerical correctness. Use when asked to review a diff, branch or PR in this repo.
+description: Review a change or pull request in gaussx against the repo's own rules — CODE_REVIEW.md, the three contracts in .claude/rules/code.md (operators, solver strategies, JAX numerics), reuse of gaussx / lineax / matfree primitives, and numerical correctness. Use when asked to review a diff, branch or PR in this repo.
 ---
 
 # Review a gaussx change
@@ -14,7 +14,7 @@ description: Review a change or pull request in gaussx against the repo's own ru
    subagents can run in parallel). It traces traced-value control flow,
    dtype promotion, densified fast paths, PRNG handling, gradients and
    tolerances.
-4. **Contracts** — check "The three contracts" in `AGENTS.md` for every new
+4. **Contracts** — check "The three contracts" in `.claude/rules/code.md` for every new
    or changed operator, strategy, primitive branch or recipe:
    - operator: lineax interface, every predicate and
      `register_lineax_structure_functions` registered, fast paths that never
