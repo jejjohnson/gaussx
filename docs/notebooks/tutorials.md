@@ -47,79 +47,123 @@ gaussx adds more structures and the questions a Gaussian asks, and each of its o
 
 Two more libraries do much of the work: [matfree](https://github.com/pnkraemer/matfree) for Lanczos iterations and random probes, and [Equinox](https://github.com/patrick-kidger/equinox) for the modules that hold it all.
 
+(gx-levels-roles)=
+## Levels and roles
+
+The whole series is one sentence: **take the matrix inside a Gaussian, say what you know about it, and answer your question in the way that knowledge allows.**
+Every chapter opens one word of that sentence, and every notebook opens one word of its chapter.
+So each entry in the contents carries a level and a role, and a notebook also says what you call in it.
+
+**The level is how deep you have opened the method.**
+Level 1 runs all of it on one problem, which is what chapter 1 and the three applications of Part VI do.
+Level 2 opens one piece, and level 3 opens one piece of that.
+
+**The role is the job a piece does for the entry above it**, named as a part of speech after GeoStack's [role ladder](https://github.com/jejjohnson/geostack/blob/main/plugins/geostack/skills/role-ladder/SKILL.md).
+
+| Role | It answers | Chapters | Example |
+| --- | --- | --- | --- |
+| noun | what is it about? | [2](#gx-ch2), [11](#gx-ch11), [14](#gx-ch14) | an operator, a covariance from an ensemble |
+| adjective | what is it like, and what does that allow? | [5](#gx-ch5) to [7](#gx-ch7) | separable, sparse, stationary |
+| verb | what is done? | [3](#gx-ch3), [12](#gx-ch12), [13](#gx-ch13) | condition, fuse, filter |
+| adverb | how, and what could you swap? | [4](#gx-ch4), [8](#gx-ch8) to [10](#gx-ch10) | by conjugate gradients, through a sketch |
+| sentence | what does the whole thing do? | [1](#gx-ch1), [15](#gx-ch15) to [17](#gx-ch17) | a gridded record with its gaps filled |
+
+The roles follow the parts.
+Part II is about adjectives: each chapter takes one property of the matrix, and its notebooks open the operators that have it.
+The covariance of sea-surface height on a full grid is a noun, and "separable in space and time" is the adjective that lets [5.1](#gx-ch5) solve it one axis at a time.
+Parts III and IV are mostly adverbs: the question stays the same and only the way of answering it changes.
+
+**What you call is the main object you import, and its rung on the same ladder.**
+The two can differ because a role looks up at the chapter above it, whereas a rung stays with the object wherever it is used.
+[5.3](#gx-ch5) is a noun (a simple matrix plus a few directions), but what you call is `low_rank_plus_diag`, which builds one.
+
+| Rung | What it is | Same word as |
+| --- | --- | --- |
+| structure | what the calls act on, such as a Kronecker product | noun |
+| primitive | one call on it | verb |
+| strategy | settings that say how to compute | adverb |
+| model | an object that holds meaning and state | noun phrase |
+| algorithm | a method over models, as one function | sentence |
+| setup | builds a structure or a model's state once, beside the ladder | none |
+
+A dash means that the row names nothing from gaussx.
+Where a row names several objects, the column gives the one that carries the notebook's idea.
+
 (gx-contents-tree)=
 ## The contents
 
+The columns on the left are the level, the status, the role and the rung of what you call: ✓ a notebook covers it today, ◐ part of it exists, ○ it is still to be written.
+
 ```text
-Gaussians and their matrices (48)
-├── I · One Gaussian, five questions (11): what do you need from a covariance?
-│   ├── 1  The matrix inside
-│   │   ├── 1.1  One log-density, and where the time goes
-│   │   └── 1.2  Five questions, and why none of them is "invert it"
-│   ├── 2  A matrix is something you multiply by: lineax
-│   │   ├── 2.1  An operator, not an array: diagonals, blocks, Jacobians, functions
-│   │   ├── 2.2  Say what you know: tags, and one solve that picks the algorithm
-│   │   ├── 2.3  Differentiate the answer, not the algorithm
-│   │   └── 2.4  Write your own operator, and what gaussx adds
-│   ├── 3  The Gaussian as algebra
-│   │   ├── 3.1  Marginalise and condition: the Schur complement
-│   │   ├── 3.2  Fuse evidence: natural parameters simply add
-│   │   └── 3.3  What did you learn? Entropy, KL, degrees of freedom
-│   └── 4  On a real computer
-│       ├── 4.1  When Cholesky fails: conditioning and jitter
-│       └── 4.2  Half the digits: what float32 breaks, and how to keep it
-├── II · Exact (11): what does the matrix know about itself?
-│   ├── 5  It is made of small pieces
-│   │   ├── 5.1  Products: Kronecker
-│   │   ├── 5.2  Sums of products: noise, grid Laplacians, two terms at once
-│   │   └── 5.3  Simple plus a few directions: Woodbury
-│   ├── 6  It only knows its neighbours
-│   │   ├── 6.1  A chain: tridiagonal and block-tridiagonal
-│   │   ├── 6.2  Any graph: sparse Cholesky, analyse once and factor often
-│   │   ├── 6.3  Variances without the inverse: selected inversion
-│   │   ├── 6.4  Singular on purpose: grounding, and counting trees
-│   │   └── 6.5  Fix part of the answer: known values and constraints
-│   └── 7  It is the same everywhere
-│       ├── 7.1  Toeplitz and circulant: solve and draw by FFT
-│       ├── 7.2  Diagonalise once, then take any function of it
-│       └── 7.3  Almost regular: masks, holes and interpolation
-├── III · Products only: the black box (9): what if all you can do is multiply?
-│   ├── 8  Solve
-│   │   ├── 8.1  Conjugate gradients: how many steps, and many right-hand sides at once
-│   │   ├── 8.2  Preconditioners: solve an easier problem first
-│   │   ├── 8.3  Not positive, not square: MINRES and LSMR
-│   │   ├── 8.4  Coarse to fine: multigrid
-│   │   └── 8.5  How wrong is the answer? BayesCG
-│   └── 9  The other four questions
-│       ├── 9.1  Traces and diagonals from random probes, with error bars
-│       ├── 9.2  BBMM: solve, log-determinant and gradient from one run of CG
-│       ├── 9.3  Draws without a square root
-│       └── 9.4  A few eigenvectors: the directions that matter
-├── IV · Sketches (5): what if it is too big to keep?
-│   ├── 10 Shrink the problem
-│   │   ├── 10.1 A random matrix that keeps lengths
-│   │   └── 10.2 Tall least squares: sketch and solve, or sketch and precondition
-│   └── 11 Shrink the matrix
-│       ├── 11.1 Randomised SVD: the patterns in a long record
-│       ├── 11.2 Nyström and pivoted Cholesky: a covariance from a few columns
-│       └── 11.3 Keep real columns: which stations tell you the rest?
-├── V · Move it (9): where does the covariance go next?
-│   ├── 12 Through a function
-│   │   ├── 12.1 Forward: linearise, sigma points, quadrature, Monte Carlo
-│   │   └── 12.2 Backward: Gauss–Newton, and the posterior it leaves
-│   ├── 13 Through time
-│   │   ├── 13.1 Push, fuse, repeat: the Kalman filter and smoother
-│   │   ├── 13.2 The whole chain as one sparse matrix
-│   │   ├── 13.3 Keep it positive: square-root filters
-│   │   ├── 13.4 All times at once: the parallel filter
-│   │   ├── 13.5 When the gain settles: the steady state, by doubling
-│   │   └── 13.6 Between observations: discretise, interpolate, draw paths
-│   └── 14 From samples
-│       └── 14.1 A covariance from a few members: low rank and shrinkage
-└── VI · Put it to work (3)
-    ├── 15 Land:       15.1 Filling the gaps in a gridded record
-    ├── 16 Atmosphere: 16.1 An analysis with a million unknowns
-    └── 17 Ocean:      17.1 Patterns in a record too big for memory
+L1    sentence                Gaussians and their matrices (48)
+                              ├── I · One Gaussian, five questions (11): what do you need from a covariance?
+L1    sentence                │   ├── 1  The matrix inside
+L2  ◐ verb         primitive  │   │   ├── 1.1  One log-density, and where the time goes
+L2  ○ noun         primitive  │   │   └── 1.2  Five questions, and why none of them is "invert it"
+L2    noun                    │   ├── 2  A matrix is something you multiply by: lineax
+L3  ◐ noun         setup      │   │   ├── 2.1  An operator, not an array: diagonals, blocks, Jacobians, functions
+L3  ◐ adjective    primitive  │   │   ├── 2.2  Say what you know: tags, and one solve that picks the algorithm
+L3  ◐ verb         primitive  │   │   ├── 2.3  Differentiate the answer, not the algorithm
+L3  ○ noun                    │   │   └── 2.4  Write your own operator, and what gaussx adds
+L2    verb                    │   ├── 3  The Gaussian as algebra
+L3  ◐ verb         primitive  │   │   ├── 3.1  Marginalise and condition: the Schur complement
+L3  ✓ verb         model      │   │   ├── 3.2  Fuse evidence: natural parameters simply add
+L3  ◐ verb         primitive  │   │   └── 3.3  What did you learn? Entropy, KL, degrees of freedom
+L2    adverb                  │   └── 4  On a real computer
+L3  ○ adverb       primitive  │       ├── 4.1  When Cholesky fails: conditioning and jitter
+L3  ○ adverb       primitive  │       └── 4.2  Half the digits: what float32 breaks, and how to keep it
+                              ├── II · Exact (11): what does the matrix know about itself?
+L2    adjective               │   ├── 5  It is made of small pieces
+L3  ✓ noun         structure  │   │   ├── 5.1  Products: Kronecker
+L3  ○ noun         structure  │   │   ├── 5.2  Sums of products: noise, grid Laplacians, two terms at once
+L3  ✓ noun         setup      │   │   └── 5.3  Simple plus a few directions: Woodbury
+L2    adjective               │   ├── 6  It only knows its neighbours
+L3  ○ noun         structure  │   │   ├── 6.1  A chain: tridiagonal and block-tridiagonal
+L3  ○ verb         primitive  │   │   ├── 6.2  Any graph: sparse Cholesky, analyse once and factor often
+L3  ○ verb         primitive  │   │   ├── 6.3  Variances without the inverse: selected inversion
+L3  ○ adjective    model      │   │   ├── 6.4  Singular on purpose: grounding, and counting trees
+L3  ○ verb         primitive  │   │   └── 6.5  Fix part of the answer: known values and constraints
+L2    adjective               │   └── 7  It is the same everywhere
+L3  ○ noun         structure  │       ├── 7.1  Toeplitz and circulant: solve and draw by FFT
+L3  ○ verb         structure  │       ├── 7.2  Diagonalise once, then take any function of it
+L3  ○ noun         structure  │       └── 7.3  Almost regular: masks, holes and interpolation
+                              ├── III · Products only: the black box (9): what if all you can do is multiply?
+L2    adverb                  │   ├── 8  Solve
+L3  ◐ adverb       strategy   │   │   ├── 8.1  Conjugate gradients: how many steps, and many right-hand sides at once
+L3  ◐ adverb       strategy   │   │   ├── 8.2  Preconditioners: solve an easier problem first
+L3  ○ adverb       strategy   │   │   ├── 8.3  Not positive, not square: MINRES and LSMR
+L3  ○ adverb       strategy   │   │   ├── 8.4  Coarse to fine: multigrid
+L3  ○ adverb       strategy   │   │   └── 8.5  How wrong is the answer? BayesCG
+L2    adverb                  │   └── 9  The other four questions
+L3  ○ verb         primitive  │       ├── 9.1  Traces and diagonals from random probes, with error bars
+L3  ◐ adverb       strategy   │       ├── 9.2  BBMM: solve, log-determinant and gradient from one run of CG
+L3  ○ verb         primitive  │       ├── 9.3  Draws without a square root
+L3  ○ verb         primitive  │       └── 9.4  A few eigenvectors: the directions that matter
+                              ├── IV · Sketches (5): what if it is too big to keep?
+L2    adverb                  │   ├── 10 Shrink the problem
+L3  ○ noun         structure  │   │   ├── 10.1 A random matrix that keeps lengths
+L3  ○ adverb       strategy   │   │   └── 10.2 Tall least squares: sketch and solve, or sketch and precondition
+L2    noun                    │   └── 11 Shrink the matrix
+L3  ○ verb         primitive  │       ├── 11.1 Randomised SVD: the patterns in a long record
+L3  ○ noun         primitive  │       ├── 11.2 Nyström and pivoted Cholesky: a covariance from a few columns
+L3  ○ verb         primitive  │       └── 11.3 Keep real columns: which stations tell you the rest?
+                              ├── V · Move it (9): where does the covariance go next?
+L2    verb                    │   ├── 12 Through a function
+L3  ✓ adverb       strategy   │   │   ├── 12.1 Forward: linearise, sigma points, quadrature, Monte Carlo
+L3  ○ verb         setup      │   │   └── 12.2 Backward: Gauss–Newton, and the posterior it leaves
+L2    verb                    │   ├── 13 Through time
+L3  ✓ verb         algorithm  │   │   ├── 13.1 Push, fuse, repeat: the Kalman filter and smoother
+L3  ◐ noun         structure  │   │   ├── 13.2 The whole chain as one sparse matrix
+L3  ○ adverb       primitive  │   │   ├── 13.3 Keep it positive: square-root filters
+L3  ✓ adverb       algorithm  │   │   ├── 13.4 All times at once: the parallel filter
+L3  ○ adverb       algorithm  │   │   ├── 13.5 When the gain settles: the steady state, by doubling
+L3  ○ verb         primitive  │   │   └── 13.6 Between observations: discretise, interpolate, draw paths
+L2    noun                    │   └── 14 From samples
+L3  ◐ noun         setup      │       └── 14.1 A covariance from a few members: low rank and shrinkage
+                              └── VI · Put it to work (3)
+L1  ○ sentence     model          ├── 15 Land:       15.1 Filling the gaps in a gridded record
+L1  ○ sentence     algorithm      ├── 16 Atmosphere: 16.1 An analysis with a million unknowns
+L1  ○ sentence     primitive      └── 17 Ocean:      17.1 Patterns in a record too big for memory
 ```
 
 (gx-course)=
@@ -174,6 +218,8 @@ With that in hand it goes through what Gaussians are for, conditioning and combi
 (gx-ch1)=
 ### 1 · The matrix inside
 
+**Level 1 · sentence.** The whole question on one Gaussian: what you ask of its matrix, and what each answer costs.
+
 **ELI5.**
 You have thermometers in a hundred towns, and you know that nearby towns tend to be warm together.
 Someone shows you a list of a hundred temperatures and asks if it looks like a normal day.
@@ -199,13 +245,15 @@ It answers each of them twice, once through the inverse and once directly, and c
 - A draw: $\vect{x} = \gvect{\mu} + \mat{L} \vect{z}$ with $\vect{z} \sim \mathcal{N}(\vect{0}, \mat{I})$
 - The price: $\frac{1}{3} N^3$ operations and $8 N^2$ bytes in float64, so a million variables need 8 terabytes
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 1.1 | One log-density, and where the time goes | a joint score against one score per town, the solve and the log-determinant, time and memory against $N$ | exists in part, [quickstart](../quickstart.md), [sugar operations](sugar_ops.ipynb) + new |
-| 1.2 | Five questions, and why none of them is "invert it" | solve, log-determinant, square root, diagonal and eigenvectors, each with and without the inverse | new, on `solve`, `logdet`, `cholesky`, `diag_inv`, `eig` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1.1 | One log-density, and where the time goes | verb | `gaussian_log_prob` (primitive) | a joint score against one score per town, the solve and the log-determinant, time and memory against $N$ | exists in part, [quickstart](../quickstart.md), [sugar operations](sugar_ops.ipynb) + new |
+| 1.2 | Five questions, and why none of them is "invert it" | noun | `solve` (primitive) | solve, log-determinant, square root, diagonal and eigenvectors, each with and without the inverse | new, on `solve`, `logdet`, `cholesky`, `diag_inv`, `eig` |
 
 (gx-ch2)=
 ### 2 · A matrix is something you multiply by
+
+**Level 2 · noun.** The operator, which is what every later chapter acts on.
 
 **ELI5.**
 You want to blur a photo.
@@ -246,12 +294,12 @@ The last writes a new operator in a few lines and gives it to every solver in th
 - Derivative of a log-determinant: $\mathrm{d} \log \det \mat{A} = \mathrm{tr}(\mat{A}^{-1} \mathrm{d}\mat{A})$
 - Derivative of a function of a matrix (Daleckii–Krein): $\mathrm{d} f(\mat{A}) = \mat{U} (\mat{F} \circ \mat{U}^\top \mathrm{d}\mat{A} \mat{U}) \mat{U}^\top$ with $F_{ij} = \frac{f(\gamma_i) - f(\gamma_j)}{\gamma_i - \gamma_j}$, or $f'(\gamma_i)$ where the two are equal
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 2.1 | An operator, not an array: diagonals, blocks, Jacobians, functions | one interface for a table, a rule and a derivative, lazy sums and products, memory against a dense array | exists in part, [basics](basics.ipynb), [operator zoo](operator_zoo.ipynb) + new, on `as_linear_operator`, `BlockDiag` |
-| 2.2 | Say what you know: tags, and one solve that picks the algorithm | a tag as a promise, what a false one does, the solver as an argument | exists in part, [solver strategies](solver_strategies.ipynb) + new, on `linear_solve`, `AutoSolver`, `LineaxSolver` |
-| 2.3 | Differentiate the answer, not the algorithm | implicit gradients, the log-determinant and its inverse, repeated eigenvalues, memory against unrolling | exists in part, [differentiating through solve](differentiating_solve.ipynb) + new, on `logdet`, `matrix_function` |
-| 2.4 | Write your own operator, and what gaussx adds | the methods lineax asks for, telling it which properties hold, checking against a dense copy, where a fast path goes | new, on `lineax.AbstractLinearOperator` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 2.1 | An operator, not an array: diagonals, blocks, Jacobians, functions | noun | `as_linear_operator` (setup) | one interface for a table, a rule and a derivative, lazy sums and products, memory against a dense array | exists in part, [basics](basics.ipynb), [operator zoo](operator_zoo.ipynb) + new, on `as_linear_operator`, `BlockDiag` |
+| 2.2 | Say what you know: tags, and one solve that picks the algorithm | adjective | `linear_solve` (primitive) | a tag as a promise, what a false one does, the solver as an argument | exists in part, [solver strategies](solver_strategies.ipynb) + new, on `linear_solve`, `AutoSolver`, `LineaxSolver` |
+| 2.3 | Differentiate the answer, not the algorithm | verb | `logdet` (primitive) | implicit gradients, the log-determinant and its inverse, repeated eigenvalues, memory against unrolling | exists in part, [differentiating through solve](differentiating_solve.ipynb) + new, on `logdet`, `matrix_function` |
+| 2.4 | Write your own operator, and what gaussx adds | noun | — | the methods lineax asks for, telling it which properties hold, checking against a dense copy, where a fast path goes | new, on `lineax.AbstractLinearOperator` |
 
 **Note on 2.3.** An iterative solver may take hundreds of steps, and plain automatic differentiation would store every one of them.
 The answer doesn't depend on how it was reached, so its gradient needn't either.
@@ -260,6 +308,8 @@ The same idea returns in [6.3](#gx-ch6), where the gradient of a sparse log-dete
 
 (gx-ch3)=
 ### 3 · The Gaussian as algebra
+
+**Level 2 · verb.** What you do with Gaussians: condition, fuse and compare.
 
 **ELI5.**
 A weather forecast says ten degrees, give or take three.
@@ -298,14 +348,16 @@ The last notebook measures how much a set of observations taught you, before you
 - Divergence: $\mathrm{KL}(p \Vert q) = \frac{1}{2} \left[ \mathrm{tr}(\gmat{\Sigma}_q^{-1} \gmat{\Sigma}_p) + {(\gvect{\mu}_q - \gvect{\mu}_p)}^\top \gmat{\Sigma}_q^{-1} (\gvect{\mu}_q - \gvect{\mu}_p) - N + \log \frac{\det \gmat{\Sigma}_q}{\det \gmat{\Sigma}_p} \right]$
 - Degrees of freedom for signal: $d_s = \mathrm{tr}(\gmat{\Sigma}_{x \mid y} \mat{H}^\top \gmat{\Sigma}_\varepsilon^{-1} \mat{H})$, between zero and the smaller of the numbers of unknowns and observations
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 3.1 | Marginalise and condition: the Schur complement | blocks of a joint Gaussian, prediction as conditioning, cheap and expensive directions in each form | exists in part, [conditional distributions](conditional_distributions.ipynb) + new, on `conditional`, `condition_linear`, `schur_complement` |
-| 3.2 | Fuse evidence: natural parameters simply add | one observation at a time against all at once, the same answer in any order, moments against natural parameters | exists, [Bayesian updates](bayesian_updates.ipynb), [exponential family](exponential_family.ipynb) |
-| 3.3 | What did you learn? Entropy, KL, degrees of freedom | entropy before and after, the averaging kernel of a satellite retrieval, where to put the next instrument | exists in part, [sugar operations](sugar_ops.ipynb) + new, on `gaussian_kl`, `information_diagnostics` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 3.1 | Marginalise and condition: the Schur complement | verb | `conditional` (primitive) | blocks of a joint Gaussian, prediction as conditioning, cheap and expensive directions in each form | exists in part, [conditional distributions](conditional_distributions.ipynb) + new, on `conditional`, `condition_linear`, `schur_complement` |
+| 3.2 | Fuse evidence: natural parameters simply add | verb | `GaussianExpFam` (model) | one observation at a time against all at once, the same answer in any order, moments against natural parameters | exists, [Bayesian updates](bayesian_updates.ipynb), [exponential family](exponential_family.ipynb) |
+| 3.3 | What did you learn? Entropy, KL, degrees of freedom | verb | `gaussian_kl` (primitive) | entropy before and after, the averaging kernel of a satellite retrieval, where to put the next instrument | exists in part, [sugar operations](sugar_ops.ipynb) + new, on `gaussian_kl`, `information_diagnostics` |
 
 (gx-ch4)=
 ### 4 · On a real computer
+
+**Level 2 · adverb.** How exactly any of it is carried out, in the digits a computer has.
 
 **ELI5.**
 Two weather stations stand ten metres apart, and they always agree.
@@ -333,10 +385,10 @@ The second repeats earlier notebooks with half the digits, which is the default 
 - A fragile way to a distance: ${\Vert \vect{x} \Vert}^2 + {\Vert \vect{x}' \Vert}^2 - 2 \vect{x}^\top \vect{x}'$, which loses the digits of $\Vert \vect{x} - \vect{x}' \Vert$ when both are far from the origin
 - A covariance update that stays positive (Joseph): $(\mat{I} - \mat{G}\mat{H}) \gmat{\Sigma} {(\mat{I} - \mat{G}\mat{H})}^\top + \mat{G} \gmat{\Sigma}_\varepsilon \mat{G}^\top$, for any gain $\mat{G}$
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 4.1 | When Cholesky fails: conditioning and jitter | smooth kernels and close points, where the negative pivot comes from, jitter against noise, what it costs the fit | new, on `safe_cholesky`, `add_jitter`, `symmetrize` |
-| 4.2 | Half the digits: what float32 breaks, and how to keep it | distances, log-determinants and subtractions in float32, reachable tolerances, mixed precision | new, on `stable_squared_distances`, `joseph_update`, `linear_solve_with_info` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 4.1 | When Cholesky fails: conditioning and jitter | adverb | `safe_cholesky` (primitive) | smooth kernels and close points, where the negative pivot comes from, jitter against noise, what it costs the fit | new, on `safe_cholesky`, `add_jitter`, `symmetrize` |
+| 4.2 | Half the digits: what float32 breaks, and how to keep it | adverb | `stable_squared_distances` (primitive) | distances, log-determinants and subtractions in float32, reachable tolerances, mixed precision | new, on `stable_squared_distances`, `joseph_update`, `linear_solve_with_info` |
 
 (gx-part-2)=
 ## Part II · Exact
@@ -366,6 +418,8 @@ With any of them, all five questions have exact answers at a fraction of the pri
 (gx-ch5)=
 ### 5 · It is made of small pieces
 
+**Level 2 · adjective.** A property of the matrix: it splits into small factors, or is something simple plus a few directions.
+
 **ELI5.**
 You have a map of the sea with a hundred rows and a hundred columns, and a temperature in every square.
 To describe how all ten thousand squares go together you would need a hundred million numbers.
@@ -394,14 +448,16 @@ The third is for a matrix that is easy except in a few directions, and moves all
 - Woodbury: ${(\mat{A} + \mat{U} \mat{D} \mat{U}^\top)}^{-1} = \mat{A}^{-1} - \mat{A}^{-1} \mat{U} \mat{C}^{-1} \mat{U}^\top \mat{A}^{-1}$ with the small $\mat{C} = \mat{D}^{-1} + \mat{U}^\top \mat{A}^{-1} \mat{U}$
 - Its log-determinant: $\log \det (\mat{A} + \mat{U} \mat{D} \mat{U}^\top) = \log \det \mat{A} + \log \det \mat{D} + \log \det \mat{C}$
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 5.1 | Products: Kronecker | rows then columns, factors of factors, eigenvectors per axis, what one missing cell does | exists, [Kronecker eigendecomposition](kronecker_eigen.ipynb) |
-| 5.2 | Sums of products: noise, grid Laplacians, two terms at once | noise on a grid, a heat equation on a map, whitening by one term and diagonalising the other, why a third term is harder | new, on `KroneckerSum`, `SumOfKroneckers`, `is_eigen_reducible` |
-| 5.3 | Simple plus a few directions: Woodbury | a small matrix that does the work, few observations against few unknowns, when the formula loses digits | exists, [Woodbury solve](woodbury_solve.ipynb) |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 5.1 | Products: Kronecker | noun | `Kronecker` (structure) | rows then columns, factors of factors, eigenvectors per axis, what one missing cell does | exists, [Kronecker eigendecomposition](kronecker_eigen.ipynb) |
+| 5.2 | Sums of products: noise, grid Laplacians, two terms at once | noun | `KroneckerSum` (structure) | noise on a grid, a heat equation on a map, whitening by one term and diagonalising the other, why a third term is harder | new, on `KroneckerSum`, `SumOfKroneckers`, `is_eigen_reducible` |
+| 5.3 | Simple plus a few directions: Woodbury | noun | `low_rank_plus_diag` (setup) | a small matrix that does the work, few observations against few unknowns, when the formula loses digits | exists, [Woodbury solve](woodbury_solve.ipynb) |
 
 (gx-ch6)=
 ### 6 · It only knows its neighbours
+
+**Level 2 · adjective.** A property of the precision: it is sparse, because each unknown is linked only to its neighbours.
 
 **ELI5.**
 Tomorrow's weather depends on today's, and if you know today's, then last week's adds nothing.
@@ -434,13 +490,13 @@ The last two notebooks are about models that leave something open or fix somethi
 - Counting trees (matrix-tree theorem): for the Laplacian $\mat{R}$ of a connected graph, the product of its non-zero eigenvalues is $\det\nolimits_+ \mat{R} = N \det \mat{R}_{-n,-n}$, with the row and column of any one node $n$ removed
 - Known values: with $\vect{x}_K = \vect{g}$ fixed, solve $\mat{A}_{EE} \vect{x}_E = \vect{b}_E - \mat{A}_{EK} \vect{g}$ on the others
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 6.1 | A chain: tridiagonal and block-tridiagonal | a random walk as a matrix, the factor as a loop in time, the Thomas algorithm, blocks for a state with several parts | new, on `BlockTriDiag`, `tridiagonal_solve`, `rw1_structure` |
-| 6.2 | Any graph: sparse Cholesky, analyse once and factor often | fill-in, good and bad orderings, one symbolic step for many parameter values, gradients | new, on `SparseOperator`, `symbolic_cholesky`, `sparse_cholesky` |
-| 6.3 | Variances without the inverse: selected inversion | error bars on a whole map, one sweep against $N$ solves, the same sweep as a gradient | new, on `diag_inv`, `selected_inverse`, `SparseCholeskyFactor` |
-| 6.4 | Singular on purpose: grounding, and counting trees | a field with a free level, pinning one node per island, the pseudo-determinant and the number of spanning trees | new, on `pseudo_logdet`, `besag_structure`, `IntrinsicGMRF` |
-| 6.5 | Fix part of the answer: known values and constraints | a coastline with given values, a mask that can change inside a compiled function, a sum that must be zero | new, on `solve_with_known_values`, `CapacitanceSolver`, `ConstrainedGMRF` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 6.1 | A chain: tridiagonal and block-tridiagonal | noun | `BlockTriDiag` (structure) | a random walk as a matrix, the factor as a loop in time, the Thomas algorithm, blocks for a state with several parts | new, on `BlockTriDiag`, `tridiagonal_solve`, `rw1_structure` |
+| 6.2 | Any graph: sparse Cholesky, analyse once and factor often | verb | `sparse_cholesky` (primitive) | fill-in, good and bad orderings, one symbolic step for many parameter values, gradients | new, on `SparseOperator`, `symbolic_cholesky`, `sparse_cholesky` |
+| 6.3 | Variances without the inverse: selected inversion | verb | `selected_inverse` (primitive) | error bars on a whole map, one sweep against $N$ solves, the same sweep as a gradient | new, on `diag_inv`, `selected_inverse`, `SparseCholeskyFactor` |
+| 6.4 | Singular on purpose: grounding, and counting trees | adjective | `IntrinsicGMRF` (model) | a field with a free level, pinning one node per island, the pseudo-determinant and the number of spanning trees | new, on `pseudo_logdet`, `besag_structure`, `IntrinsicGMRF` |
+| 6.5 | Fix part of the answer: known values and constraints | verb | `solve_with_known_values` (primitive) | a coastline with given values, a mask that can change inside a compiled function, a sum that must be zero | new, on `solve_with_known_values`, `CapacitanceSolver`, `ConstrainedGMRF` |
 
 **Note on 6.4.** The number of ways to connect all the nodes of a graph without a loop is $\det \mat{R}_{-n,-n}$, for any node $n$ you remove.
 A result about counting trees is therefore also the cheapest route to the normalising constant of a spatial model: pin one node per connected piece and run one sparse Cholesky.
@@ -450,6 +506,8 @@ It multiplies by the full one and masks the known entries before and after, so t
 
 (gx-ch7)=
 ### 7 · It is the same everywhere
+
+**Level 2 · adjective.** A property of the matrix: it is stationary, the same from every point.
 
 **ELI5.**
 A long wall is covered with the same tile over and over.
@@ -479,11 +537,11 @@ The third deals with grids that have holes and with points that sit between the 
 - Holes: $\mat{M} \mat{A} \mat{M}^\top$ with $\mat{M}$ the rows of the identity for the cells that exist
 - Between the grid lines: $\mat{W} \mat{A} \mat{W}^\top$ with a few interpolation weights in each row of $\mat{W}$
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 7.1 | Toeplitz and circulant: solve and draw by FFT | a circle against a line, embedding one in the other, exact draws, a circulant preconditioner | new, on `circulant`, `Toeplitz`, `toeplitz_sample` |
-| 7.2 | Diagonalise once, then take any function of it | roots, inverses and heat flow from one eigenbasis, fractional powers, boundary conditions as a choice of wave | new, on `DiagonalizedOperator`, `SpectralFunction`, `spde_precision_grid` |
-| 7.3 | Almost regular: masks, holes and interpolation | a land mask, an orbit between the grid lines, what stays exact and what becomes iterative | new, on `MaskedOperator`, `InterpolatedOperator`, `create_grid` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 7.1 | Toeplitz and circulant: solve and draw by FFT | noun | `Toeplitz` (structure) | a circle against a line, embedding one in the other, exact draws, a circulant preconditioner | new, on `circulant`, `Toeplitz`, `toeplitz_sample` |
+| 7.2 | Diagonalise once, then take any function of it | verb | `DiagonalizedOperator` (structure) | roots, inverses and heat flow from one eigenbasis, fractional powers, boundary conditions as a choice of wave | new, on `DiagonalizedOperator`, `SpectralFunction`, `spde_precision_grid` |
+| 7.3 | Almost regular: masks, holes and interpolation | noun | `MaskedOperator` (structure) | a land mask, an orbit between the grid lines, what stays exact and what becomes iterative | new, on `MaskedOperator`, `InterpolatedOperator`, `create_grid` |
 
 **Note on 7.1.** Only the circle has an exact solve by FFT.
 A `Toeplitz` operator has fast products and fast draws, and its direct solve is a dense one, so the notebook solves it with the conjugate gradients of [8.1](#gx-ch8).
@@ -537,6 +595,8 @@ Its relatives are spread over three series, because each touches a different sub
 (gx-ch8)=
 ### 8 · Solve
 
+**Level 2 · adverb.** How a solve is done when you can only multiply.
+
 **ELI5.**
 You are in a valley in thick fog and want to reach the lowest point.
 You can't see the map, but you can feel which way the ground slopes.
@@ -577,19 +637,21 @@ The last one stops early and asks for a probability distribution over the answer
 - One multigrid cycle: smooth, then $\vect{u} \leftarrow \vect{u} + \mat{T} \mat{A}_c^{-1} \mat{T}^\top (\vect{b} - \mat{A} \vect{u})$ with $\mat{T}$ from the coarse grid to the fine one, then smooth again
 - BayesCG: start from $\vect{x} \sim \mathcal{N}(\vect{x}_0, \gmat{\Sigma}_0)$ and condition on $\mat{S}^\top \mat{A} \vect{x} = \mat{S}^\top \vect{b}$ for the directions $\mat{S}$ tried so far, which is [3.1](#gx-ch3) again
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 8.1 | Conjugate gradients: how many steps, and many right-hand sides at once | a bowl and its directions, clusters of eigenvalues, tolerances, blocks of vectors on a graphics card | exists in part, [solver comparison](solver_comparison.ipynb) + new, on `CGSolver`, `linear_solve_with_info` |
-| 8.2 | Preconditioners: solve an easier problem first | diagonal, partial Cholesky and Nyström, noise that differs per point, the cost of building one against the steps it saves | exists in part, [solver strategies](solver_strategies.ipynb) + new, on `PartialCholeskyPreconditioner`, `NystromPreconditioner` |
-| 8.3 | Not positive, not square: MINRES and LSMR | a constrained problem with a negative side, a tall regression, damping as a prior | new, on `MINRESSolver`, `LSMRSolver` |
-| 8.4 | Coarse to fine: multigrid | rough and smooth errors, a hierarchy of grids, steps that stop growing with the grid, as a preconditioner | new, on `MultigridSolver`, `galerkin_levels` |
-| 8.5 | How wrong is the answer? BayesCG | a prior over the solution, the posterior after a few steps, whether its error bars can be trusted | new, on `bayes_cg`, `BayesCGSolver` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 8.1 | Conjugate gradients: how many steps, and many right-hand sides at once | adverb | `CGSolver` (strategy) | a bowl and its directions, clusters of eigenvalues, tolerances, blocks of vectors on a graphics card | exists in part, [solver comparison](solver_comparison.ipynb) + new, on `CGSolver`, `linear_solve_with_info` |
+| 8.2 | Preconditioners: solve an easier problem first | adverb | `NystromPreconditioner` (strategy) | diagonal, partial Cholesky and Nyström, noise that differs per point, the cost of building one against the steps it saves | exists in part, [solver strategies](solver_strategies.ipynb) + new, on `PartialCholeskyPreconditioner`, `NystromPreconditioner` |
+| 8.3 | Not positive, not square: MINRES and LSMR | adverb | `MINRESSolver` (strategy) | a constrained problem with a negative side, a tall regression, damping as a prior | new, on `MINRESSolver`, `LSMRSolver` |
+| 8.4 | Coarse to fine: multigrid | adverb | `MultigridSolver` (strategy) | rough and smooth errors, a hierarchy of grids, steps that stop growing with the grid, as a preconditioner | new, on `MultigridSolver`, `galerkin_levels` |
+| 8.5 | How wrong is the answer? BayesCG | adverb | `BayesCGSolver` (strategy) | a prior over the solution, the posterior after a few steps, whether its error bars can be trusted | new, on `bayes_cg`, `BayesCGSolver` |
 
 **Note on 8.5.** With the prior covariance $\gmat{\Sigma}_0 = \mat{A}^{-1}$, [BayesCG](https://arxiv.org/abs/1801.05242) gives the steps of ordinary conjugate gradients.
 That prior can't be used in practice, so the notebook compares priors that can, and checks how often the true error falls inside the error bars.
 
 (gx-ch9)=
 ### 9 · The other four questions
+
+**Level 2 · adverb.** How the other four questions are answered when you can only multiply.
 
 **ELI5.**
 You want to know the average height of a million trees, and you have no list.
@@ -623,12 +685,12 @@ The last notebook gets a few eigenvectors, and shows how a naive iteration fails
 - A draw by a contour integral: $\mat{A}^{-1/2} \vect{z} \approx \sum_j w_j {(\mat{A} + \sigma_j \mat{I})}^{-1} \vect{z}$, a few shifted solves
 - A draw by perturbing: if $\gmat{\Lambda} = \sum_k \mat{F}_k^\top \mat{F}_k$, solve $\gmat{\Lambda} \vect{x} = \sum_k \mat{F}_k^\top \vect{z}_k$ and $\vect{x}$ has covariance $\gmat{\Lambda}^{-1}$
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 9.1 | Traces and diagonals from random probes, with error bars | random signs against Gaussians, the standard error, probing until it is small enough, Hutch++ | new, on `trace_with_info`, `diag_with_info`, `trace_and_diag` |
-| 9.2 | BBMM: solve, log-determinant and gradient from one run of CG | the steps of a solve as a Lanczos matrix, a preconditioner for both terms, a control variate for the gradient, when sharing pays | exists in part, [solver strategies](solver_strategies.ipynb) + new, on `inv_quad_logdet`, `BBMMSolver`, `SLQLogdet` |
-| 9.3 | Draws without a square root | Lanczos, a contour integral, perturb and solve, which one suits a covariance and which a precision | new, on `matrix_function`, `sqrt_matmul`, `GaussianMRF` |
-| 9.4 | A few eigenvectors: the directions that matter | Lanczos and its residuals, repeated eigenvalues on a square map, starting again after a breakdown, a second matrix in the problem | new, on `eig_with_info`, `eigh_generalized` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 9.1 | Traces and diagonals from random probes, with error bars | verb | `trace_with_info` (primitive) | random signs against Gaussians, the standard error, probing until it is small enough, Hutch++ | new, on `trace_with_info`, `diag_with_info`, `trace_and_diag` |
+| 9.2 | BBMM: solve, log-determinant and gradient from one run of CG | adverb | `BBMMSolver` (strategy) | the steps of a solve as a Lanczos matrix, a preconditioner for both terms, a control variate for the gradient, when sharing pays | exists in part, [solver strategies](solver_strategies.ipynb) + new, on `inv_quad_logdet`, `BBMMSolver`, `SLQLogdet` |
+| 9.3 | Draws without a square root | verb | `sqrt_matmul` (primitive) | Lanczos, a contour integral, perturb and solve, which one suits a covariance and which a precision | new, on `matrix_function`, `sqrt_matmul`, `GaussianMRF` |
+| 9.4 | A few eigenvectors: the directions that matter | verb | `eig_with_info` (primitive) | Lanczos and its residuals, repeated eigenvalues on a square map, starting again after a breakdown, a second matrix in the problem | new, on `eig_with_info`, `eigh_generalized` |
 
 **Note on 9.2.** Sharing the pass is not always cheaper.
 The shared run takes its random probes all the way, while a separate estimate may stop after a few Lanczos steps.
@@ -663,6 +725,8 @@ The methods here look at the data once or a few times, which is what you need wh
 (gx-ch10)=
 ### 10 · Shrink the problem
 
+**Level 2 · adverb.** How a large problem is solved through a small random copy of it.
+
 **ELI5.**
 You have a million measurements and ten unknowns, so most of the measurements say the same thing again.
 You could throw most of them away, but you might throw away the one that matters.
@@ -687,13 +751,15 @@ The second uses them on a tall regression, first as a quick approximate answer a
 - Sketch and solve: $\min_{\vect{x}} \Vert \mat{S} (\mat{A} \vect{x} - \vect{b}) \Vert$, a problem with $d$ rows
 - Sketch and precondition: $\mat{S} \mat{A} = \mat{Q} \mat{R}$, and then $\mat{A} \mat{R}^{-1}$ has a condition number of at most $\frac{1 + \epsilon}{1 - \epsilon}$
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 10.1 | A random matrix that keeps lengths | how many rows, Gaussian, sparse and Hadamard sketches, why picking rows at random can fail | new, on `GaussianSketch`, `SparseSignSketch`, `SRHTSketch`, `RowSamplingSketch` |
-| 10.2 | Tall least squares: sketch and solve, or sketch and precondition | a quick answer and its error, a few steps to full accuracy, a trend fitted at every station | new, on `sketch_and_solve`, `SketchAndPrecondLSMR` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 10.1 | A random matrix that keeps lengths | noun | `GaussianSketch` (structure) | how many rows, Gaussian, sparse and Hadamard sketches, why picking rows at random can fail | new, on `GaussianSketch`, `SparseSignSketch`, `SRHTSketch`, `RowSamplingSketch` |
+| 10.2 | Tall least squares: sketch and solve, or sketch and precondition | adverb | `SketchAndPrecondLSMR` (strategy) | a quick answer and its error, a few steps to full accuracy, a trend fitted at every station | new, on `sketch_and_solve`, `SketchAndPrecondLSMR` |
 
 (gx-ch11)=
 ### 11 · Shrink the matrix
+
+**Level 2 · noun.** A smaller matrix that stands in for the one you have.
 
 **ELI5.**
 You film a lake every day for forty years.
@@ -721,11 +787,11 @@ The third keeps actual columns instead of mixtures, which turns a factorisation 
 - Pivoted Cholesky: pick the next column with a probability proportional to what is left on the diagonal, $\mathrm{diag}(\mat{A} - \mat{L}_k \mat{L}_k^\top)$
 - Real columns: $\mat{A} \approx \mat{A}_{:,J} \mat{X}$ with $J$ a set of $k$ columns and $\mat{X}$ the recipe for the others
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 11.1 | Randomised SVD: the patterns in a long record | a few extra columns, power iterations when the patterns fade slowly, passes over the data, error against rank | new, on `range_finder`, `randomized_svd`, `randomized_eigh` |
-| 11.2 | Nyström and pivoted Cholesky: a covariance from a few columns | random mixtures against chosen columns, the error as a covariance itself, adding the diagonal back | new, on `randomized_nystrom`, `rp_cholesky` |
-| 11.3 | Keep real columns: which stations tell you the rest? | a network thinned to its useful members, weights to rebuild the others, columns and rows together | new, on `column_id`, `cur` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 11.1 | Randomised SVD: the patterns in a long record | verb | `randomized_svd` (primitive) | a few extra columns, power iterations when the patterns fade slowly, passes over the data, error against rank | new, on `range_finder`, `randomized_svd`, `randomized_eigh` |
+| 11.2 | Nyström and pivoted Cholesky: a covariance from a few columns | noun | `randomized_nystrom` (primitive) | random mixtures against chosen columns, the error as a covariance itself, adding the diagonal back | new, on `randomized_nystrom`, `rp_cholesky` |
+| 11.3 | Keep real columns: which stations tell you the rest? | verb | `column_id` (primitive) | a network thinned to its useful members, weights to rebuild the others, columns and rows together | new, on `column_id`, `cur` |
 
 **Note on 11.1 and 11.2.** The two papers to read are [Finding structure with randomness](https://arxiv.org/abs/0909.4061) and [Randomly pivoted Cholesky](https://arxiv.org/abs/2207.06503).
 What a low-rank kernel does to a regression is a different question, and 17.5 and 17.6 of the [kernel series](https://jejjohnson.github.io/kernellib/tutorials/) answer it.
@@ -750,6 +816,8 @@ This part follows the covariance through a function, through time, and through a
 
 (gx-ch12)=
 ### 12 · Through a function
+
+**Level 2 · verb.** Push a Gaussian through a function, and pull an observation back.
 
 **ELI5.**
 You know the temperature to within a degree, and you need to know how much water the air can hold.
@@ -778,13 +846,15 @@ The second notebook fits by repeated linearisation, and the last linear system o
 - One Gauss–Newton step: $(\gmat{\Lambda}_x + \mat{J}^\top \gmat{\Lambda}_\varepsilon \mat{J}) \mathrm{d}\vect{x} = \mat{J}^\top \gmat{\Lambda}_\varepsilon (\vect{y} - g(\vect{x})) - \gmat{\Lambda}_x (\vect{x} - \gvect{\mu}_x)$
 - What it leaves: $\gmat{\Lambda}_{x \mid y} \approx \gmat{\Lambda}_x + \mat{J}^\top \gmat{\Lambda}_\varepsilon \mat{J}$ at the last $\vect{x}$, an operator you can only multiply by
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 12.1 | Forward: linearise, sigma points, quadrature, Monte Carlo | one curve and four rules, points against dimension, skewed outputs | exists, [uncertainty propagation](uncertainty_propagation.ipynb) |
-| 12.2 | Backward: Gauss–Newton, and the posterior it leaves | Jacobian products both ways, conjugate gradients inside a Newton step, the curvature that was dropped, error bars by probing | new, on `gauss_newton_operator`, `hessian_operator`, `diag_inv_with_info` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 12.1 | Forward: linearise, sigma points, quadrature, Monte Carlo | adverb | `TaylorIntegrator` (strategy) | one curve and four rules, points against dimension, skewed outputs | exists, [uncertainty propagation](uncertainty_propagation.ipynb) |
+| 12.2 | Backward: Gauss–Newton, and the posterior it leaves | verb | `gauss_newton_operator` (setup) | Jacobian products both ways, conjugate gradients inside a Newton step, the curvature that was dropped, error bars by probing | new, on `gauss_newton_operator`, `hessian_operator`, `diag_inv_with_info` |
 
 (gx-ch13)=
 ### 13 · Through time
+
+**Level 2 · verb.** Push and fuse a Gaussian again and again along a chain.
 
 **ELI5.**
 You follow a ship in fog.
@@ -817,14 +887,14 @@ The last notebook deals with times at which nothing was measured.
 - The steady state: the $\gmat{\Sigma}_{t \mid t-1}$ that one more fuse and push leave unchanged (a Riccati equation)
 - From a differential equation to a step: $\mat{F}_{2 \Delta t} = \mat{F}_{\Delta t}^2$ and $\gmat{\Sigma}_{\eta, 2 \Delta t} = \gmat{\Sigma}_{\eta, \Delta t} + \mat{F}_{\Delta t} \gmat{\Sigma}_{\eta, \Delta t} \mat{F}_{\Delta t}^\top$, so a long step is a short one doubled
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 13.1 | Push, fuse, repeat: the Kalman filter and smoother | predict and update as two rules from chapter 3, missing observations, the likelihood on the way | exists, [Kalman filter](kalman_filter.ipynb) |
-| 13.2 | The whole chain as one sparse matrix | the precision of a whole path, the filter as a block Cholesky, the smoother as the way back | exists in part, [parallel Kalman filter](parallel_kalman.ipynb) + new, on `spingp_posterior`, `ssm_to_naturals`, `BlockTriDiag` |
-| 13.3 | Keep it positive: square-root filters | where a covariance turns negative, stacking factors and one QR, float32 over a long record | new, on `sqrt_kalman_predict`, `sqrt_kalman_update`, `sqrt_rts_step` |
-| 13.4 | All times at once: the parallel filter | an associative rule, a tree instead of a chain, total work against waiting time | exists, [parallel Kalman filter](parallel_kalman.ipynb) |
-| 13.5 | When the gain settles: the steady state, by doubling | a gain that stops changing, reaching it in a few doublings, filtering with a constant gain, gradients through a fixed point | new, on `dare`, `infinite_horizon_filter` |
-| 13.6 | Between observations: discretise, interpolate, draw paths | uneven time steps, a stiff equation, the state at any time, whole paths and not only error bars | new, on `discretize_mfd`, `rts_interpolate`, `rts_sample` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 13.1 | Push, fuse, repeat: the Kalman filter and smoother | verb | `kalman_filter` (algorithm) | predict and update as two rules from chapter 3, missing observations, the likelihood on the way | exists, [Kalman filter](kalman_filter.ipynb) |
+| 13.2 | The whole chain as one sparse matrix | noun | `BlockTriDiag` (structure) | the precision of a whole path, the filter as a block Cholesky, the smoother as the way back | exists in part, [parallel Kalman filter](parallel_kalman.ipynb) + new, on `spingp_posterior`, `ssm_to_naturals`, `BlockTriDiag` |
+| 13.3 | Keep it positive: square-root filters | adverb | `sqrt_kalman_update` (primitive) | where a covariance turns negative, stacking factors and one QR, float32 over a long record | new, on `sqrt_kalman_predict`, `sqrt_kalman_update`, `sqrt_rts_step` |
+| 13.4 | All times at once: the parallel filter | adverb | `parallel_kalman_filter` (algorithm) | an associative rule, a tree instead of a chain, total work against waiting time | exists, [parallel Kalman filter](parallel_kalman.ipynb) |
+| 13.5 | When the gain settles: the steady state, by doubling | adverb | `infinite_horizon_filter` (algorithm) | a gain that stops changing, reaching it in a few doublings, filtering with a constant gain, gradients through a fixed point | new, on `dare`, `infinite_horizon_filter` |
+| 13.6 | Between observations: discretise, interpolate, draw paths | verb | `rts_interpolate` (primitive) | uneven time steps, a stiff equation, the state at any time, whole paths and not only error bars | new, on `discretize_mfd`, `rts_interpolate`, `rts_sample` |
 
 **Note on the scope.** This chapter is the linear algebra of one linear filter.
 Nonlinear, ensemble and particle filters, and everything about a real assimilation cycle, belong to a filtering series in [filterax](https://github.com/jejjohnson/filterax).
@@ -832,6 +902,8 @@ The parallel forms follow [Särkkä and García-Fernández](https://arxiv.org/ab
 
 (gx-ch14)=
 ### 14 · From samples
+
+**Level 2 · noun.** A covariance that comes from a few samples.
 
 **ELI5.**
 You ask thirty friends to draw tomorrow's weather map.
@@ -856,9 +928,9 @@ The notebook writes it as a low-rank operator that is never formed, shows how ba
 - Accidents: the correlation of two unrelated variables scatters around zero by about $\frac{1}{\sqrt{M}}$
 - Shrink (Ledoit–Wolf): $(1 - \rho) \hat{\gmat{\Sigma}} + \rho \bar{\sigma}^2 \mat{I}$ with $\bar{\sigma}^2$ the average variance and $\rho$ estimated from the samples, solved with the Woodbury formula of [5.3](#gx-ch5)
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 14.1 | A covariance from a few members: low rank and shrinkage | rank and null space, accidental links, the best amount of shrinking, a solve that never forms the matrix | exists in part, [ensemble Kalman filter](ensemble_kalman.ipynb) + new, on `ensemble_covariance`, `ledoit_wolf_shrinkage` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 14.1 | A covariance from a few members: low rank and shrinkage | noun | `ensemble_covariance` (setup) | rank and null space, accidental links, the best amount of shrinking, a solve that never forms the matrix | exists in part, [ensemble Kalman filter](ensemble_kalman.ipynb) + new, on `ensemble_covariance`, `ledoit_wolf_shrinkage` |
 
 **Note on 14.1.** The other repair is to taper the far correlations away, which is 12.5 of the [kernel series](https://jejjohnson.github.io/kernellib/tutorials/).
 
@@ -887,6 +959,8 @@ Each starts from a question about the Earth, uses synthetic data with a known tr
 (gx-ch15)=
 ### 15 · Land
 
+**Level 1 · sentence.** The whole method on one land record, with the structure in the precision.
+
 **ELI5.**
 A satellite maps how green the land is, every week, except where there were clouds.
 You want a full map, and you want to know where you are guessing.
@@ -910,12 +984,14 @@ The notebook fits the strength of the links by maximum likelihood, fills the map
 - The likelihood needs two log-determinants: $\log \det \gmat{\Lambda}_x$ and $\log \det (\gmat{\Lambda}_x + \frac{1}{\sigma^2} \mat{H}^\top \mat{H})$, as in [6.2](#gx-ch6)
 - The error bars: a selected inverse, as in [6.3](#gx-ch6)
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 15.1 | Filling the gaps in a gridded record | a precision from a grid, clouds as missing rows, exact gradients, an error bar per cell, a check on hidden cells | new, on `spde_precision`, `sparse_cholesky`, `GaussianMRF` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 15.1 | Filling the gaps in a gridded record | sentence | `GaussianMRF` (model) | a precision from a grid, clouds as missing rows, exact gradients, an error bar per cell, a check on hidden cells | new, on `spde_precision`, `sparse_cholesky`, `GaussianMRF` |
 
 (gx-ch16)=
 ### 16 · Atmosphere
+
+**Level 1 · sentence.** The whole method on one atmospheric analysis, with only products.
 
 **ELI5.**
 A forecast gives the wind and temperature everywhere, and it is a little wrong everywhere.
@@ -941,12 +1017,14 @@ The notebook solves it by conjugate gradients, cuts the steps with a preconditio
 - The prior as a recipe: $\gmat{\Sigma}_x = \mat{D} \mat{C} \mat{D}$ with standard deviations on the diagonal of $\mat{D}$ and a smoother $\mat{C}$ from [chapter 5](#gx-ch5) or [7](#gx-ch7)
 - A check on the result: $\vect{r}^\top {(\mat{H} \gmat{\Sigma}_x \mat{H}^\top + \gmat{\Sigma}_\varepsilon)}^{-1} \vect{r}$ with $\vect{r} = \vect{y} - \mat{H} \gvect{\mu}_x$ is about the number of observations when the two covariances are right
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 16.1 | An analysis with a million unknowns | a covariance as a smoother, a solve among the observations, steps with and without a preconditioner, draws of the analysis | new, on `linear_gaussian_update`, `CGSolver`, `Kronecker` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 16.1 | An analysis with a million unknowns | sentence | `linear_gaussian_update` (algorithm) | a covariance as a smoother, a solve among the observations, steps with and without a preconditioner, draws of the analysis | new, on `linear_gaussian_update`, `CGSolver`, `Kronecker` |
 
 (gx-ch17)=
 ### 17 · Ocean
+
+**Level 1 · sentence.** The whole method on one ocean record, with a random summary of it.
 
 **ELI5.**
 Satellites have measured the height of the sea for thirty years, and the files don't fit in your computer.
@@ -972,9 +1050,9 @@ It ends by choosing a few real places whose series rebuild the rest.
 - The patterns: $\mat{A} \approx \mat{U}_k \mathrm{diag}(\vect{s}) \mat{V}_k^\top$, with a map in each column of $\mat{V}_k$ and its history in $\mat{U}_k$
 - The stations: $\mat{A} \approx \mat{A}_{:,J} \mat{X}$, as in [11.3](#gx-ch11)
 
-| # | Tutorial | Key concepts | Status |
-| --- | --- | --- | --- |
-| 17.1 | Patterns in a record too big for memory | an operator over files, passes over the data, variance explained, real stations that stand for the rest | new, on `as_linear_operator`, `randomized_svd`, `column_id` |
+| # | Tutorial | Role | You call | Key concepts | Status |
+| --- | --- | --- | --- | --- | --- |
+| 17.1 | Patterns in a record too big for memory | sentence | `randomized_svd` (primitive) | an operator over files, passes over the data, variance explained, real stations that stand for the rest | new, on `as_linear_operator`, `randomized_svd`, `column_id` |
 
 (gx-left-out)=
 ## What this page leaves out
