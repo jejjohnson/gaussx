@@ -120,6 +120,6 @@ If gaussx lacks what you need, keep the addition small and shaped like gaussx: a
 
 Nothing else in the stack: this is a base skill.
 
-Used by (pointers, not skills to load): argminax, filterax, gauss_flows, gridax, integrix, kernellib, manipy, plumax, pyrox, radtrax, sesmax, spectraldiffx, vardax.
+Used by (pointers, not skills to load): argminax, filterax, gauss_flows, gridax, integrix, kernellib, manipy, meshax, plumax, pyrox, radtrax, sesmax, spectraldiffx, vardax.
 
 <!-- skill-tree:end -->
