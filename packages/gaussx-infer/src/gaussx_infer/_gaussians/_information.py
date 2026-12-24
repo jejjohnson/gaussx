@@ -243,9 +243,9 @@ def cramer_rao_bound(
     inverse = jnp.where(
         is_informative, 1.0 / jnp.where(is_informative, eigenvalues, 1.0), 0.0
     )
-    scaled_variance = jnp.sum(shares * inverse, axis=1)
+    scaled_variance = einsum(shares, inverse, "a k, k -> a")
     # ∑ₖ Wₐₖ² over the others
-    unseen_share = jnp.sum(jnp.where(is_informative, 0.0, shares), axis=1)
+    unseen_share = einsum(shares, jnp.where(is_informative, 0.0, 1.0), "a k, k -> a")
     observed = has_signal & (unseen_share <= null_share)
     return CramerRaoBound(
         fisher_information=fisher_information,
