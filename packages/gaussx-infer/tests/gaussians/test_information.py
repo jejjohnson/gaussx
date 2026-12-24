@@ -1,4 +1,4 @@
-"""Rodgers information diagnostics, ``gaussx_infer.information_diagnostics`` (#686).
+"""``gaussx_infer.information_diagnostics`` (#686) and ``cramer_rao_bound`` (#887).
 
 In the prior-whitened coordinates the singular values σᵢ of
 K̂ = L_ε⁻¹ K L_a = U Σ Vᵀ give the oracle for every output:
@@ -213,3 +213,83 @@ def test_gradient_in_the_jacobian():
     assert jnp.allclose(
         actual, expected, rtol=tolerance, atol=tolerance * jnp.max(jnp.abs(expected))
     )
+
+
+# --- cramer_rao_bound ---
+
+
+def _bound(jacobian, noise, **options):
+    return gaussx_infer.cramer_rao_bound(jacobian, noise, **options)
+
+
+def test_bound_matches_the_dense_inverse():
+    jacobian, noise, _ = _problem(6, 3)
+    actual = _bound(jacobian, noise)
+    fisher = einsum(jacobian / noise.diagonal[:, None], jacobian, "m i, m j -> i j")
+    expected = jnp.sqrt(jnp.diag(jnp.linalg.inv(fisher)))
+    tolerance = 100 * jnp.finfo(fisher.dtype).eps * jnp.linalg.cond(fisher)
+    assert jnp.allclose(actual.fisher_information, fisher, rtol=tolerance)
+    assert jnp.allclose(actual.std, expected, rtol=tolerance)
+    assert bool(actual.observed.all())
+
+
+def test_bound_rescales_with_its_own_parameter_only():
+    """x₀ in units 10⁶ times smaller: std₀ grows by 10⁶, the others stay."""
+    jacobian, noise, _ = _problem(6, 3)
+    units = jnp.array([1e6, 1.0, 1.0], jacobian.dtype)
+    reference = _bound(jacobian, noise)
+    actual = _bound(jacobian / units, noise)
+    assert bool(actual.observed.all())
+    assert jnp.allclose(
+        actual.std,
+        reference.std * units,
+        rtol=1000 * jnp.finfo(jacobian.dtype).eps,
+    )
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e6])
+def test_an_unseen_parameter_has_an_infinite_bound(scale):
+    """The case of the issue: F₀₀ ≫ F₁₁ must not hide the second parameter."""
+    jacobian, noise, _ = _problem(6, 3)
+    jacobian = jacobian * jnp.array([scale, 1.0, 0.0], jacobian.dtype)
+    actual = _bound(jacobian, noise)
+    reference = _bound(jacobian[:, :2], noise)
+    assert actual.observed.tolist() == [True, True, False]
+    assert jnp.allclose(
+        actual.std[:2], reference.std, rtol=1000 * jnp.finfo(jacobian.dtype).eps
+    )
+    assert bool(jnp.isposinf(actual.std[2]))
+
+
+def test_only_a_sum_of_two_parameters_is_seen():
+    """y = x₀ + x₁ bounds neither x₀ nor x₁, in float32 too."""
+    column = jnp.array([1.0, 0.7, -0.3, 0.45], _float())
+    other = jnp.array([0.2, -1.0, 0.5, 0.1], _float())
+    jacobian = jnp.stack([column, column, other], axis=1)
+    noise = lx.DiagonalLinearOperator(jnp.ones(4, _float()))
+    actual = _bound(jacobian, noise)
+    assert actual.observed.tolist() == [False, False, True]
+    assert jnp.isposinf(actual.std[:2]).all()
+
+
+def test_a_wide_prior_tends_to_the_bound():
+    jacobian, noise, _ = _problem(6, 3)
+    bound = _bound(jacobian, noise)
+    wide = lx.DiagonalLinearOperator(jnp.full(3, 1e6, jacobian.dtype))
+    posterior = gaussx_infer.information_diagnostics(jacobian, noise, wide)
+    # the prior precision 1e-6 is that share of F's smallest eigenvalue
+    smallest = jnp.linalg.eigvalsh(bound.fisher_information)[0]
+    tolerance = 1e-6 / smallest + _tolerance(posterior.posterior_cov)
+    assert jnp.allclose(
+        jnp.sqrt(jnp.diag(posterior.posterior_cov)), bound.std, rtol=tolerance
+    )
+
+
+def test_bound_traces():
+    jacobian, noise, _ = _problem(6, 3)
+    stack = jnp.stack([jacobian, 2.0 * jacobian])
+    batched = jax.jit(jax.vmap(lambda matrix: _bound(matrix, noise).std))(stack)
+    reference = _bound(jacobian, noise).std
+    tolerance = 1000 * jnp.finfo(jacobian.dtype).eps
+    assert jnp.allclose(batched[0], reference, rtol=tolerance)
+    assert jnp.allclose(batched[1], reference / 2.0, rtol=tolerance)
