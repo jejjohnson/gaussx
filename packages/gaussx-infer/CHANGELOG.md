@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.2](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.1...gaussx-infer-v0.11.2) (2026-12-24)
+
+
+### Features
+
+* **gaussx-infer:** add cramer_rao_bound, the prior-free bound of a linear retrieval ([#990](https://github.com/jejjohnson/gaussx/issues/990)) ([113f289](https://github.com/jejjohnson/gaussx/commit/113f2895048f0e241610ad56e9614f6f05f787c2)), refs [#887](https://github.com/jejjohnson/gaussx/issues/887)
+
 ## [0.11.1](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.0...gaussx-infer-v0.11.1) (2026-12-05)
 
 
