@@ -37,7 +37,7 @@
 - [Solver Comparison](notebooks/solver_comparison.ipynb) — DenseSolver vs CGSolver
 - [Differentiating Through Solve](notebooks/differentiating_solve.ipynb) — jax.grad through gaussx primitives
 
-The full list is in the Examples section of the navigation.
+The full list, by part and chapter, is on the [contents page](notebooks/tutorials.md) of the tutorials.
 
 ## Links
 

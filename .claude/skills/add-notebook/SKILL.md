@@ -12,7 +12,7 @@ this is the workflow.
 
 - One question per notebook, answered with gaussx's public API only
   (`import gaussx`; no `gaussx._*` imports). Check the existing notebooks
-  in the `toc` of `docs/myst.yml` ("Examples") so you extend one rather than duplicate it.
+  in the `toc` of `docs/myst.yml` (grouped by the chapters of `docs/notebooks/tutorials.md`) so you extend one rather than duplicate it.
 - Show the structure paying off: the structured call next to the dense
   reference it matches, and the cost it saves (O(·), or a timed comparison).
 
@@ -41,5 +41,5 @@ after every edit to the `.py`.
 
 ## 4. Publish it
 
-- Add it to the topic it belongs to under "Examples" in the `toc` of `docs/myst.yml`, with a short `title:` for the nav. It is served at `/<file-name>/`, with `_` turned into `-`.
+- Add it to the `toc` of `docs/myst.yml` under the part and chapter it covers in `docs/notebooks/tutorials.md`, with the row's number and a short name as `title:` (`5.1 Kronecker eigendecomposition`). It is served at `/<file-name>/`, with `_` turned into `-`.
 - `uv run poe docs` (needs mystmd: `npm install -g mystmd`). The notebooks are pre-executed; mystmd renders the saved outputs and does not run them.

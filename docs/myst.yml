@@ -54,35 +54,67 @@ project:
       children:
         - file: design/unified-solvers.md
           title: Unified solvers
-    - title: Tutorials
+    # Follows the parts, chapters and numbers of `notebooks/tutorials.md`. A new page
+    # goes under its chapter there; a chapter without a page yet is only on that page.
+    - title: Linear algebra tutorials
       children:
         - file: notebooks/tutorials.md
-          title: Contents
-    - title: Examples
-      children:
-        - title: Operators
+          title: "Contents: the whole plan"
+        - title: I · One Gaussian, five questions
           children:
-            - file: notebooks/basics.ipynb
-              title: Basics
-            - file: notebooks/operator_zoo.ipynb
-              title: Operator zoo
-            - file: notebooks/sugar_ops.ipynb
-              title: Sugar operations
-            - file: notebooks/woodbury_solve.ipynb
-              title: Woodbury solve
-            - file: notebooks/kronecker_eigen.ipynb
-              title: Kronecker eigendecomposition
-        - title: Solvers
+            - title: "1 · The matrix inside"
+              children:
+                - file: notebooks/sugar_ops.ipynb
+                  title: "1.1 Sugar operations"
+            - title: "2 · A matrix is something you multiply by"
+              children:
+                - file: notebooks/basics.ipynb
+                  title: "2.1 Basics"
+                - file: notebooks/operator_zoo.ipynb
+                  title: "2.1 Operator zoo"
+                - file: notebooks/solver_strategies.ipynb
+                  title: "2.2 Solver strategies"
+                - file: notebooks/differentiating_solve.ipynb
+                  title: "2.3 Differentiating through solve"
+            - title: "3 · The Gaussian as algebra"
+              children:
+                - file: notebooks/conditional_distributions.ipynb
+                  title: "3.1 Conditional distributions"
+                - file: notebooks/bayesian_updates.ipynb
+                  title: "3.2 Bayesian updates"
+                - file: notebooks/exponential_family.ipynb
+                  title: "3.2 Exponential family"
+        - title: II · Exact
           children:
-            - file: notebooks/solver_comparison.ipynb
-              title: Solver comparison
-            - file: notebooks/solver_strategies.ipynb
-              title: Solver strategies
-            - file: notebooks/differentiating_solve.ipynb
-              title: Differentiating through solve
-            - file: notebooks/love_crossval.ipynb
-              title: LOVE cross-validation
-        - title: Gaussian processes
+            - title: "5 · It is made of small pieces"
+              children:
+                - file: notebooks/kronecker_eigen.ipynb
+                  title: "5.1 Kronecker eigendecomposition"
+                - file: notebooks/woodbury_solve.ipynb
+                  title: "5.3 Woodbury solve"
+        - title: "III · Products only: the black box"
+          children:
+            - title: "8 · Solve"
+              children:
+                - file: notebooks/solver_comparison.ipynb
+                  title: "8.1 Solver comparison"
+        - title: V · Move it
+          children:
+            - title: "12 · Through a function"
+              children:
+                - file: notebooks/uncertainty_propagation.ipynb
+                  title: "12.1 Uncertainty propagation"
+            - title: "13 · Through time"
+              children:
+                - file: notebooks/kalman_filter.ipynb
+                  title: "13.1 Kalman filter"
+                - file: notebooks/parallel_kalman.ipynb
+                  title: "13.4 Parallel Kalman filter"
+            - title: "14 · From samples"
+              children:
+                - file: notebooks/ensemble_kalman.ipynb
+                  title: "14.1 Ensemble Kalman filter"
+        - title: Examples outside the series
           children:
             - file: notebooks/kernel_regression.ipynb
               title: Kernel regression
@@ -94,28 +126,12 @@ project:
               title: Sparse variational GP
             - file: notebooks/whitened_svgp.ipynb
               title: Whitened SVGP and BLR
-        - title: Distributions and inference
-          children:
-            - file: notebooks/exponential_family.ipynb
-              title: Exponential family
-            - file: notebooks/conditional_distributions.ipynb
-              title: Conditional distributions
-            - file: notebooks/bayesian_updates.ipynb
-              title: Bayesian updates
-            - file: notebooks/uncertainty_propagation.ipynb
-              title: Uncertainty propagation
+            - file: notebooks/love_crossval.ipynb
+              title: LOVE cross-validation
             - file: notebooks/expectation_propagation.ipynb
               title: Expectation propagation
             - file: notebooks/natural_gradient_vi.ipynb
               title: Natural-gradient VI
-        - title: State-space models
-          children:
-            - file: notebooks/kalman_filter.ipynb
-              title: Kalman filter
-            - file: notebooks/parallel_kalman.ipynb
-              title: Parallel Kalman filter
-            - file: notebooks/ensemble_kalman.ipynb
-              title: Ensemble Kalman filter
     - title: Project
       children:
         - file: CHANGELOG.md
