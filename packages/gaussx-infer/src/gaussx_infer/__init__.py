@@ -81,7 +81,9 @@ from gaussx_infer._gaussians._gmrf import (
     IntrinsicGMRF as IntrinsicGMRF,
 )
 from gaussx_infer._gaussians._information import (
+    CramerRaoBound as CramerRaoBound,
     InformationDiagnostics as InformationDiagnostics,
+    cramer_rao_bound as cramer_rao_bound,
     information_diagnostics as information_diagnostics,
 )
 from gaussx_infer._gaussians._joseph import joseph_update as joseph_update
@@ -244,6 +246,7 @@ __all__ = [
     "ConstantSDE",
     "ConstrainedGMRF",
     "CosineSDE",
+    "CramerRaoBound",
     "CubatureIntegrator",
     "DAREResult",
     "EmissionModel",
@@ -297,6 +300,7 @@ __all__ = [
     "conditional",
     "conditional_interpolate",
     "cost_expectation",
+    "cramer_rao_bound",
     "cubature_points",
     "cvi_update_sites",
     "damped_natural_update",

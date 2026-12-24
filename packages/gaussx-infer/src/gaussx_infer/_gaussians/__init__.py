@@ -28,7 +28,9 @@ from gaussx_infer._gaussians._gaussian import (
     kl_standard_normal,
 )
 from gaussx_infer._gaussians._information import (
+    CramerRaoBound,
     InformationDiagnostics,
+    cramer_rao_bound,
     information_diagnostics,
 )
 from gaussx_infer._gaussians._joseph import joseph_update
@@ -53,6 +55,7 @@ from gaussx_infer._gaussians._sample import sample_joint_conditional, sample_mvn
 __all__ = [
     "BYM2GMRF",
     "ConstrainedGMRF",
+    "CramerRaoBound",
     "GaussianExpFam",
     "GaussianMRF",
     "GaussianPrior",
@@ -60,6 +63,7 @@ __all__ = [
     "IntrinsicGMRF",
     "LinearGaussianPosterior",
     "conditional",
+    "cramer_rao_bound",
     "expectation_to_mean_chol",
     "expectation_to_natural",
     "fisher_info",
