@@ -143,6 +143,17 @@ def test_nested_ignores_an_expert_that_knows_nothing():
     assert jnp.all(jnp.isfinite(slope))
 
 
+def test_nested_far_from_every_reading_gives_the_prior():
+    """Products that underflow in float32 used to leave a matrix that is not PD."""
+    size = jnp.array([1e-18, 1e-19, 3e-19], dtype=jnp.float32)
+    M = einx.multiply("j, k -> j k", size, size) * (0.5 + 0.5 * jnp.eye(3))
+    M = M.astype(jnp.float32)[None]
+    means, c = size[:, None], jnp.diag(M[0])[:, None]
+    mean, variance = nested_experts(means, M, c, PRIOR)
+    assert jnp.allclose(mean, 0.0, atol=1e-6)
+    assert jnp.allclose(variance, PRIOR)
+
+
 @pytest.mark.parametrize("rule", RULES)
 def test_jit_and_gradient(rule):
     means, variances, *_ = _experts()

@@ -18,7 +18,8 @@ import jax.numpy as jnp
 import lineax as lx
 from jaxtyping import Array, Float
 
-from gaussx_infer._einx import einsum, reduce
+from gaussx_infer._einx import einsum, rearrange, reduce
+from gaussx_linalg._linalg._schur import conditional_variance
 from gaussx_linalg._primitives._solve import solve
 
 
@@ -57,7 +58,8 @@ def combine_experts(
         means: Mean μ_j of each expert at each test input, with the prior mean
             taken off.
         variances: Variance v_j of the latent function (without the noise) of
-            each expert at each test input, at most ``prior_variance``.
+            each expert at each test input, above zero and at most
+            ``prior_variance``.
         prior_variance: Prior variance σ_f² at the test inputs, the same for
             all experts.
         rule: Which rule to use.
@@ -133,16 +135,18 @@ def nested_experts(
     expert, and the experts may share readings.
 
     Algorithm:
-        1. Scale M to a unit diagonal. An expert with M_jj = 0 has learned
-           nothing at this input and leaves the system.
+        1. Scale M to a unit diagonal. An expert with M_jj below ε² σ_f², with
+           ε the machine precision, has learned nothing at this input and
+           leaves the system.
         2. Solve for M⁻¹ c with one Cholesky factorisation per test input.
 
     Args:
         means: Mean μ_j of each expert at each test input, with the prior mean
             taken off.
         covariances: Covariance M of the experts' means at each test input,
-            positive definite but for experts that have learned nothing. Two
-            experts with the same readings make it singular.
+            positive definite but for experts that have learned nothing. It is
+            singular, and the result NaN, where two experts give the same mean:
+            the same readings, or one shared noise-free reading at the input.
         cross_covariances: Covariance c of the experts' means with the latent
             function at each test input. For an expert that is a GP posterior
             under the same prior this is the diagonal of M.
@@ -171,19 +175,27 @@ def nested_experts(
         Statistics and Computing 28.
     """
 
-    def combine(
-        mean: Float[Array, " J"], M: Float[Array, "J J"], c: Float[Array, " J"]
-    ) -> tuple[Float[Array, ""], Float[Array, ""]]:
+    prior = jnp.broadcast_to(
+        jnp.asarray(prior_variance, dtype=means.dtype), means.shape[1:]
+    )
+    # below this an expert moves the answer by less than round-off, and the
+    # products inside M can underflow
+    floor = jnp.finfo(means.dtype).eps ** 2 * prior
+
+    def solve_votes(
+        M: Float[Array, "J J"], c: Float[Array, " J"], floor: Float[Array, ""]
+    ) -> Float[Array, " J"]:
         diagonal = jnp.diag(M)
-        known = diagonal > 0
+        known = diagonal > floor
         scale = jnp.where(known, 1 / jnp.sqrt(jnp.where(known, diagonal, 1.0)), 0.0)
         scaled = einx.multiply("j, j k, k -> j k", scale, M, scale)
         scaled = scaled + jnp.diag(jnp.where(known, 0.0, 1.0).astype(M.dtype))
         operator = lx.MatrixLinearOperator(scaled, lx.positive_semidefinite_tag)
-        votes = scale * solve(operator, scale * c)
-        return votes @ mean, votes @ c
+        return scale * solve(operator, scale * c)
 
-    mean, explained = jax.vmap(combine, in_axes=(1, 0, 1))(
-        means, covariances, cross_covariances
+    votes = jax.vmap(solve_votes, in_axes=(0, 1, 0))(
+        covariances, cross_covariances, floor
     )
-    return mean, jnp.asarray(prior_variance, dtype=means.dtype) - explained
+    mean = einsum(votes, means, "nt j, j nt -> nt")
+    cross = rearrange(cross_covariances, "j nt -> nt j")
+    return mean, conditional_variance(prior, cross, votes)
