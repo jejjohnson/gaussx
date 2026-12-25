@@ -17,7 +17,7 @@ import jax.numpy as jnp
 import jax.scipy.linalg
 from jaxtyping import Array, Float, Int
 
-from gaussx_sketch._einx import einsum, reduce
+from gaussx_sketch._einx import einsum, rearrange, reduce
 
 
 def rp_cholesky(
@@ -329,26 +329,35 @@ def _pivoted_cholesky_jvp(
 
     # dCᵀ, zero past the numerical rank
     _, columns_tangent = eqx.filter_jvp(pivot_columns, (column,), (column_tangent,))
+    if columns_tangent is None:
+        # only the diagonal is differentiated, and its tangent is not used
+        return (factor, pivots), (jnp.zeros_like(factor), None)
+    # the loop stores a wider column in the diagonal's dtype too
+    columns_tangent = columns_tangent.astype(factor.dtype)
     mask = accepted.astype(factor.dtype)
     columns_tangent = einsum(mask, columns_tangent, "pivot, pivot row -> pivot row")
     # dA_SS, entry (i, j) from column j
     block_tangent = einsum(mask, columns_tangent[:, indices], "row, col row -> row col")
     # the lower triangle, mirrored: the factorisation reads no other entry
     strict = jnp.tril(block_tangent, -1)
-    block_tangent = strict + strict.T + jnp.diag(jnp.diag(block_tangent))
+    block_tangent = (
+        strict
+        + rearrange(strict, "row col -> col row")
+        + jnp.diag(jnp.diag(block_tangent))
+    )
     # L_SS, with an identity block past the numerical rank
     pivot_factor = einsum(mask, jnp.tril(factor[indices]), "row, row col -> row col")
     pivot_factor = pivot_factor + jnp.diag(1.0 - mask)
     solve = ft.partial(jax.scipy.linalg.solve_triangular, pivot_factor, lower=True)
     # L_SS⁻¹ dA_SS L_SS⁻ᵀ
-    whitened = solve(solve(block_tangent).T)
+    whitened = solve(rearrange(solve(block_tangent), "row col -> col row"))
     # Φ(·)
     half = jnp.tril(whitened, -1) + 0.5 * jnp.diag(jnp.diag(whitened))
     # dL_SS = L_SS Φ(·)
-    pivot_factor_tangent = pivot_factor @ half
+    pivot_factor_tangent = einsum(pivot_factor, half, "row rank, rank col -> row col")
     # (dC − L_k dL_SSᵀ)ᵀ
     residual = columns_tangent - einsum(
         pivot_factor_tangent, factor, "pivot rank, row rank -> pivot row"
     )
     # dL_kᵀ = L_SS⁻¹ (dC − L_k dL_SSᵀ)ᵀ
-    return (factor, pivots), (solve(residual).T, None)
+    return (factor, pivots), (rearrange(solve(residual), "rank row -> row rank"), None)

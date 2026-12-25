@@ -383,7 +383,7 @@ def _batched_estimators(
 
     def with_sem(matvec, key):
         values = samples(matvec, key)
-        # std(g^(i)) / √N_probe
+        # std(g^(i)) / √N_probe, the divisor matfree uses for all probes at once
         return jnp.mean(values), jnp.std(values) / jnp.sqrt(values.size)
 
     return point, with_sem

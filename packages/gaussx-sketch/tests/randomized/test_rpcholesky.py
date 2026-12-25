@@ -282,3 +282,30 @@ def test_gradient_keeps_no_factor_per_pivot():
     text = str(jax.make_jaxpr(jax.grad(score))(1.0))
     assert f"[{n},{rank}]" in text
     assert f"[{rank},{n},{rank}]" not in text
+
+
+def test_derivative_in_the_diagonal_alone_is_zero():
+    # The columns hold the pivots' values too, so the rule reads only them. With
+    # nothing to differentiate in the columns it returns zero instead of raising.
+    matrix = _kernel(0.9)
+
+    def total(scale):
+        diagonal = scale * jnp.ones(12)
+        return jnp.sum(rp_cholesky(diagonal, lambda s: matrix[:, s], 4)[0])
+
+    assert jax.grad(total)(1.0) == 0.0
+
+
+@pytest.mark.x64_only(reason="mixes float32 and float64")
+@pytest.mark.filterwarnings("ignore:scatter inputs have incompatible types")
+def test_derivative_with_a_wider_column_keeps_the_diagonal_dtype():
+    def total(reach, dtype):
+        diagonal = jnp.ones(12, dtype)
+        matrix = _kernel(reach)
+        factor, _ = rp_cholesky(diagonal, lambda s: matrix[:, s], 4, pivoting="greedy")
+        assert factor.dtype == dtype
+        return jnp.sum(jnp.sin(factor))
+
+    # float32 rounding of a sum of 48 terms of order one
+    narrow = jax.grad(total)(0.9, jnp.float32)
+    assert tree_allclose(narrow, jax.grad(total)(0.9, jnp.float64), rtol=1e-4)
