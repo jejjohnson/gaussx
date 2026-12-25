@@ -55,11 +55,13 @@ def _default(cls: type):
 # Newton step, so it is a leaf (gh-878); see
 # test_partial_cholesky_shift_is_its_only_leaf. With shift=None (read from
 # the system) they carry no leaf, so they stay in the checks below that way.
+# StochasticDualDescentSolver has a key leaf, as KeyedSolver does.
 _LEAF_CARRYING = (
     gaussx_linalg.KeyedSolver,
     gaussx_linalg.NystromLogdet,
     gaussx_linalg.MultigridSolver,
     gaussx_linalg.PreconditionedCGSolver,
+    gaussx_linalg.StochasticDualDescentSolver,
 )
 _STRATEGIES = [
     _default(cls) for cls in _exported_strategy_classes() if cls not in _LEAF_CARRYING
@@ -90,6 +92,12 @@ def test_keyed_solver_key_is_its_only_leaf():
     key = jr.key(0)
     keyed = gaussx_linalg.KeyedSolver(gaussx_linalg.CGSolver(), key)
     assert jax.tree_util.tree_leaves(keyed) == [key]
+
+
+def test_dual_descent_key_is_its_only_leaf():
+    key = jr.key(0)
+    solver = gaussx_linalg.StochasticDualDescentSolver(key, passes=5)
+    assert jax.tree_util.tree_leaves(solver) == [key]
 
 
 def test_nystrom_logdet_shift_is_its_only_leaf():

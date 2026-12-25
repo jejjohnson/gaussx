@@ -310,6 +310,7 @@ flowchart TB
 | `AutoSolver` | Structured → dense; small → dense; large PSD → CG | When you would rather not choose |
 | `CGSolver` | Conjugate gradients (+ optional preconditioner) | Large PSD, matrix-free |
 | `PreconditionedCGSolver` | CG with a required preconditioner | Ill-conditioned kernel matrices |
+| `StochasticDualDescentSolver` | Stochastic dual descent, a few rows of A per step | A large, badly conditioned kernel system on a budget of a few tens of products |
 | `MINRESSolver` | MINRES | Symmetric indefinite |
 | `LSMRSolver` | LSMR | Least squares / rectangular |
 | `BBMMSolver` | Batched blocked matrix-matrix CG | Many right-hand sides at once |

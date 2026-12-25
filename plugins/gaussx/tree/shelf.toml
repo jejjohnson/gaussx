@@ -164,7 +164,8 @@ names = [
     "gaussx_linalg.AutoSolver", "gaussx_linalg.BBMMSolver", "gaussx_linalg.CGSolver", "gaussx_linalg.compose_solver", "gaussx_linalg.ComposedSolver",
     "gaussx_linalg.DenseSolver", "gaussx_linalg.KeyedSolver", "gaussx_linalg.LineaxSolver", "gaussx_linalg.LSMRSolver", "gaussx_linalg.MINRESSolver",
     "gaussx_linalg.PreconditionedCGSolver", "gaussx_linalg.sketch_and_solve", "gaussx_linalg.SketchAndPrecondLSMR",
-    "gaussx_linalg.SparseCholeskySolver",
+    "gaussx_linalg.DualDescentResult", "gaussx_linalg.SparseCholeskySolver", "gaussx_linalg.stochastic_dual_descent",
+    "gaussx_linalg.StochasticDualDescentSolver",
 ]
 
 [[entries]]
