@@ -5,7 +5,8 @@ entries A_ii. A Kronecker product is A = A_1 ⊗ … ⊗ A_D with square factors
 A_d, d = 1, …, D, and a Kronecker sum is A_1 ⊕ A_2 = A_1 ⊗ I + I ⊗ A_2. A
 diagonalised operator is A = W⁻¹ diag(γ) W for a forward transform W (an
 FFT, say) and eigenvalues γ. A low-rank update is A = A₀ + U D Vᵀ, with base
-A₀, N × k factors U and V and D = diag(d). The stochastic estimator averages
+A₀, N × k factors U and V and D = diag(d). A masked operator is A₀[m, m], the
+rows and columns of A₀ that a mask m keeps. The stochastic estimator averages
 z^(i) ⊙ A z^(i) over probes z^(i), i = 1, …, N_probe.
 """
 
@@ -35,6 +36,7 @@ from gaussx_linalg._operators._diagonalised import (
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
 from gaussx_linalg._operators._low_rank_update import LowRankUpdate
+from gaussx_linalg._operators._masked import MaskedOperator
 from gaussx_linalg._operators._sparse import SparseOperator
 from gaussx_linalg._operators._spectral_function import SpectralFunction
 from gaussx_linalg._operators._sum_kronecker import SumOfKroneckers
@@ -74,8 +76,9 @@ def diag(
            concatenates its blocks' diagonals, a Kronecker product takes
            diag(A_1) ⊗ … ⊗ diag(A_D), a low-rank update adds ∑_k U_ik d_k
            V_ik to diag(A₀), a Kronecker sum broadcasts its factors'
-           diagonals, and Toeplitz and FFT-diagonalised operators have a
-           constant diagonal.
+           diagonals, a masked operator A₀[m, m] keeps the entries diag(A₀)[m],
+           and Toeplitz and FFT-diagonalised operators have a constant
+           diagonal.
         2. Tagged, summed, scaled and negated operators recurse into their
            parts, splitting ``key`` so each part gets its own probes.
         3. Otherwise estimate the diagonal from probes when ``stochastic``,
@@ -162,6 +165,12 @@ def diag(
         return _diag_low_rank(operator, recurse(operator.base))
     if isinstance(operator, KroneckerSum):
         return _diag_kronecker_sum(*recurse_each((operator.A, operator.B)))
+    if isinstance(operator, MaskedOperator) and (
+        # An estimate is better made on A itself: it sees only the kept columns.
+        _exact_diagonal_leaf(operator) or (operator._is_principal and not stochastic)
+    ):
+        # diag(A₀[m, m]) = diag(A₀)[m]
+        return _keep_rows(operator, recurse(operator.base))
     if isinstance(operator, SparseOperator | SpectralFunction):
         return operator.diagonal()
     if isinstance(operator, Toeplitz):
@@ -311,7 +320,30 @@ def _exact_diagonal_leaf(operator: lx.AbstractLinearOperator) -> bool:
     )
     if isinstance(operator, closed_form):
         return True
+    if isinstance(operator, MaskedOperator):
+        return operator._is_principal and structurally_exact(
+            operator.base, _exact_diagonal_leaf
+        )
     return isinstance(operator, DiagonalizedOperator) and _is_fft_pair(operator)
+
+
+def _keep_rows(
+    operator: MaskedOperator, base_diagonal: Float[Array, " N"]
+) -> Float[Array, " n"]:
+    """Entries of diag(A₀) at the rows a masked operator A₀[m, m] keeps.
+
+        diag(A₀[m, m]) = diag(A₀)[m]
+
+    Args:
+        operator: The masked operator, with one mask m for rows and columns.
+        base_diagonal: The diagonal diag(A₀) of its base.
+
+    Returns:
+        The diagonal of the masked operator.
+    """
+    # kept row indices; a static size, so this also runs with traced masks
+    kept = jnp.where(operator.row_mask, size=operator.out_size())[0]
+    return base_diagonal[kept]
 
 
 def _is_fft_pair(operator: DiagonalizedOperator) -> bool:
@@ -435,6 +467,34 @@ _CHEAP_DIAGONAL = (
 )
 
 
+def diagonal_is_exact(operator: lx.AbstractLinearOperator) -> bool:
+    """Whether `matrix_free_diag` gives the operator's exact diagonal.
+
+    Args:
+        operator: Operator B, walked through tags, negations, scalings,
+            sums, `BlockDiag`, the base of a `LowRankUpdate` and the base of
+            a `MaskedOperator` with one mask for rows and columns.
+
+    Returns:
+        ``True`` when every leaf has a cheap exact diagonal.
+    """
+    if isinstance(operator, lx.TaggedLinearOperator | lx.NegLinearOperator):
+        return diagonal_is_exact(operator.operator)
+    if isinstance(operator, lx.MulLinearOperator | lx.DivLinearOperator):
+        return diagonal_is_exact(operator.operator)
+    if isinstance(operator, lx.AddLinearOperator):
+        return diagonal_is_exact(operator.operator1) and diagonal_is_exact(
+            operator.operator2
+        )
+    if isinstance(operator, BlockDiag):
+        return all(diagonal_is_exact(op) for op in operator.operators)
+    if isinstance(operator, LowRankUpdate):
+        return diagonal_is_exact(operator.base)
+    if isinstance(operator, MaskedOperator):
+        return operator._is_principal and diagonal_is_exact(operator.base)
+    return isinstance(operator, _CHEAP_DIAGONAL)
+
+
 def matrix_free_diag(
     operator: lx.AbstractLinearOperator,
     *,
@@ -448,7 +508,8 @@ def matrix_free_diag(
 
     Stored and structured parts (`MatrixLinearOperator`, `Kronecker`, ...)
     give their exact diagonal through `diag`, also inside sums, scalings,
-    tags, `BlockDiag` and `LowRankUpdate`. A matrix-free part, such as a bare
+    tags, `BlockDiag`, `LowRankUpdate` and a `MaskedOperator` that keeps the
+    same rows and columns. A matrix-free part, such as a bare
     `FunctionLinearOperator`, is never formed: with ``estimate=True`` its
     diagonal is a Hutchinson estimate from N_probe matvecs, otherwise it is
     read off one matvec per unit vector eᵢ, exact in O(N) memory but N
@@ -456,7 +517,8 @@ def matrix_free_diag(
 
     Algorithm:
         1. Recurse through tags, sums, scalings, negations, block-diagonal
-           operators and the base of a low-rank update.
+           operators, the base of a low-rank update and a masked base with a
+           cheap diagonal.
         2. Read the exact diagonal of a stored or structured part with
            `diag`.
         3. Estimate or read a matrix-free part from matvecs.
@@ -511,6 +573,9 @@ def matrix_free_diag(
         update = reduce(weighted_products, "row rank -> row", "sum")
         # diag(A₀) + ∑_k U_ik d_k V_ik
         return recurse(operator.base) + update
+    if isinstance(operator, MaskedOperator) and diagonal_is_exact(operator):
+        # diag(A₀[m, m]) = diag(A₀)[m]
+        return _keep_rows(operator, recurse(operator.base))
     if isinstance(operator, _CHEAP_DIAGONAL):
         return diag(operator)
     if estimate:

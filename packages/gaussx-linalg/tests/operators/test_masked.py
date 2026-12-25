@@ -13,6 +13,7 @@ import pytest
 
 import gaussx_linalg
 from gaussx_linalg._operators import MaskedOperator
+from gaussx_linalg._primitives._diag import diagonal_is_exact, matrix_free_diag
 from gaussx_linalg._testing import (
     default_tolerances,
     random_kronecker_pd,
@@ -404,3 +405,83 @@ def forbid_as_matrix(cls):
     return mock.patch.object(
         cls, "as_matrix", side_effect=AssertionError(f"{cls.__name__}.as_matrix")
     )
+
+
+# ---------------------------------------------------------------------------
+# Diagonal of a masked structured operator
+# ---------------------------------------------------------------------------
+
+
+def _forbid_dense(monkeypatch):
+    def _forbidden(self):
+        raise AssertionError("as_matrix called on a structured operator")
+
+    monkeypatch.setattr(MaskedOperator, "as_matrix", _forbidden)
+    monkeypatch.setattr(gaussx_linalg.Kronecker, "as_matrix", _forbidden)
+
+
+class TestDiagonal:
+    """``diag(A₀[m, m]) = diag(A₀)[m]``, read from the factors of ``A₀``."""
+
+    mask = jnp.array([True, False, True, True, False, True])
+
+    @pytest.mark.parametrize("under_jit", [False, True])
+    def test_kronecker_base_is_exact_and_never_dense(
+        self, getkey, monkeypatch, under_jit
+    ):
+        base = random_kronecker_pd(getkey(), (2, 3))
+        masked = MaskedOperator(base, self.mask, self.mask)
+        expected = jnp.diag(masked.as_matrix())
+        _forbid_dense(monkeypatch)
+        # under jit the masks are traced
+        diagonal = (
+            eqx.filter_jit(gaussx_linalg.diag) if under_jit else gaussx_linalg.diag
+        )
+        assert tree_allclose(diagonal(masked), expected)
+
+    def test_stochastic_reads_a_closed_form_base_exactly(self):
+        base = gaussx_linalg.Kronecker(
+            gaussx_linalg.Toeplitz(jnp.array([2.0, 1.0])),
+            gaussx_linalg.Toeplitz(jnp.array([3.0, 1.0, 0.5])),
+        )
+        masked = MaskedOperator(base, self.mask, self.mask)
+        value, info = gaussx_linalg.diag_with_info(masked, stochastic=True)
+        assert tree_allclose(value, jnp.full(4, 6.0))
+        assert tree_allclose(info.stderr, jnp.zeros_like(value))
+
+    def test_different_rows_and_columns_fall_back(self, getkey):
+        """Equal counts but another set of columns: A_ii is off A₀'s diagonal."""
+        base = random_kronecker_pd(getkey(), (2, 3))
+        columns = jnp.array([True, True, False, True, True, False])
+        masked = MaskedOperator(base, self.mask, columns)
+        expected = jnp.diag(masked.as_matrix())
+        assert tree_allclose(gaussx_linalg.diag(masked), expected)
+        assert tree_allclose(matrix_free_diag(masked, estimate=False), expected)
+
+    def test_matrix_free_base_takes_one_product_per_kept_row(self, getkey):
+        matrix = random_pd_operator(getkey(), 6).as_matrix()
+        base = lx.FunctionLinearOperator(
+            lambda v: matrix @ v, jax.ShapeDtypeStruct((6,), matrix.dtype)
+        )
+        masked = MaskedOperator(base, self.mask, self.mask)
+        assert not diagonal_is_exact(masked)
+        expected = jnp.diag(matrix)[jnp.flatnonzero(self.mask)]
+        assert tree_allclose(matrix_free_diag(masked, estimate=False), expected)
+
+    def test_partial_cholesky_pivots_on_the_exact_diagonal(self, getkey, monkeypatch):
+        """At full rank the preconditioner of ``A₀[m, m] + σ² I`` is its inverse."""
+        base = random_kronecker_pd(getkey(), (2, 3))
+        masked = lx.TaggedLinearOperator(
+            MaskedOperator(base, self.mask, self.mask), lx.positive_semidefinite_tag
+        )
+        noise = 0.1
+        system = masked.as_matrix() + noise * jnp.eye(4)
+        _forbid_dense(monkeypatch)
+        assert diagonal_is_exact(masked)
+        preconditioner = gaussx_linalg.PartialCholeskyPreconditioner.from_operator(
+            masked, rank=4, shift=noise
+        )
+        rhs = jr.normal(getkey(), (4,))
+        rtol, atol = default_tolerances(rhs.dtype)
+        result = preconditioner.as_operator(masked).mv(rhs)
+        assert jnp.allclose(system @ result, rhs, rtol=100 * rtol, atol=100 * atol)

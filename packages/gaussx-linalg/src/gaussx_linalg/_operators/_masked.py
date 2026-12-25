@@ -145,6 +145,7 @@ class MaskedOperator(lx.AbstractLinearOperator):
     _in_size: int = eqx.field(static=True)
     _out_size: int = eqx.field(static=True)
     _dtype: str = eqx.field(static=True)
+    _is_principal: bool = eqx.field(static=True)
     tags: frozenset[object] = eqx.field(static=True)
 
     def __init__(
@@ -179,6 +180,11 @@ class MaskedOperator(lx.AbstractLinearOperator):
         self._in_size = int(np.sum(np.asarray(col_mask)))
         # N_r = ∑_i [m_r]_i
         self._out_size = int(np.sum(np.asarray(row_mask)))
+        # m_r = m_c: A₀[m, m], whose diagonal is that of A₀ at the kept indices.
+        # Static, so `diag` can branch on it when the masks are traced.
+        self._is_principal = bool(
+            np.array_equal(np.asarray(row_mask), np.asarray(col_mask))
+        )
         struct = base.out_structure()
         leaves = jax.tree.leaves(struct)
         self._dtype = str(leaves[0].dtype)

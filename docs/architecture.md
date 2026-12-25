@@ -153,7 +153,7 @@ branch, fails the test suite.
 | `LowerBlockTriDiag` / `UpperBlockTriDiag` | block forward / back substitution | sum over the diagonal blocks | dense | per block | dense | lazy |
 | `DiagonalizedOperator` / `circulant` | transform pair | $\sum_i \log\lvert\gamma_i\rvert$ | dense (warns; use `sqrt`) | trace: $\sum_i \gamma_i$; diag: $\bar{\gamma}$ for the FFT pair, else dense (warns) | eigenvalues | eigenvalues |
 | `SparseOperator` | large and PSD: CG; else dense | large and PSD: SLQ estimate; else dense | sparse Cholesky | diag: stored diagonal; trace: dense | dense | lazy |
-| `MaskedOperator` | with a capacitance: capacitance solve; else dense | dense | dense | dense | dense | lazy |
+| `MaskedOperator` | with a capacitance: capacitance solve; else dense | dense | dense | diag, same rows and columns: the base's diagonal at the kept rows; else dense | dense | lazy |
 | `Toeplitz` | dense | dense | dense | $t_0$ (constant diagonal) | dense | lazy |
 | `InterpolatedOperator` | dense | dense | dense | dense | dense | lazy |
 | `KrylovFunction` (from `matrix_function`) | dense | dense | dense | dense | dense | lazy |

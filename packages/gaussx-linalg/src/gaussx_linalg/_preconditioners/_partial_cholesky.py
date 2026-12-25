@@ -32,7 +32,7 @@ from gaussx_linalg._preconditioners._scaled import (
     scaled_diagonal,
     scaled_operator,
 )
-from gaussx_linalg._primitives._diag import _CHEAP_DIAGONAL, matrix_free_diag
+from gaussx_linalg._primitives._diag import diagonal_is_exact, matrix_free_diag
 from gaussx_linalg._primitives._gaussian_draws import (
     diagonal_draws,
     low_rank_update_draws,
@@ -464,7 +464,7 @@ class PartialCholeskyPreconditioner(AbstractPreconditioner):
         shift = resolve_shift(self.shift, operator, "PartialCholeskyPreconditioner")
         # diag(B) = diag(A) / d, exact when diag(A) is
         diagonal = scaled_diagonal(
-            self.diagonal, operator, shift, _diagonal_is_exact(operator)
+            self.diagonal, operator, shift, diagonal_is_exact(operator)
         )
         # factors B − I = K_B at solve time
         inner = PartialCholeskyPreconditioner(
@@ -564,7 +564,7 @@ def _scaled_from_operator(
     scaled_kernel = scaled_operator(operator, shift)
     # diag(K_B) = diag(K) / d
     kernel_diagonal = scaled_diagonal(
-        diagonal, operator, shift, _diagonal_is_exact(operator)
+        diagonal, operator, shift, diagonal_is_exact(operator)
     )
     scaled_column = None
     if column is not None:
@@ -658,7 +658,7 @@ def _factor(
     dtype = operator.in_structure().dtype
     # Only a Hutchinson estimate is approximate; the pivots then take their
     # values from the exact columns.
-    approximate = diagonal is None and not _diagonal_is_exact(operator)
+    approximate = diagonal is None and not diagonal_is_exact(operator)
     if diagonal is None:
         diagonal = matrix_free_diag(
             operator, estimate=True, num_probes=_DIAGONAL_PROBES, key=key
@@ -700,31 +700,6 @@ def _mv_column(operator, n, dtype):
         return operator.mv(jnp.zeros(n, dtype=dtype).at[index].set(1.0))
 
     return column
-
-
-def _diagonal_is_exact(operator: lx.AbstractLinearOperator) -> bool:
-    """Whether `matrix_free_diag` gives the operator's exact diagonal.
-
-    Args:
-        operator: Operator B, walked through tags, negations, scalings,
-            sums, `BlockDiag` and the base of a `LowRankUpdate`.
-
-    Returns:
-        ``True`` when every leaf has a cheap exact diagonal.
-    """
-    if isinstance(operator, lx.TaggedLinearOperator | lx.NegLinearOperator):
-        return _diagonal_is_exact(operator.operator)
-    if isinstance(operator, lx.MulLinearOperator | lx.DivLinearOperator):
-        return _diagonal_is_exact(operator.operator)
-    if isinstance(operator, lx.AddLinearOperator):
-        return _diagonal_is_exact(operator.operator1) and _diagonal_is_exact(
-            operator.operator2
-        )
-    if isinstance(operator, BlockDiag):
-        return all(_diagonal_is_exact(op) for op in operator.operators)
-    if isinstance(operator, LowRankUpdate):
-        return _diagonal_is_exact(operator.base)
-    return isinstance(operator, _CHEAP_DIAGONAL)
 
 
 def _capacitance(
