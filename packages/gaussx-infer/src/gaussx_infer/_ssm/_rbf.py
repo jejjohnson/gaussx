@@ -93,7 +93,8 @@ class RBFSDE(SDEKernel):
         Returns:
             The `SDEParams` of the P-state SDE.
         """
-        dtype = jnp.result_type(self.variance, self.lengthscale)
+        # ``float`` promotes integer hyperparameters and leaves float32 alone.
+        dtype = jnp.result_type(self.variance, self.lengthscale, float)
         unit_drift, unit_density, unit_covariance = _unit_rational_rbf(self.order)
         identity = jnp.eye(self.order, dtype=dtype)
         return SDEParams(
@@ -114,14 +115,16 @@ class RBFSDE(SDEKernel):
         self,
         dt: Float[Array, ""],
     ) -> tuple[Float[Array, "d d"], Float[Array, "d d"]]:
-        """Discretise by matrix fractions instead of from Σ_x,∞.
+        """Discretise by matrix fractions up to Δt = ℓ, and from Σ_x,∞ beyond.
 
-            F_t = exp(F_c Δt),    Σ_η,t = ∫_0^Δt exp(F_c s) B_c exp(F_cᵀ s) ds
+            F_t = exp(F_c Δt)
+            Σ_η,t = ∫_0^Δt exp(F_c s) B_c exp(F_cᵀ s) ds    if Δt ≤ ℓ
+                  = Σ_x,∞ − F_t Σ_x,∞ F_tᵀ                   otherwise
 
-        The path is smooth, so over a step Δt ≪ ℓ the noise that reaches f
-        is of order (Δt/ℓ)^(2P−1), far below the rounding error of
-        Σ_x,∞ − F_t Σ_x,∞ F_tᵀ. `gaussx_infer.discretize_mfd` does not
-        subtract.
+        The two are equal. The path is smooth, so over a step Δt ≪ ℓ the
+        noise that reaches f is of order (Δt/ℓ)^(2P−1), far below the
+        rounding error of the difference. `gaussx_infer.discretize_mfd` does
+        not subtract, but its matrix exponential overflows over a long gap.
 
         Args:
             dt: Time step Δt ≥ 0.
@@ -131,7 +134,15 @@ class RBFSDE(SDEKernel):
             model-noise covariance Σ_η,t.
         """
         params = self.sde_params()
-        return discretize_mfd(params.F, _diffusion_covariance(params), dt)
+        long_step = dt > self.lengthscale
+        # The branch not taken sees a clamped step, so gradients stay finite.
+        _, short_noise = discretize_mfd(
+            params.F,
+            _diffusion_covariance(params),
+            jnp.where(long_step, self.lengthscale, dt),
+        )
+        transition, long_noise = super().discretise(dt)
+        return transition, jnp.where(long_step, long_noise, short_noise)
 
 
 @functools.cache

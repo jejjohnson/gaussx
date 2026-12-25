@@ -144,6 +144,41 @@ class TestRBFSDE:
         ref = q * (dt / 7.0) ** 7 / (36 * 7)
         assert float(Q[0, 0]) == pytest.approx(ref, rel=1e-2)
 
+    @pytest.mark.parametrize("order", [1, 2, 4])
+    @pytest.mark.parametrize("dt", [30.0, 1e4])
+    def test_long_gap_forgets_everything(self, order, dt):
+        # discretize_mfd alone raises over the longer gap and loses 1 % of Q
+        # at order 1 in float32 over the shorter one.
+        kern = self._kernel(order, lengthscale=1.0)
+        A, Q = kern.discretise(jnp.array(dt))
+        assert jnp.allclose(Q, kern.sde_params().P_inf, rtol=1e-5, atol=1e-5)
+        assert jnp.allclose(A, 0.0, atol=1e-5)
+
+    @pytest.mark.x64_only(reason="compares the two routes to 1e-10")
+    @pytest.mark.parametrize("dt", [0.999, 1.001])
+    def test_both_routes_agree_around_the_switch(self, dt):
+        kern = self._kernel(4, lengthscale=1.0)
+        P_inf = kern.sde_params().P_inf
+        A, Q = kern.discretise(jnp.array(dt))
+        assert jnp.allclose(Q, P_inf - A @ P_inf @ A.T, rtol=1e-10, atol=1e-10)
+
+    @pytest.mark.x64_only(reason="finite-difference gradient check")
+    @pytest.mark.parametrize("dt", [0.1, 5.0])
+    def test_gradient_of_a_step(self, dt):
+        def total(ell):
+            A, Q = RBFSDE(jnp.array(1.5), ell).discretise(jnp.array(dt))
+            return jnp.sum(A) + jnp.sum(Q)
+
+        got = jax.grad(total)(jnp.array(0.8))
+        up, down = total(jnp.array(0.8 + 1e-5)), total(jnp.array(0.8 - 1e-5))
+        assert got == pytest.approx((up - down) / 2e-5, rel=1e-6)
+
+    def test_integer_settings_are_promoted(self):
+        whole = RBFSDE(jnp.array(1), jnp.array(1)).sde_params()
+        ref = RBFSDE(jnp.array(1.0), jnp.array(1.0)).sde_params()
+        for got, want in zip(whole, ref, strict=True):
+            assert jnp.allclose(got, want, rtol=1e-6)
+
     def test_float32_stays_float32(self):
         kern = RBFSDE(jnp.float32(1.0), jnp.float32(0.5))
         params = kern.sde_params()
