@@ -15,6 +15,7 @@ import lineax as lx
 from jaxtyping import Array, Float
 
 from gaussx_infer._einx import rearrange, reduce
+from gaussx_infer._gp._partial_inverse import PartialInverse
 from gaussx_linalg._linalg._linalg import solve_columns, solve_rows
 from gaussx_linalg._operators._block_diag import BlockDiag
 from gaussx_linalg._operators._kronecker import Kronecker
@@ -135,7 +136,7 @@ def build_prediction_cache(
 
 
 def predict_mean(
-    cache: PredictionCache,
+    cache: PredictionCache | PartialInverse,
     K_cross: Float[Array, "Nt N"],
 ) -> Float[Array, " Nt"]:
     """Predictive mean of a GP at the test inputs, from a prediction cache.
@@ -143,7 +144,8 @@ def predict_mean(
         μ_* = K_*X Σ_y⁻¹ y = K_*X α
 
     Args:
-        cache: Prediction cache from `build_prediction_cache`, holding α.
+        cache: Prediction cache from `build_prediction_cache`, or a
+            `PartialInverse`, holding α.
         K_cross: Cross-covariance ``K_*X`` between the test inputs and the
             training inputs.
 
@@ -167,7 +169,7 @@ def predict_mean(
 
 
 def predict_variance(
-    cache: PredictionCache,
+    cache: PredictionCache | PartialInverse,
     K_cross: Float[Array, "Nt N"],
     K_test_diag: Float[Array, " Nt"],
     *,
@@ -182,16 +184,21 @@ def predict_variance(
     cache first as in `predict_mean`. With a cached factor L_y it takes
     triangular solves only, with no refactorisation of Σ_y. Without a
     factor it solves Σ_y v_m = k_mX for each test row k_mX of ``K_*X`` with
-    ``solver`` and returns ``[K_**]_mm − k_mXᵀ v_m``.
+    ``solver`` and returns ``[K_**]_mm − k_mXᵀ v_m``. With a
+    `PartialInverse` S Sᵀ in place of Σ_y⁻¹ it returns
+    ``[K_**]_mm − ∑_j [K_*X S]_mj²``, which counts what the stopped solve
+    does not know and is never below the exact variance.
 
     Algorithm:
         1. With a cached factor, whiten ``V = L_y⁻¹ K_X*`` and subtract the
            column sums of V² from the prior variances.
         2. Without one, solve Σ_y⁻¹ k_mX row by row with ``solver`` and
            subtract k_mXᵀ Σ_y⁻¹ k_mX.
+        3. With a `PartialInverse`, subtract the row sums of (K_*X S)².
 
     Args:
-        cache: Prediction cache from `build_prediction_cache`.
+        cache: Prediction cache from `build_prediction_cache`, or a
+            `PartialInverse` from `partial_inverse`.
         K_cross: Cross-covariance ``K_*X`` between the test inputs and the
             training inputs.
         K_test_diag: Prior variances ``[K_**]_mm`` at the test inputs, the
@@ -243,6 +250,12 @@ def predict_variance(
     """
     cross_covariance = K_cross
     prior_variance = K_test_diag
+    if isinstance(cache, PartialInverse):
+        # K_*X S
+        seen = cross_covariance @ cache.directions
+        # [K_*X S Sᵀ K_X*]_mm = ∑_j [K_*X S]_mj²
+        explained = reduce(seen**2, "test kept -> test", "sum")
+        return prior_variance - explained
     if cache.factor is not None:
         # K_X* = K_*Xᵀ
         cross_covariance_t = rearrange(cross_covariance, "test sample -> sample test")

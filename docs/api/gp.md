@@ -35,11 +35,13 @@ The sparse-GP helpers share one convention (gh-353):
 cross-covariance was `(M, N)`. `collapsed_elbo` takes `K_xx_diag=` (formerly
 `K_diag=`), and neither `collapsed_elbo` nor `gauss_kl` takes a `solver=`.
 
+When the solve is too long to finish, `partial_inverse` looks at $\boldsymbol{\Sigma}_y$ through a few directions, single readings first and conjugate-gradient steps after, and `predict_mean` and `predict_variance` take the result in place of a cache. The variance then includes what the stopped solve does not know (Wenger et al., 2022), so it is never below the exact one, and `extend_partial_inverse` goes on from where it stopped.
+
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [sparse_conditional, build_prediction_cache, PredictionCache, predict_mean, predict_variance, conditional_interpolate, rts_interpolate, kronecker_posterior_predictive, kronecker_mll]
+      members: [sparse_conditional, build_prediction_cache, PredictionCache, predict_mean, predict_variance, partial_inverse, extend_partial_inverse, PartialInverse, conditional_interpolate, rts_interpolate, kronecker_posterior_predictive, kronecker_mll]
 
 ## Pathwise sampling
 
