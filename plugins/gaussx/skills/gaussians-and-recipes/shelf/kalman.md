@@ -82,7 +82,7 @@ assert jnp.allclose(ih.filtered_covs[-1], d.P_inf, atol=1e-3)
 - `meanfield_*` needs `block_size` dividing the state size, and the observation size must divide by the number of blocks.
 - The infinite-horizon filter has no `mask` and no `init_cov`; its log-likelihood matches `kalman_filter` only when that filter starts from `dare(...).P_inf`.
 - Check `DAREResult.converged` when you call `dare` directly; the infinite-horizon functions raise on a non-converged result.
-- `jax.nn.logsumexp(state.log_weight)` of a `FilterBankState` is the log evidence, a lower bound once histories are dropped; never normalise the weights between steps.
+- `jax.nn.logsumexp(state.log_weight)` of a `FilterBankState` is the log evidence, a lower bound once histories are dropped. On a float32 stream of thousands of readings, subtract that `logsumexp` from the weights after each step and add it to a total of your own, or rounding spoils the mode chances.
 - Give a bank's event one mode per outcome (after a bad reading, after a step), so that the final mode names it, and allow a change that takes several readings one mode per reading.
 - `naturals_to_ssm` returns `Q` of shape `(N-1, d, d)`, the layout `ssm_to_naturals` takes.
 

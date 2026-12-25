@@ -235,7 +235,7 @@ $$
 \ell_t^{(k,j)} = \ell_{t-1}^{(k)} + \log \Pi_{ij} + \log \mathcal{N}(\mathbf{r}_t^{(k,j)}; \mathbf{0}, \boldsymbol{\Sigma}_{y,t}^{(k,j)}),
 $$
 
-with $i$ the mode of slot $k$. The weights stay unnormalised, so `jax.nn.logsumexp(state.log_weight)` is the log evidence: exact when no history was dropped, and a lower bound otherwise. `filter_bank_moments` returns the mean and covariance of the mixture and the chance of each mode. A stream calls the step as readings arrive; a record is a `jax.lax.scan` over it.
+with $i$ the mode of slot $k$. The weights stay unnormalised, so `jax.nn.logsumexp(state.log_weight)` is the log evidence: exact when no history was dropped, and a lower bound otherwise. In float32, a record of thousands of readings needs that value moved out of the weights after each step; `filter_bank_step` shows how. `filter_bank_moments` returns the mean and covariance of the mixture and the chance of each mode. A stream calls the step as readings arrive; a record is a `jax.lax.scan` over it.
 
 ::: gaussx
     options:

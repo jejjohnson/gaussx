@@ -17,8 +17,8 @@ from jaxtyping import Array, Bool, Float, Int
 
 from gaussx_infer._einx import einsum, rearrange, repeat
 from gaussx_infer._gaussians._gaussian import _LOG_2PI
-from gaussx_infer._ssm._parallel_kalman_factor import _factor, _solve_lower
-from gaussx_infer._ssm._sqrt_step import sqrt_kalman_update
+from gaussx_infer._ssm._parallel_kalman_factor import _solve_lower
+from gaussx_infer._ssm._sqrt_step import _sqrt_marginal, sqrt_kalman_update
 from gaussx_linalg._primitives._logdet import cholesky_logdet
 
 
@@ -213,19 +213,19 @@ def _advance(
         chol_obs_noise: Square-root factor L_ε.
         obs_model: Observation operator H.
         y: Observation, finite even when it is missing.
-        mask: Whether there is a reading.
+        mask: Whether to use the reading.
 
     Returns:
-        Tuple ``(mean, chol, log_likelihood)``; without a reading, the
+        Tuple ``(mean, chol, log_likelihood)``; without the reading, the
         prediction and zero.
     """
-    # μ_x,t|t−1 = F μ_x,t−1|t−1 + b
-    predicted_mean = transition @ mean + offset
-    # F L_x,t−1|t−1
-    propagated = einsum(transition, chol, "next prev, prev col -> next col")
-    # L_x,t|t−1 = tria([F L_x,t−1|t−1, L_η])
-    predicted_chol = _factor(jnp.block([[propagated, chol_process_noise]]))
-
+    # μ_x,t|t−1 = F μ_x,t−1|t−1 + b,   L_x,t|t−1 = tria([F L_x,t−1|t−1, L_η])
+    predicted_mean, predicted_chol = _sqrt_marginal(
+        mean, chol, transition, offset, chol_process_noise
+    )
+    # Unit noise where the update is discarded, so that it cannot be singular
+    unit = jnp.eye(y.shape[0], dtype=chol_obs_noise.dtype)
+    chol_obs_noise = jnp.where(mask, chol_obs_noise, unit)
     updated_mean, updated_chol, innovation, chol_innovation = sqrt_kalman_update(
         predicted_mean, predicted_chol, obs_model, chol_obs_noise, y
     )
@@ -277,8 +277,16 @@ def filter_bank_step(
 
         The gradient is that of the kept histories. It is exact away from a
         change in which ones are kept, and stays finite with a component of
-        zero variance or a forbidden transition. The factors in the state
+        zero variance or a forbidden transition; second derivatives are not
+        supported there. The factors in the state
         are differentiable through L Lᵀ, not entry by entry.
+
+        The log-weights grow with the record, and in float32 their rounding
+        error swamps the differences between slots after some thousands of
+        steps, which spoils the mode chances. A step does not care about a
+        constant added to every weight, so on a long float32 stream move the
+        ``logsumexp`` into a total of your own after each step (see the
+        examples).
 
     Args:
         state: Bank after the previous reading, or from `filter_bank_init`.
@@ -323,16 +331,47 @@ def filter_bank_step(
         >>> log_evidence = jax.nn.logsumexp(state.log_weight)
         >>> log_evidence.shape
         ()
+
+        On a long float32 stream, keep the evidence apart from the weights:
+
+        >>> import equinox as eqx
+        >>> def rebased_step(carry, y):
+        ...     state, total = carry
+        ...     state = gaussx_infer.filter_bank_step(state, modes, jnp.eye(1), y)
+        ...     shift = jax.nn.logsumexp(state.log_weight)
+        ...     weights = state.log_weight - shift
+        ...     state = eqx.tree_at(lambda s: s.log_weight, state, weights)
+        ...     return (state, total + shift), None
+        >>> start = gaussx_infer.filter_bank_init(
+        ...     jnp.zeros(1), jnp.eye(1), jnp.log(jnp.array([0.9, 0.1])), size=4
+        ... )
+        >>> (_, total), _ = jax.lax.scan(rebased_step, (start, jnp.zeros(())), ys)
+        >>> bool(jnp.allclose(total, log_evidence, atol=1e-4))
+        True
     """
     size, num_modes = state.log_weight.shape[0], modes.log_mode_transition.shape[0]
     is_reading = jnp.asarray(True if mask is None else mask)
     y = jnp.where(is_reading, y, jnp.zeros_like(y))
+
+    # Child c = k J + j continues slot k in mode j
+    parent = repeat(jnp.arange(size), "slot -> (slot mode)", mode=num_modes)
+    child_mode = repeat(
+        jnp.arange(num_modes, dtype=state.mode.dtype),
+        "mode -> (slot mode)",
+        slot=size,
+    )
+    # ℓ_t−1⁽ᵏ⁾ + log Π_ij
+    prior_weight = (
+        state.log_weight[parent]
+        + modes.log_mode_transition[state.mode[parent], child_mode]
+    )
 
     def child(
         mean: Float[Array, " N"],
         chol: Float[Array, "N N"],
         previous: Int[Array, ""],
         current: Int[Array, ""],
+        prior_weight: Float[Array, ""],
     ) -> tuple[Float[Array, " N"], Float[Array, "N N"], Float[Array, ""]]:
         # Continue one slot in mode j, by j's entry rule when i ≠ j
         stays = previous == current
@@ -352,26 +391,19 @@ def filter_bank_step(
             modes.chol_obs_noise[current],
             obs_model,
             y,
-            is_reading,
+            # An impossible child is dropped whatever the reading says
+            is_reading & (prior_weight > -jnp.inf),
         )
 
-    # Child c = k J + j continues slot k in mode j
-    parent = repeat(jnp.arange(size), "slot -> (slot mode)", mode=num_modes)
-    child_mode = repeat(
-        jnp.arange(num_modes, dtype=state.mode.dtype),
-        "mode -> (slot mode)",
-        slot=size,
-    )
     child_mean, child_chol, log_likelihood = jax.vmap(child)(
-        state.mean[parent], state.chol[parent], state.mode[parent], child_mode
+        state.mean[parent],
+        state.chol[parent],
+        state.mode[parent],
+        child_mode,
+        prior_weight,
     )
     # ℓ_t⁽ᵏʲ⁾ = ℓ_t−1⁽ᵏ⁾ + log Π_ij + log 𝒩(r; 0, Σ_y)
-    child_weight = (
-        state.log_weight[parent]
-        + modes.log_mode_transition[state.mode[parent], child_mode]
-        + log_likelihood
-    )
-    log_weight, kept = _keep_best(child_weight, size)
+    log_weight, kept = _keep_best(prior_weight + log_likelihood, size)
     return FilterBankState(
         mean=child_mean[kept],
         chol=child_chol[kept],

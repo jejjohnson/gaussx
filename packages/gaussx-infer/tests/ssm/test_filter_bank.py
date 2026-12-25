@@ -365,6 +365,66 @@ class TestTransforms:
         for leaf in (final.mean, final.chol, final.log_weight, *moments):
             assert leaf.dtype == jnp.float32
 
+    @pytest.mark.x64_only(reason="compares a float32 stream with a float64 one")
+    def test_long_float32_stream_with_rebased_weights(self):
+        # Two modes that share dynamics, and readings of both noise levels
+        def chances(dtype):
+            cast = lambda x: jnp.asarray(x, dtype=dtype)
+            F, L_eta = (
+                cast(0.95 * jnp.ones((2, 1, 1))),
+                cast(0.01 * jnp.ones((2, 1, 1))),
+            )
+            modes = gaussx_infer.FilterBankModes(
+                transition=F,
+                chol_process_noise=L_eta,
+                chol_obs_noise=cast([[[0.01]], [[0.03]]]),
+                entry_transition=F,
+                entry_offset=cast(jnp.zeros((2, 1))),
+                entry_chol_process_noise=L_eta,
+                log_mode_transition=jnp.log(cast([[0.9, 0.1], [0.5, 0.5]])),
+            )
+            H = cast(jnp.eye(1))
+
+            def step(state, y):
+                state = gaussx_infer.filter_bank_step(state, modes, H, y)
+                weights = state.log_weight - jax.nn.logsumexp(state.log_weight)
+                state = eqx.tree_at(lambda s: s.log_weight, state, weights)
+                return state, gaussx_infer.filter_bank_moments(state, num_modes=2)[2]
+
+            prior = jnp.log(cast([0.9, 0.1]))
+            init = gaussx_infer.filter_bank_init(cast([0.0]), H, prior, size=8)
+            return jax.lax.scan(step, init, cast(ys))[1]
+
+        ys = 0.015 * jr.normal(jr.key(0), (10_000, 1))
+        # Without the shift the error reaches 0.3 by this length
+        assert jnp.allclose(chances(jnp.float32), chances(jnp.float64), atol=1e-4)
+
+    def test_discarded_update_never_raises(self):
+        # Exact readings of a known state: a singular innovation, but only in
+        # the forbidden mode 1, or where there is no reading
+        def modes(noise):
+            zeros = jnp.zeros((2, 1, 1))
+            return gaussx_infer.FilterBankModes(
+                transition=zeros + 1.0,
+                chol_process_noise=zeros,
+                chol_obs_noise=jnp.array(noise)[:, None, None],
+                entry_transition=zeros + 1.0,
+                entry_offset=zeros[:, 0],
+                entry_chol_process_noise=zeros,
+                log_mode_transition=jnp.log(jnp.eye(2)),
+            )
+
+        state = gaussx_infer.filter_bank_init(
+            jnp.ones(1), jnp.zeros((1, 1)), jnp.array([0.0, -jnp.inf]), size=2
+        )
+        H, y = jnp.eye(1), jnp.ones(1)
+        used = gaussx_infer.filter_bank_step(state, modes([1.0, 0.0]), H, y)
+        assert jnp.allclose(used.log_weight[0], -0.5 * jnp.log(2 * jnp.pi))
+        missing = gaussx_infer.filter_bank_step(
+            state, modes([0.0, 0.0]), H, y, mask=jnp.asarray(False)
+        )
+        assert missing.log_weight[0] == 0.0
+
     def test_unused_slots_stay_finite(self):
         # Mode 1 is never reached and its dynamics explode
         modes = _modes()
