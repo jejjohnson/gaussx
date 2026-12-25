@@ -77,6 +77,10 @@ class MaskedOperator(lx.AbstractLinearOperator):
     eigenvalue and no ``null_vector`` raises at run time rather than solving
     the wrong system.
 
+    The masks are fixed at construction too: the number of kept rows and
+    columns, and whether they are the same ones, are static. To change a mask,
+    build a new operator.
+
     Args:
         base: The square base operator A₀, N × N.
         row_mask: Row mask m_r ∈ {0, 1}^N, ``True`` for the kept rows.

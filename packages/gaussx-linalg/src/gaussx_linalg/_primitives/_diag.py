@@ -567,12 +567,8 @@ def matrix_free_diag(
         # diag(blockdiag(A_1, …, A_D)) = [diag(A_1); …; diag(A_D)]
         return jnp.concatenate([recurse(block) for block in operator.operators])
     if isinstance(operator, LowRankUpdate):
-        # U_ik d_k V_ik
-        weighted_products = operator.U * operator.d * operator.V
-        # ∑_k U_ik d_k V_ik
-        update = reduce(weighted_products, "row rank -> row", "sum")
         # diag(A₀) + ∑_k U_ik d_k V_ik
-        return recurse(operator.base) + update
+        return _diag_low_rank(operator, recurse(operator.base))
     if isinstance(operator, MaskedOperator) and diagonal_is_exact(operator):
         # diag(A₀[m, m]) = diag(A₀)[m]
         return _keep_rows(operator, recurse(operator.base))

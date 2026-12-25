@@ -23,7 +23,7 @@ import lineax as lx
 from jaxtyping import Array, Float, Int, PRNGKeyArray
 
 from gaussx_linalg._einx import einsum
-from gaussx_linalg._operators import BlockDiag, LowRankUpdate, low_rank_plus_diag
+from gaussx_linalg._operators import LowRankUpdate, low_rank_plus_diag
 from gaussx_linalg._preconditioners._base import AbstractPreconditioner, batched_draws
 from gaussx_linalg._preconditioners._scaled import (
     _ScaledPreconditioner,

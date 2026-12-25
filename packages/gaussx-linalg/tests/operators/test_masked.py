@@ -468,6 +468,15 @@ class TestDiagonal:
         expected = jnp.diag(matrix)[jnp.flatnonzero(self.mask)]
         assert tree_allclose(matrix_free_diag(masked, estimate=False), expected)
 
+    def test_rank_zero_update_in_the_base(self):
+        diagonal = jnp.arange(1.0, 7.0)
+        base = gaussx_linalg.LowRankUpdate(
+            lx.DiagonalLinearOperator(diagonal), jnp.zeros((6, 0)), jnp.zeros(0)
+        )
+        masked = MaskedOperator(base, self.mask, self.mask)
+        expected = diagonal[jnp.flatnonzero(self.mask)]
+        assert tree_allclose(matrix_free_diag(masked, estimate=False), expected)
+
     def test_partial_cholesky_pivots_on_the_exact_diagonal(self, getkey, monkeypatch):
         """At full rank the preconditioner of ``A₀[m, m] + σ² I`` is its inverse."""
         base = random_kronecker_pd(getkey(), (2, 3))
