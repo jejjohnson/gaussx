@@ -155,6 +155,7 @@ paths = [
     "packages/gaussx-linalg/tests/linalg/test_quadratic.py",
     "packages/gaussx-infer/tests/approximate/test_site_posterior.py",
     "packages/gaussx-infer/tests/approximate/test_site_evidence.py",
+    "packages/gaussx-infer/tests/gp/test_experts.py",
     "packages/gaussx-infer/tests/gp/test_partial_inverse.py",
     "packages/gaussx-infer/tests/gp/test_predictive_variance.py",
     "packages/gaussx-infer/tests/quadrature/test_callable_likelihood.py",
