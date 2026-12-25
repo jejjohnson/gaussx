@@ -184,7 +184,9 @@ def test_jit_vmap_grad_in_the_lengthscale():
 # --- probes in batches (gh-1008) -------------------------------------------
 
 
-@pytest.mark.parametrize("preconditioned", [False, True])
+@pytest.mark.parametrize(
+    "preconditioned", [False, pytest.param(True, marks=pytest.mark.slow)]
+)
 def test_probe_batches_change_no_result(preconditioned):
     # 7 probes in batches of 3 leave a last batch of one
     preconditioner = (
