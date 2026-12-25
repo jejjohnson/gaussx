@@ -10,6 +10,7 @@ import lineax as lx
 import pytest
 
 from gaussx_linalg import BlockDiag, Kronecker, LowRankUpdate, submatrix
+from gaussx_linalg._primitives._submatrix import has_submatrix_rule
 from gaussx_linalg._testing import random_pd_matrix, tree_allclose
 
 
@@ -186,3 +187,37 @@ def test_submatrix_pytree_structures():
     )
     empty = submatrix(identity, jnp.array([], dtype=jnp.int32), cols)
     assert empty.shape == (0, 2)
+
+
+class _ForeignKernel(lx.MatrixLinearOperator):
+    """A matrix-free operator of another library: forming it is an error."""
+
+    def as_matrix(self):
+        raise AssertionError("as_matrix called on a registered operator")
+
+
+class TestSubmatrixRegister:
+    rows = jnp.array([4, 0, 3])
+    cols = jnp.array([1, 4])
+
+    def test_a_registered_rule_is_used_inside_a_composite(self):
+        @submatrix.register(_ForeignKernel)
+        def _(operator, row_idx, col_idx):
+            return operator.matrix[jnp.ix_(row_idx, col_idx)]
+
+        matrix = random_pd_matrix(jr.key(0), 5)
+        noise = lx.DiagonalLinearOperator(jnp.arange(1.0, 6.0))
+        operator = 2.0 * _ForeignKernel(matrix) + noise
+        expected = 2.0 * matrix + jnp.diag(jnp.arange(1.0, 6.0))
+        block = jax.jit(submatrix)(operator, self.rows, self.cols)
+        assert tree_allclose(block, expected[jnp.ix_(self.rows, self.cols)])
+
+    def test_has_submatrix_rule_looks_into_the_parts(self):
+        dense = lx.MatrixLinearOperator(jnp.eye(4))
+        product = lx.FunctionLinearOperator(lambda v: v, dense.in_structure())
+        assert has_submatrix_rule(Kronecker(dense, dense))
+        assert has_submatrix_rule(LowRankUpdate(-dense / 2.0, jnp.ones((4, 1))))
+        assert not has_submatrix_rule(BlockDiag(dense, product))
+        assert not has_submatrix_rule(
+            lx.TaggedLinearOperator(product, lx.symmetric_tag)
+        )

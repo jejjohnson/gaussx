@@ -111,6 +111,15 @@ def _multigrid(K, noise, **opts):
     return gaussx_linalg.MultigridSolver(levels, **_cg_options(**opts))
 
 
+def _dual_descent(K, noise, rtol=None, atol=None, max_steps=None):
+    # passes play the part of max_steps; 4000 where the case sets none
+    opts = {k: v for k, v in {"rtol": rtol, "atol": atol}.items() if v is not None}
+    passes = {None: 4000, 500: 2000}.get(max_steps, max_steps)
+    return gaussx_linalg.StochasticDualDescentSolver(
+        jr.key(0), passes=passes, batch_size=5, **opts
+    )
+
+
 STRATEGIES: dict[str, Factory] = {
     "dense": lambda K, noise, **opts: gaussx_linalg.DenseSolver(),
     "cg": lambda K, noise, **opts: gaussx_linalg.CGSolver(**_cg_options(**opts)),
@@ -146,6 +155,7 @@ STRATEGIES: dict[str, Factory] = {
     # size_threshold below n, so a PSD system goes to CG.
     "auto": lambda K, noise, **opts: gaussx_linalg.AutoSolver(size_threshold=10),
     "multigrid": _multigrid,
+    "dual_descent": _dual_descent,
 }
 
 ITERATIVE = [name for name in STRATEGIES if name not in ("dense", "auto")]

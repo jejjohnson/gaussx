@@ -17,6 +17,11 @@ from gaussx_linalg._strategies._cg import CGSolver
 from gaussx_linalg._strategies._compose import compose_solver
 from gaussx_linalg._strategies._composed import ComposedSolver
 from gaussx_linalg._strategies._dense import DenseSolver
+from gaussx_linalg._strategies._dual_descent import (
+    DualDescentResult,
+    StochasticDualDescentSolver,
+    stochastic_dual_descent,
+)
 from gaussx_linalg._strategies._keyed import KeyedSolver
 from gaussx_linalg._strategies._lineax import LineaxSolver
 from gaussx_linalg._strategies._lsmr import LSMRSolver
@@ -54,6 +59,7 @@ __all__ = [
     "ComposedSolver",
     "DenseLogdet",
     "DenseSolver",
+    "DualDescentResult",
     "IndefiniteSLQLogdet",
     "KeyedSolver",
     "LSMRSolver",
@@ -67,8 +73,10 @@ __all__ = [
     "SLQLogdet",
     "SketchAndPrecondLSMR",
     "SparseCholeskySolver",
+    "StochasticDualDescentSolver",
     "WeightedJacobi",
     "compose_solver",
     "galerkin_levels",
     "sketch_and_solve",
+    "stochastic_dual_descent",
 ]
