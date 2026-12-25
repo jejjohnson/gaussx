@@ -25,6 +25,12 @@ SmootherElement = tuple[
 ]
 
 
+# An affine map x ↦ F x + c, with the covariance C of its noise or None.
+AffineElement = tuple[
+    Float[Array, "*T N N"], Float[Array, "*T N"], Float[Array, "*T N N"] | None
+]
+
+
 FilterElement = tuple[
     Float[Array, "*T N N"],
     Float[Array, "*T N"],
@@ -490,47 +496,48 @@ def _filter_combine(
     )
 
 
-def _smoother_combine(
-    later: SmootherElement,
-    earlier: SmootherElement,
-) -> SmootherElement:
-    """Combine a later smoothing element j with an earlier element i.
+def _affine_combine(
+    first: AffineElement,
+    second: AffineElement,
+) -> AffineElement:
+    """Compose two affine maps, the one applied first and the one after it.
 
-        G_smooth,ij = G_smooth,i G_smooth,j
-        μ_back,ij = G_smooth,i μ_back,j + μ_back,i
-        Σ_back,ij = G_smooth,i Σ_back,j G_smooth,iᵀ + Σ_back,i
+        F_ab = F_b F_a
+        c_ab = F_b c_a + c_b
+        C_ab = F_b C_a F_bᵀ + C_b
 
-    This is Särkkä & García-Fernández (2021, §III.B). It runs inside
-    ``lax.associative_scan(..., reverse=True)``, which reverses the
-    sequence, runs a forward scan and reverses the result, so the first
-    argument is the accumulated later-time chain and the second the next
-    earlier-time element. The result spans from the earlier element's time
-    to the end of the later chain.
+    The map a is x ↦ F_a x + c_a plus noise 𝒩(0, C_a). `affine_recursion`
+    scans the steps of a recursion with it. The parallel RTS smoother scans
+    backwards in time: its map of step t is the backward conditional
+    (G_smooth,t, μ_back,t, Σ_back,t), which takes x_t+1 to x_t, so
+    ``first`` holds the later times. This is Särkkä & García-Fernández
+    (2021, §III.B). ``lax.associative_scan(..., reverse=True)`` flips the
+    sequence and runs a forward scan, so the accumulated later-time chain
+    arrives as ``first`` there without any swap.
 
     Args:
-        later: Element j, ``(G_smooth, μ_back, Σ_back)``.
-        earlier: Element i, in the same layout.
+        first: The map a applied first, ``(F, c, C)``; ``C`` may be ``None``
+            in both maps.
+        second: The map b applied to its result, in the same layout.
 
     Returns:
-        The combined element ij.
+        The composed map ab, in the same layout.
     """
-    smoother_gain_j, back_mean_j, back_covariance_j = later
-    smoother_gain_i, back_mean_i, back_covariance_i = earlier
-    # G_smooth,ij = G_smooth,i G_smooth,j
-    smoother_gain = smoother_gain_i @ smoother_gain_j
-    # G_smooth,i μ_back,j
-    propagated_mean = _bmv(smoother_gain_i, back_mean_j)
-    # μ_back,ij = G_smooth,i μ_back,j + μ_back,i
-    back_mean = propagated_mean + back_mean_i
-    # G_smooth,iᵀ
-    smoother_gain_i_transpose = jnp.swapaxes(smoother_gain_i, -1, -2)
-    # G_smooth,i Σ_back,j G_smooth,iᵀ
-    propagated_covariance = (
-        smoother_gain_i @ back_covariance_j @ smoother_gain_i_transpose
-    )
-    # Σ_back,ij = G_smooth,i Σ_back,j G_smooth,iᵀ + Σ_back,i
-    back_covariance = symmetrize(propagated_covariance + back_covariance_i)
-    return smoother_gain, back_mean, back_covariance
+    transition_a, offset_a, noise_a = first
+    transition_b, offset_b, noise_b = second
+    # F_ab = F_b F_a
+    transition = transition_b @ transition_a
+    # c_ab = F_b c_a + c_b
+    offset = _bmv(transition_b, offset_a) + offset_b
+    if noise_a is None or noise_b is None:
+        return transition, offset, None
+    # F_bᵀ
+    transition_b_transpose = jnp.swapaxes(transition_b, -1, -2)
+    # F_b C_a F_bᵀ
+    propagated_noise = transition_b @ noise_a @ transition_b_transpose
+    # C_ab = F_b C_a F_bᵀ + C_b
+    noise = symmetrize(propagated_noise + noise_b)
+    return transition, offset, noise
 
 
 def _smoother_element(

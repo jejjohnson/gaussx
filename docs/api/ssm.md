@@ -60,6 +60,18 @@ Matrix-fraction decomposition needs no $\boldsymbol{\Sigma}_{x,\infty}$ at all: 
       show_root_toc_entry: false
       members: [discretize_mfd, discretize_mfd_sequence]
 
+### Averages over a window
+
+A daily mean or an 8-day composite averages the process over a window $[a, b]$, so it is not a linear function of the state at any one time. `augment_with_integrals` adds one running integral per sensor to the state, $\tilde{\mathbf{x}} = (\mathbf{x}, z_1, \ldots, z_S)$ with $\dot{z}_s = \mathbf{H} \mathbf{x}$. With $z_s(a) = 0$ the average is the linear observation $z_s(b) / (b - a)$, which `kalman_filter` uses exactly (Rubenzahl, Hattori, Särkkä et al., arXiv 2601.02527). To reset an integral at the start of a window, zero its column in the transition of the step that follows. Windows that overlap need one integral each.
+
+The integrals grow without bound, so an `IntegratedSDE` has no stationary covariance and is not an `SDEKernel`. When two windows open at the same moment, their integrals are equal and the predicted covariance is singular: smooth with `bryson_frazier_smoother`, not `rts_smoother`.
+
+::: gaussx
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [IntegratedSDE, augment_with_integrals]
+
 ### Preconditioned integrated Wiener prior
 
 The entries of the integrated Wiener transition and noise run from $\Delta t^{2p+1}$ to $1$, so at small steps and high order a filter working with them loses precision. `preconditioned_transition` returns the same pair in scaled coordinates $\bar{\mathbf{x}} = \mathbf{T}^{-1} \mathbf{x}$, where $\mathbf{F}_t = \mathbf{T} \bar{\mathbf{F}} \mathbf{T}^{-1}$ and $\boldsymbol{\Sigma}_{\eta,t} = \mathbf{T} \bar{\boldsymbol{\Sigma}} \mathbf{T}^\top$ with a diagonal $\mathbf{T}$ that carries the step. $\bar{\mathbf{F}}$ and $\bar{\boldsymbol{\Sigma}}$ do not depend on $\Delta t$, which is what keeps a long or high-order integrated Wiener smoother, and the ODE filter built on one, well conditioned (Krämer and Hennig 2024).
@@ -146,6 +158,34 @@ cheaper eigenvalue-clipping safety net.
 
 `rts_sample(state, transition, key, num_samples)` draws whole state paths from the smoothing distribution $p(\mathbf{x}_{1:T} \mid \mathbf{y}_{1:T})$ by forward-filtering backward-sampling: it takes what `rts_smoother` takes, plus a key, and steps back from $\mathbf{x}_T \sim \mathcal{N}(\boldsymbol{\mu}_{T \mid T}, \boldsymbol{\Sigma}_{T \mid T})$ with the smoother's gain. The marginals of the draws are `rts_smoother`'s; use the draws for anything that depends on several steps at once, such as a maximum, a duration or a sum.
 
+`bryson_frazier_smoother` returns the moments of `rts_smoother` without a solve against the predicted covariance $\boldsymbol{\Sigma}_{x,t+1 \mid t}$. An adjoint vector and matrix run backwards from zero,
+
+$$
+\boldsymbol{\lambda}_t = \mathbf{A}_t \boldsymbol{\lambda}_{t+1} + \mathbf{H}_t^\top \boldsymbol{\Sigma}_{y,t}^{-1} \mathbf{r}_t
+$$
+
+$$
+\boldsymbol{\Lambda}_t = \mathbf{A}_t \boldsymbol{\Lambda}_{t+1} \mathbf{A}_t^\top + \mathbf{H}_t^\top \boldsymbol{\Sigma}_{y,t}^{-1} \mathbf{H}_t
+$$
+
+$$
+\mathbf{A}_t = (\mathbf{I} - \mathbf{G}_t \mathbf{H}_t)^\top \mathbf{F}_{t+1}^\top
+$$
+
+and correct the filtered moments,
+
+$$
+\boldsymbol{\mu}_{x,t \mid T} = \boldsymbol{\mu}_{x,t \mid t} + \boldsymbol{\Sigma}_{x,t \mid t} \mathbf{F}_{t+1}^\top \boldsymbol{\lambda}_{t+1}
+$$
+
+$$
+\boldsymbol{\Sigma}_{x,t \mid T} = \boldsymbol{\Sigma}_{x,t \mid t} - \boldsymbol{\Sigma}_{x,t \mid t} \mathbf{F}_{t+1}^\top \boldsymbol{\Lambda}_{t+1} \mathbf{F}_{t+1} \boldsymbol{\Sigma}_{x,t \mid t}
+$$
+
+The only inverse is of $\boldsymbol{\Sigma}_{y,t}$, which contains the observation noise, so a singular $\boldsymbol{\Sigma}_{x,t+1 \mid t}$ is harmless. The covariance is a difference, so it loses all accuracy, and can turn negative, where the filtered variance is many orders of magnitude above the smoothed one: the first steps after a diffuse prior. Use a prior on the scale of the data there, or `rts_smoother`.
+
+`affine_recursion` is the engine of that backward pass, and is public because other recursions share it: every state of $\mathbf{x}_t = \mathbf{F}_t \mathbf{x}_{t-1} + \mathbf{c}_t$, forward or in reverse, with an optional covariance, by a loop or by an associative scan with $O(\log T)$ depth.
+
 ### Observation masks
 
 `kalman_filter` and `parallel_kalman_filter` take an optional `mask`,
@@ -175,7 +215,7 @@ When the state decomposes into $L$ independent blocks of size $d$ (e.g. a multi-
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [EmissionModel, FilterState, kalman_filter, rts_smoother, rts_sample, kalman_gain, parallel_kalman_filter, parallel_rts_smoother, meanfield_kalman_filter, meanfield_rts_smoother, infinite_horizon_filter, infinite_horizon_smoother, dare, DAREResult, pairwise_marginals]
+      members: [EmissionModel, FilterState, kalman_filter, rts_smoother, bryson_frazier_smoother, affine_recursion, rts_sample, kalman_gain, parallel_kalman_filter, parallel_rts_smoother, meanfield_kalman_filter, meanfield_rts_smoother, infinite_horizon_filter, infinite_horizon_smoother, dare, DAREResult, pairwise_marginals]
 
 ### Square-root steps
 

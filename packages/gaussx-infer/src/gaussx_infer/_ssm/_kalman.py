@@ -614,7 +614,9 @@ def rts_smoother(
     backwards from μ_x,T|T and Σ_x,T|T. It accepts the same time-invariant,
     time-varying and operator forms of ``transition`` as `kalman_filter`.
     A step masked off in the filter has μ_x,t|t = μ_x,t|t−1, so the
-    recursion passes through it harmlessly.
+    recursion passes through it harmlessly. Σ_x,t+1|t must be nonsingular;
+    when it is not, for example because two components of the state are
+    equal, use `gaussx_infer.bryson_frazier_smoother`.
 
     Algorithm:
         1. Start from the last filtered moments μ_x,T|T and Σ_x,T|T.

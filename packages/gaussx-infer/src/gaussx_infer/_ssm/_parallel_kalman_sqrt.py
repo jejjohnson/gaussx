@@ -524,7 +524,7 @@ def _smoother_sqrt_combine(
         μ_back,ij = G_smooth,i μ_back,j + μ_back,i
         L_back,ij = tria([L_back,jᵀ G_smooth,iᵀ; L_back,iᵀ])
 
-    The argument order follows `_smoother_combine` under a reverse scan.
+    The argument order follows `_affine_combine` under a reverse scan.
     Works on the trailing two axes of a possibly empty batch.
 
     Args:

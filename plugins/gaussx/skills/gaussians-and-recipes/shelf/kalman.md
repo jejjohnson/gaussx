@@ -13,6 +13,8 @@ It also covers the conversions between state-space parameters, natural parameter
 | `kalman_filter(transition, obs_model, process_noise, obs_noise, observations, init_mean, init_cov, *, mask=None, solver=None, woodbury_innovation=False)` | The sequential Kalman filter by `lax.scan`; returns a `FilterState`. |
 | `FilterState` | Holds `filtered_means`, `filtered_covs`, `predicted_means`, `predicted_covs` and the scalar `log_likelihood`. |
 | `rts_smoother(filter_state, transition, *, solver=None)` | The Rauch-Tung-Striebel backward pass; returns `(smoothed_means, smoothed_covs)`. |
+| `bryson_frazier_smoother(filter_state, transition, obs_model, obs_noise, observations, *, mask=None, parallel=False)` | The same moments as `rts_smoother` with no solve against the predicted covariance. Use it when that matrix is singular, as with windows of `augment_with_integrals` that open together. |
+| `affine_recursion(transition, offset, init, *, noise=None, init_cov=None, reverse=False, parallel=False)` | Every state of `x_t = F_t x_{t−1} + c_t`, and its covariance when `noise` is given, by a loop or an associative scan. |
 | `rts_sample(filter_state, transition, key, num_samples=1, *, solver=None)` | Joint draws `(S, T, N)` of the whole state path from p(x_1:T ∣ y_1:T), by backward sampling with the smoother's gain. |
 | `fixed_point_init(state)`, `fixed_point_step(fp, transition, process_noise, obs_model, obs_noise, y)` | The fixed-point smoother: keeps `p(x_s ∣ y_1:t)` for one save time `s` current as the filter runs, in a `FixedPointState` carry of fixed size (`filtered`, `smoothed`, `cross`). After the last step it equals `rts_smoother` at `s`. |
 | `parallel_kalman_filter(...)`, `parallel_rts_smoother(...)` | The same filter and smoother by `lax.associative_scan`, with `O(log T)` depth; the filter also takes `psd_project=` and `square_root=`. |
@@ -81,6 +83,8 @@ assert jnp.allclose(ih.filtered_covs[-1], d.P_inf, atol=1e-3)
 
 ## Goes wrong
 
+- `rts_smoother` and `parallel_rts_smoother` can return `NaN` when a predicted covariance is singular; use `bryson_frazier_smoother`.
+- `bryson_frazier_smoother` gives wrong, even negative, variances in the first steps after a diffuse prior; use a prior on the scale of the data.
 - Treating `observations[0]` as observing the prior state gives a one-step offset.
 - Using the infinite-horizon filter on gappy data is not supported; use `kalman_filter` with a mask.
 - A time-varying `(T, …)` stack mixed with a lineax operator raises `TypeError`.

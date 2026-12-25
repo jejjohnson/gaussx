@@ -55,9 +55,9 @@ from gaussx_infer._ssm._kalman import (
 )
 from gaussx_infer._ssm._parallel_kalman_factor import parallel_kalman_filter_factor
 from gaussx_infer._ssm._scan_elements import (
+    _affine_combine,
     _filter_combine,
     _filter_elements,
-    _smoother_combine,
     _smoother_element,
 )
 from gaussx_infer._ssm._utils import (
@@ -571,7 +571,7 @@ def parallel_rts_smoother(
 
     # (G_smooth,t:T, μ_x,t|T, Σ_x,t|T) for every t
     _, smoothed_means, smoothed_covs = jax.lax.associative_scan(
-        _smoother_combine, (smoother_gains, back_means, back_covs), reverse=True
+        _affine_combine, (smoother_gains, back_means, back_covs), reverse=True
     )
     smoothed_covs = jax.vmap(symmetrize)(smoothed_covs)
     return smoothed_means, smoothed_covs
