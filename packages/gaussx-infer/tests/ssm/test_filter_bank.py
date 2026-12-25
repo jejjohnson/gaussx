@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import gaussx_infer
-from gaussx_infer._einx import einsum
+from gaussx_infer._einx import einsum, rearrange
 
 
 NUM_MODES = 3
@@ -23,11 +23,13 @@ def _modes(**changes):
     transition = jnp.array(
         [[[1.0, 0.1], [0.0, 0.9]], [[0.95, 0.1], [0.0, 0.9]], [[1.0, 0.0], [0.2, 0.8]]]
     )
-    noise = jnp.array([0.1, 0.1, 0.5])[:, None, None] * jnp.eye(2)
+    noise = einsum(
+        jnp.array([0.1, 0.1, 0.5]), jnp.eye(2), "mode, row col -> mode row col"
+    )
     parts = {
         "transition": transition,
         "chol_process_noise": noise,
-        "chol_obs_noise": jnp.array([0.3, 2.0, 0.3])[:, None, None],
+        "chol_obs_noise": jnp.array([[[0.3]], [[2.0]], [[0.3]]]),
         "entry_transition": transition.at[1, 0].set(0.0),
         "entry_offset": jnp.array([[0.0, 0.0], [1.0, 0.0], [0.0, 0.5]]),
         "entry_chol_process_noise": noise.at[1, 0, 0].set(2.0).at[2].add(jnp.eye(2)),
@@ -73,7 +75,7 @@ def _sum_over_paths(modes, mean, chol, log_mode_prior, obs_model, ys):
     # Oracle: for each mode path, build the dense joint Gaussian of the last
     # state and every reading, and condition it; no filter is involved.
     m = jax.tree.map(np.asarray, modes)
-    H, y = np.asarray(obs_model), np.asarray(ys).ravel()
+    H, y = np.asarray(obs_model), np.asarray(ys)[:, 0]
     mean, cov0 = np.asarray(mean), np.asarray(chol @ chol.T)
     n, steps = mean.shape[0], y.shape[0]
     weights, means, covs, last = [], [], [], []
@@ -194,8 +196,13 @@ class TestMask:
             jnp.array([jnp.nan]),
             mask=jnp.asarray(False),
         )
-        prior = state.log_weight[:, None] + modes.log_mode_transition[state.mode]
-        expected = jnp.sort(prior.ravel(), descending=True)[:4]
+        prior = (
+            rearrange(state.log_weight, "slot -> slot 1")
+            + modes.log_mode_transition[state.mode]
+        )
+        expected = jnp.sort(
+            rearrange(prior, "slot mode -> (slot mode)"), descending=True
+        )[:4]
         assert jnp.allclose(after.log_weight, expected, rtol=1e-5)
         assert jnp.all(jnp.isfinite(after.mean)) and jnp.all(jnp.isfinite(after.chol))
 
@@ -235,7 +242,7 @@ def _event_modes():
     return gaussx_infer.FilterBankModes(
         transition=transition,
         chol_process_noise=noise,
-        chol_obs_noise=jnp.array([0.05, 5.0, 0.05, 0.05])[:, None, None],
+        chol_obs_noise=jnp.array([[[0.05]], [[5.0]], [[0.05]], [[0.05]]]),
         entry_transition=transition,
         entry_offset=jnp.zeros((4, 3)),
         # A step moves the level, and leaves the oscillation alone
@@ -259,7 +266,7 @@ def _event_run(event):
         jnp.eye(3),
         jnp.log(jnp.array([1.0, 0.0, 0.0, 0.0])),
         jnp.array([[1.0, 1.0, 0.0]]),
-        (ys + added)[:, None],
+        rearrange(ys + added, "time -> time 1"),
         size=16,
     )
     return gaussx_infer.filter_bank_moments(final, num_modes=4), steps
@@ -407,7 +414,7 @@ class TestTransforms:
             return gaussx_infer.FilterBankModes(
                 transition=zeros + 1.0,
                 chol_process_noise=zeros,
-                chol_obs_noise=jnp.array(noise)[:, None, None],
+                chol_obs_noise=rearrange(jnp.array(noise), "mode -> mode 1 1"),
                 entry_transition=zeros + 1.0,
                 entry_offset=zeros[:, 0],
                 entry_chol_process_noise=zeros,

@@ -37,6 +37,11 @@ from gaussx_infer._gp._love import (
 )
 from gaussx_infer._gp._matheron import matheron_update
 from gaussx_infer._gp._oilmm import oilmm_back_project, oilmm_project
+from gaussx_infer._gp._partial_inverse import (
+    PartialInverse,
+    extend_partial_inverse,
+    partial_inverse,
+)
 from gaussx_infer._gp._prediction_cache import (
     PredictionCache,
     build_prediction_cache,
@@ -55,9 +60,11 @@ from gaussx_infer._gp._unwhiten import unwhiten, unwhiten_covariance, whiten_cov
 __all__ = [
     "LOOResult",
     "LOVECache",
+    "PartialInverse",
     "PredictionCache",
     "build_prediction_cache",
     "collapsed_elbo",
+    "extend_partial_inverse",
     "gauss_kl",
     "kronecker_mll",
     "kronecker_posterior_predictive",
@@ -69,6 +76,7 @@ __all__ = [
     "matheron_update",
     "oilmm_back_project",
     "oilmm_project",
+    "partial_inverse",
     "predict_mean",
     "predict_variance",
     "predictive_variance_sbpv",

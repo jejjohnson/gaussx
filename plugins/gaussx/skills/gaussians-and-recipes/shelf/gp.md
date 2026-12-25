@@ -14,6 +14,8 @@ Build the training covariance as an operator first (skill `gaussx:structured-gau
 | `PredictionCache(alpha, operator=None, factor=None)` | The cached weights, the operator, and a Cholesky factor where one is cheap to keep. |
 | `predict_mean(cache, K_cross)` | The predictive mean `K_cross @ alpha`, shape `(Nt,)`. |
 | `predict_variance(cache, K_cross, K_test_diag)` | The predictive variance `k_** − diag(K_*f K_y⁻¹ K_f*)`, shape `(Nt,)`. |
+| `partial_inverse(operator, y, *, readings=0, steps=0, diagonal=None, column=None)`, `PartialInverse` | A solve stopped on purpose: `readings` single targets, then `steps` CG steps. `predict_mean` and `predict_variance` take it in place of the cache, and the variance includes what the stopped solve does not know. |
+| `extend_partial_inverse(inverse, *, readings=0, steps=0, diagonal=None, column=None)` | Goes on from a `PartialInverse` with more readings or steps. |
 | `love_cache(K_op, lanczos_order=50, key=None, *, initial_vector=None)` | A rank-`k` Lanczos approximation of `K⁻¹`, returned as a `LOVECache`. |
 | `LOVECache(Q, inv_eigvals)` | The Ritz vectors and inverse Ritz values stored by `love_cache`. |
 | `love_variance(cache, K_star_row)` | An `O(Nk)` approximation of `k_*ᵀ K⁻¹ k_*` for one test point. |
@@ -54,6 +56,8 @@ mean = gaussx.predict_mean(cache, Ks)  # (3,)
 var = gaussx.predict_variance(cache, Ks, jnp.ones(3))  # (3,)
 assert jnp.allclose(mean, Ks @ jnp.linalg.solve(Ky, y), atol=1e-3)
 assert jnp.allclose(var, 1 - jnp.diag(Ks @ jnp.linalg.solve(Ky, Ks.T)), atol=1e-3)
+half = gaussx.partial_inverse(op, y, readings=3, steps=1)  # stop after four looks
+assert jnp.all(gaussx.predict_variance(half, Ks, jnp.ones(3)) >= var - 1e-4)
 love = gaussx.love_cache(op, lanczos_order=8)  # full order is exact
 q = gaussx.love_variance(love, Ks[0])
 assert jnp.allclose(q, Ks[0] @ jnp.linalg.solve(Ky, Ks[0]), atol=1e-2)
@@ -67,6 +71,7 @@ assert loo.loo_means.shape == (8,) and jnp.isfinite(loo.loo_log_likelihood)
 - `predict_variance` takes the cache first, then `K_cross`, then `K_test_diag`.
 - `build_prediction_cache` and `leave_one_out_cv` accept `solver=`; pass a strategy from skill `gaussx:solvers-and-preconditioners` to change the numerics, for example an iterative one for a large operator.
 - A dense, diagonal, `Kronecker` or `BlockDiag` PSD operator with the default or a dense solver stores a Cholesky factor, so the variance needs only triangular solves.
+- With `partial_inverse`, spend directions on `readings` for the variance and on a few `steps` for the mean: CG steps alone leave the variance far too wide.
 - `love_variance` is a lower bound on `k_*ᵀ K⁻¹ k_*`, so `k_** − love_variance(...)` is an upper bound on the predictive variance; it is exact at `lanczos_order = N`.
 - Choose `lanczos_order` by the kernel's effective rank at the noise level, and check it with `love_residual` or `love_variance_error_bound` on representative test points.
 - `oilmm_project` needs `WᵀW = I` and does not check it unless you pass `check_orthonormal=True`.
