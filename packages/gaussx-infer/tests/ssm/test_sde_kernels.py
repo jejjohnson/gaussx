@@ -1,6 +1,7 @@
 """Tests for SDE kernel implementations."""
 
 import itertools
+import math
 
 import equinox as eqx
 import jax
@@ -10,10 +11,12 @@ import jax.scipy.linalg as jsl
 import lineax as lx
 import numpy as np
 import pytest
+import scipy.linalg
 import scipy.special
 
 import gaussx_infer
 from gaussx_infer import (
+    RBFSDE,
     ConstantSDE,
     CosineSDE,
     IntegratedWienerSDE,
@@ -78,6 +81,90 @@ class TestMaternSDE:
         A_ref, Q_ref = kern.discretise(jnp.array(0.1))
         assert jnp.allclose(A, A_ref, atol=1e-6)
         assert jnp.allclose(Q, Q_ref, atol=1e-6)
+
+
+class TestRBFSDE:
+    @staticmethod
+    def _kernel(order, variance=1.5, lengthscale=0.8):
+        return RBFSDE(jnp.array(variance), jnp.array(lengthscale), order=order)
+
+    @pytest.mark.x64_only(reason="compares spectra to 1e-9")
+    @pytest.mark.parametrize("order", [1, 2, 3, 4, 6, 8])
+    def test_spectrum_is_one_over_the_series(self, order):
+        params = self._kernel(order).sde_params()
+        for omega in (0.0, 0.7, 3.0):
+            resolvent = np.linalg.solve(
+                1j * omega * np.eye(order) - np.asarray(params.F), np.asarray(params.L)
+            )
+            transfer = (np.asarray(params.H) @ resolvent)[0, 0]
+            got = abs(transfer) ** 2 * float(params.Q_c[0, 0])
+            x = (omega * 0.8) ** 2 / 2
+            series = sum(x**n / math.factorial(n) for n in range(order + 1))
+            ref = 1.5 * math.sqrt(2 * math.pi) * 0.8 / series
+            np.testing.assert_allclose(got, ref, rtol=1e-9)
+
+    @pytest.mark.x64_only(reason="compares a stationary covariance to 1e-8")
+    @pytest.mark.parametrize("order", [1, 2, 3, 4, 6, 8])
+    def test_stationary_covariance_solves_lyapunov(self, order):
+        params = self._kernel(order).sde_params()
+        kicks = params.L @ params.Q_c @ params.L.T
+        ref = scipy.linalg.solve_continuous_lyapunov(
+            np.asarray(params.F), -np.asarray(kicks)
+        )
+        np.testing.assert_allclose(params.P_inf, ref, rtol=1e-8, atol=1e-8)
+
+    def test_approaches_the_kernel_from_above(self):
+        lags = jnp.linspace(0.0, 3.0, 13)
+        exact = 1.5 * jnp.exp(-(lags**2) / (2 * 0.8**2))
+        gaps = []
+        for order in (1, 2, 3, 4, 6):
+            got = sde_autocovariance(self._kernel(order), lags)
+            assert got[0] > exact[0]
+            gaps.append(float(jnp.max(jnp.abs(got - exact))))
+        assert all(later < earlier for earlier, later in itertools.pairwise(gaps))
+        # The excess of variance in the class docstring: 1.7 % and 0.30 %.
+        assert gaps[-2] / 1.5 == pytest.approx(0.0170, abs=5e-4)
+        assert gaps[-1] / 1.5 == pytest.approx(0.0030, abs=2e-4)
+
+    @pytest.mark.parametrize("order", [1, 2, 4])
+    def test_stationary_condition(self, order):
+        kern = self._kernel(order)
+        A, Q = kern.discretise(jnp.array(0.5))
+        P_inf = kern.sde_params().P_inf
+        assert jnp.allclose(A @ P_inf @ A.T + Q, P_inf, rtol=1e-3, atol=1e-3)
+
+    @pytest.mark.x64_only(reason="the noise of f over this step is about 1e-19")
+    def test_noise_of_a_short_step(self):
+        # P_inf - A P_inf A' leaves only rounding here, about 1e-16. The noise
+        # that reaches f is q (dt / ell)^7 / ((3!)^2 7), to first order in dt.
+        kern = self._kernel(4, variance=1.0, lengthscale=7.0)
+        dt = 1 / 144
+        q = float(kern.sde_params().Q_c[0, 0]) * 7.0
+        _, Q = kern.discretise(jnp.array(dt))
+        ref = q * (dt / 7.0) ** 7 / (36 * 7)
+        assert float(Q[0, 0]) == pytest.approx(ref, rel=1e-2)
+
+    def test_float32_stays_float32(self):
+        kern = RBFSDE(jnp.float32(1.0), jnp.float32(0.5))
+        params = kern.sde_params()
+        assert {leaf.dtype for leaf in params} == {jnp.dtype("float32")}
+        A, Q = kern.discretise(jnp.float32(0.1))
+        assert A.dtype == Q.dtype == jnp.float32
+
+    @pytest.mark.x64_only(reason="finite-difference gradient check")
+    def test_gradient_of_the_kernel(self):
+        def covariance(ell):
+            return sde_autocovariance(RBFSDE(jnp.array(1.5), ell), jnp.array(0.6))
+
+        got = jax.jit(jax.grad(covariance))(jnp.array(0.8))
+        ref = (
+            covariance(jnp.array(0.8 + 1e-5)) - covariance(jnp.array(0.8 - 1e-5))
+        ) / 2e-5
+        assert got == pytest.approx(ref, rel=1e-7)
+
+    def test_order_must_be_positive(self):
+        with pytest.raises(ValueError, match="order >= 1"):
+            self._kernel(0)
 
 
 class TestConstantSDE:

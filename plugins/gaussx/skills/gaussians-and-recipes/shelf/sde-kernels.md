@@ -13,6 +13,7 @@ A kernel object gives the continuous-time matrices `(F, L, H, Q_c, P_inf)`, and 
 | `SDEKernel` | The abstract base. Subclasses give `state_dim`, `sde_params()`, `discretise(dt)`, `discretise_sequence(dt)`, `initial_covariance()` and `stationary`. |
 | `SDEParams` | A named tuple `(F, L, H, Q_c, P_inf)` for `dx = F x dt + L dW`; `P_inf` may be `None`. |
 | `MaternSDE(variance, lengthscale, order)` | Matern with `order` 0, 1 or 2 for smoothness 1/2, 3/2 or 5/2; `state_dim = order + 1`. |
+| `RBFSDE(variance, lengthscale, order=4)` | The RBF with one over a polynomial as its spectrum; `state_dim = order`. The prior variance is too large by 14 % at order 2, 1.7 % at 4 and 0.30 % at 6. |
 | `ConstantSDE(variance)` | A constant kernel, with `A = I` and `Q = 0`. |
 | `CosineSDE(variance, frequency)` | `σ² cos(ω τ)` as a two-dimensional rotation. |
 | `PeriodicSDE(variance, lengthscale, period, n_harmonics=6)` | The periodic kernel truncated to `n_harmonics` Fourier terms; `state_dim = 2 * (n_harmonics + 1)`. |
@@ -70,6 +71,7 @@ assert both.state_dim == 4 and not both.stationary
 
 - `sde_autocovariance` raises `ValueError` for a non-stationary kernel such as `IntegratedWienerSDE`, and when `P_inf` is `None`.
 - `MaternSDE` supports only `order` 0, 1 and 2; any other value raises `ValueError`.
+- `RBFSDE` above order 6 (4 in float32) has an ill-conditioned `P_inf`.
 - `sde_kl_divergence` rejects `TaylorIntegrator` at every order.
 - A short `lengthscale` in `PeriodicSDE` needs more harmonics than the default 6.
 

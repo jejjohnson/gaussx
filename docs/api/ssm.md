@@ -19,7 +19,7 @@ site machinery for non-conjugate likelihoods.
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [SDEKernel, SDEParams, ConstantSDE, MaternSDE, PeriodicSDE, QuasiPeriodicSDE, CosineSDE, IntegratedWienerSDE, ProductSDE, SumSDE, sde_autocovariance]
+      members: [SDEKernel, SDEParams, ConstantSDE, MaternSDE, RBFSDE, PeriodicSDE, QuasiPeriodicSDE, CosineSDE, IntegratedWienerSDE, ProductSDE, SumSDE, sde_autocovariance]
 
 ### Stationary and non-stationary kernels
 
