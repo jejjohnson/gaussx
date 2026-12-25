@@ -407,6 +407,23 @@ def forbid_as_matrix(cls):
     )
 
 
+def test_as_matrix_of_a_kronecker_base_reads_only_the_kept_entries(getkey, monkeypatch):
+    # rectangular factors: 2 × 3 and 3 × 2 make a square base
+    left, right = jr.normal(getkey(), (2, 3)), jr.normal(getkey(), (3, 2))
+    base = gaussx_linalg.Kronecker(
+        lx.MatrixLinearOperator(left), lx.MatrixLinearOperator(right)
+    )
+    rows = jnp.array([True, False, True, True, False, True])
+    cols = jnp.array([False, True, True, False, True, False])
+    expected = jnp.kron(left, right)[rows][:, cols]
+
+    def _forbidden(self):
+        raise AssertionError("Kronecker.as_matrix called")
+
+    monkeypatch.setattr(gaussx_linalg.Kronecker, "as_matrix", _forbidden)
+    assert tree_allclose(MaskedOperator(base, rows, cols).as_matrix(), expected)
+
+
 # ---------------------------------------------------------------------------
 # Diagonal of a masked structured operator
 # ---------------------------------------------------------------------------
