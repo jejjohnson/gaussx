@@ -14,7 +14,7 @@ Each of these has `logdet(operator, *, key=None)` and no `solve`; pair one with 
 |---|---|
 | `AbstractLogdetStrategy` | The base class: a strategy with `logdet(operator, *, key=None)`. Deterministic strategies ignore `key`. |
 | `DenseLogdet()` | Exact, through `gaussx.logdet`, so structured operators keep their cheap exact rule. |
-| `SLQLogdet(num_probes=20, lanczos_order=30, seed=0, sampler="signs", preconditioner=None)` | Stochastic Lanczos quadrature for a PSD operator; with a `preconditioner` that knows `P` it adds the exact `log det P` and runs SLQ on the whitened, near-identity operator. |
+| `SLQLogdet(num_probes=20, lanczos_order=30, seed=0, sampler="signs", preconditioner=None, probe_batch_size=None)` | Stochastic Lanczos quadrature for a PSD operator; with a `preconditioner` that knows `P` it adds the exact `log det P` and runs SLQ on the whitened, near-identity operator. |
 | `IndefiniteSLQLogdet(num_probes=20, lanczos_order=30, shift=0.0, seed=0, sampler="signs")` | Stochastic estimate of `log|det(A + shift I)|` for a symmetric, possibly indefinite operator. |
 | `NystromLogdet(shift, rank=50, oversample=0, num_probes=10, lanczos_order=30, seed=0, sampler="signs")` | Nyström-preconditioned logdet of `A + μ I`, with the PSD part sketched and the remainder estimated by SLQ. |
 
@@ -50,6 +50,7 @@ assert jnp.allclose(nys.logdet(A, key=jr.key(1)), ref, atol=0.2 * jnp.abs(ref))
 - `SLQLogdet` and `IndefiniteSLQLogdet` are stochastic: with no `key` they draw probes from `PRNGKey(seed)`, so every call sees the same probes.
 - Fixed probes suit stochastic-gradient training, but averaging such estimates reduces no variance and MCMC then targets a fixed pseudo-likelihood.
 - To vary the probes, pass `key=` to `logdet` or bind one with `gaussx.KeyedSolver`, see [solvers](solvers.md).
+- The gradient of `SLQLogdet` keeps `lanczos_order²` numbers per point and probe. If that runs out of memory, set `probe_batch_size`: the same estimate and gradient, one batch of probes at a time.
 - Use `SLQLogdet` for PSD operators and `IndefiniteSLQLogdet` when the operator may be indefinite or negative-definite.
 - `NystromLogdet` takes the full system `A + μ I` as its operator, and `shift` must be the `μ` that the operator contains.
 - `NystromLogdet.shift` is a PyTree leaf, so it can be a traced, learned noise variance.

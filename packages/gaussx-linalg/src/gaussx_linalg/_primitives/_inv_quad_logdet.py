@@ -33,6 +33,7 @@ from gaussx_linalg._strategies._auto import AutoSolver
 from gaussx_linalg._strategies._base import (
     AbstractLogdetStrategy,
     AbstractSolverStrategy,
+    stop_gradient,
 )
 from gaussx_linalg._strategies._bbmm import BBMMSolver
 from gaussx_linalg._strategies._composed import ComposedSolver
@@ -213,7 +214,7 @@ def inv_quad_logdet(
         # The pass holds P fixed, including the copy the strategy carries:
         # only its first argument may carry a tangent.
         columns, logdet_value, probe_inverses = _shared_work(
-            (operator, rhs), _stop_gradient(strategy), preconditioner, key
+            (operator, rhs), stop_gradient(strategy), preconditioner, key
         )
         # value 0; its gradient is the control variate of gh-826
         logdet_value = logdet_value + _shared_control_variate(
@@ -258,7 +259,7 @@ def _shared_preconditioner(
     if preconditioner is None:
         if logdet_preconditioner is None:
             return None
-        return _stop_gradient(logdet_preconditioner)
+        return stop_gradient(logdet_preconditioner)
     if logdet_preconditioner is not None:
         raise ValueError(
             "inv_quad_logdet got both `logdet_preconditioner` and a "
@@ -271,20 +272,7 @@ def _shared_preconditioner(
             "precondition the log-determinant: the preconditioner does not know "
             "P itself (supports_slq() is False)."
         )
-    return _stop_gradient(preconditioner)
-
-
-def _stop_gradient(tree):
-    """``tree`` with the gradient of every array leaf stopped.
-
-    Args:
-        tree: A pytree, such as a strategy or a preconditioner.
-
-    Returns:
-        The same pytree, its arrays wrapped in ``jax.lax.stop_gradient``.
-    """
-    dynamic, static = eqx.partition(tree, eqx.is_array)
-    return eqx.combine(jax.lax.stop_gradient(dynamic), static)
+    return stop_gradient(preconditioner)
 
 
 def _shared_control_variate(

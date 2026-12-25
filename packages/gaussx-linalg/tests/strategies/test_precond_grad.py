@@ -89,3 +89,55 @@ def test_grad_wrt_rhs_matches_dense(name):
 
     expected = jax.grad(loss)(_Y, gaussx_linalg.DenseSolver())
     assert jnp.allclose(jax.grad(loss)(_Y, strategy), expected, rtol=1e-5, atol=1e-8)
+
+
+@pytest.mark.parametrize(
+    "preconditioner",
+    [
+        gaussx_linalg.PartialCholeskyPreconditioner(rank=5, shift=0.1),
+        gaussx_linalg.PartialCholeskyPreconditioner(
+            rank=5, shift=jnp.linspace(0.05, 0.1, _X.shape[0])
+        ),
+    ],
+    ids=["scalar-shift", "vector-shift"],
+)
+def test_solve_gradient_does_not_differentiate_the_build(preconditioner):
+    # gh-1007: the gradient was stopped on M⁻¹ after its build, so the pivoting
+    # loop was differentiated and its tangents thrown away. The build runs one
+    # loop over the pivots; its tangent would be a second scan of that length.
+    solver = gaussx_linalg.CGSolver(preconditioner=preconditioner, **_TOL)
+
+    def scans(function):
+        # without jit, where nothing removes an unused result
+        return str(jax.make_jaxpr(function)(0.3)).count("length=5")
+
+    def loss(lengthscale):
+        return _Y @ solver.solve(_op(lengthscale), _Y)
+
+    assert scans(loss) == 1
+    assert scans(jax.grad(loss)) == 1
+
+
+@pytest.mark.parametrize("per_point", [False, True], ids=["scalar", "vector"])
+def test_preconditioner_logdet_gradient_matches_differences(per_point):
+    # gh-1007: log det M is differentiated through the k pivot columns only.
+    # M = K_:,S (K_SS)⁻¹ K_S,: + diag(d) with the pivots S held fixed.
+    shift = jnp.linspace(0.05, 0.1, _X.shape[0]) if per_point else jnp.asarray(0.1)
+    noise = shift * jnp.ones(_X.shape[0])
+    # uneven, so that no two pivots tie and a small step cannot swap them
+    x = _X**1.3
+
+    def system(lengthscale):
+        gaps = x[:, None] - x[None, :]
+        return jnp.exp(-jnp.abs(gaps) / lengthscale) + jnp.diag(noise)
+
+    preconditioner = gaussx_linalg.PartialCholeskyPreconditioner(rank=5, shift=shift)
+
+    def ours(lengthscale):
+        op = lx.MatrixLinearOperator(system(lengthscale), lx.positive_semidefinite_tag)
+        return preconditioner.logdet(op)
+
+    # central differences, whose error is O(ε²) = 1e-8 relative to the slope
+    step = 1e-4
+    expected = (ours(0.31 + step) - ours(0.31 - step)) / (2 * step)
+    assert jnp.allclose(jax.grad(ours)(0.31), expected, rtol=1e-5)

@@ -179,3 +179,64 @@ def test_jit_vmap_grad_in_the_lengthscale():
     assert jnp.allclose(got, expected, rtol=0.15), (got, expected)
     values = jax.vmap(estimate, in_axes=(None, 0))(lengthscale, jr.split(jr.key(2), 3))
     assert jnp.all(jnp.abs(values - exact(lengthscale)) < 0.5)
+
+
+# --- probes in batches (gh-1008) -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "preconditioned", [False, pytest.param(True, marks=pytest.mark.slow)]
+)
+def test_probe_batches_change_no_result(preconditioned):
+    # 7 probes in batches of 3 leave a last batch of one
+    preconditioner = (
+        gaussx_linalg.PartialCholeskyPreconditioner(rank=8, shift=0.1)
+        if preconditioned
+        else None
+    )
+
+    def run(batch_size):
+        strategy = gaussx_linalg.SLQLogdet(
+            num_probes=7,
+            lanczos_order=6,
+            preconditioner=preconditioner,
+            probe_batch_size=batch_size,
+        )
+
+        def estimate(lengthscale):
+            operator, _ = _system(lengthscale, n=32)
+            return strategy.logdet_and_error(operator)
+
+        # ((estimate, standard error), slope)
+        return jax.jit(jax.value_and_grad(estimate, has_aux=True))(0.3)
+
+    # the same probes, so equal up to rounding
+    rtol = 1e-3 if _X.dtype == jnp.float32 else 1e-9
+    (together, together_error), together_slope = run(None)
+    (batched, batched_error), batched_slope = run(3)
+    assert jnp.allclose(batched, together, rtol=rtol)
+    assert jnp.allclose(batched_error, together_error, rtol=rtol)
+    assert jnp.allclose(batched_slope, together_slope, rtol=rtol)
+    assert batched.dtype == _X.dtype
+
+
+def test_probe_batches_bound_the_gradient_memory():
+    n, probes, order = 64, 12, 16
+
+    def megabytes(batch_size):
+        strategy = gaussx_linalg.SLQLogdet(
+            num_probes=probes, lanczos_order=order, probe_batch_size=batch_size
+        )
+        gradient = jax.jit(
+            jax.grad(lambda t: strategy.logdet(_system(t, n=n)[0]))
+        ).lower(0.3)
+        return gradient.compile().memory_analysis().temp_size_in_bytes / 1e6
+
+    # The N k² copies dominate: 2 of 12 probes at a time need a sixth of them,
+    # and the bound leaves room for what does not depend on the batch.
+    assert megabytes(2) < 0.4 * megabytes(None)
+
+
+def test_probe_batch_size_is_checked():
+    with pytest.raises(ValueError, match="probe_batch_size"):
+        gaussx_linalg.SLQLogdet(probe_batch_size=0)

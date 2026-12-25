@@ -24,6 +24,7 @@ from gaussx_linalg._strategies._base import (
     _lineax_stats,
     _SolveStats,
     raise_two_preconditioners,
+    stop_gradient,
 )
 from gaussx_linalg._strategies._slq_logdet import SLQLogdet
 from gaussx_linalg._strategies._tolerances import (
@@ -48,17 +49,16 @@ def preconditioner_options(
     """
     options: dict[str, lx.AbstractLinearOperator] = {}
     if preconditioner is not None:
-        precond_op = preconditioner.as_operator(operator)
+        # The CG solution does not depend on M⁻¹, only the iteration count
+        # does, so stopping its gradient is exact (as `_inv_quad_logdet`
+        # does). It is stopped before the build, so that the build itself is
+        # not differentiated (gh-1007).
+        precond_op = stop_gradient(preconditioner).as_operator(stop_gradient(operator))
         if precond_op is not None:
-            # lineax treats `options` as non-differentiable and raises if a
-            # tangent reaches it, but a preconditioner built from the
-            # (traced) operator carries one. The CG solution does not
-            # depend on M⁻¹, only the iteration count does, so stopping
-            # its gradient is exact (as `_inv_quad_logdet` does).
-            dynamic, static = eqx.partition(precond_op, eqx.is_array)
-            options["preconditioner"] = eqx.combine(
-                jax.lax.stop_gradient(dynamic), static
-            )
+            # Again on the result: lineax raises if a tangent reaches
+            # `options`, and a preconditioner may close over a traced value
+            # that is not one of its leaves.
+            options["preconditioner"] = stop_gradient(precond_op)
     return options
 
 
