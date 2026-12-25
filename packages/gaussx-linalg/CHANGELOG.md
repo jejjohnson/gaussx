@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.2](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.1...gaussx-linalg-v0.11.2) (2026-12-25)
+
+
+### Features
+
+* **solvers:** add stochastic dual descent and let submatrix take new operators ([#1000](https://github.com/jejjohnson/gaussx/issues/1000)) ([406dc3d](https://github.com/jejjohnson/gaussx/commit/406dc3d74cd19952737fc8168d6f24b290bb747b))
+
+
+### Performance Improvements
+
+* **linalg:** read the diagonal of a masked product off its factors ([#999](https://github.com/jejjohnson/gaussx/issues/999)) ([6cb8b03](https://github.com/jejjohnson/gaussx/commit/6cb8b03515b7fa8302ad0fc2569754cb92a16cf7))
+
 ## [0.11.1](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.0...gaussx-linalg-v0.11.1) (2026-12-11)
 
 
