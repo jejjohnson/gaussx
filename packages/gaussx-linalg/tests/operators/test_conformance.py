@@ -287,7 +287,13 @@ ZOO: list[Case] = [
     ),
     Case("interpolated", _base("interpolated")),
     Case("krylov_function", _base("krylov_function")),
-    Case("masked", _base("masked"), prims=_SQUARE),
+    Case(
+        "masked",
+        _base("masked"),
+        prims=_SQUARE,
+        structured=frozenset({"diag"}),
+        spy=gaussx_linalg.MaskedOperator,
+    ),
     Case(
         "sparse",
         _base("sparse"),

@@ -30,6 +30,7 @@ from jaxtyping import Array, Bool, Float, Int
 from gaussx_linalg._operators._block_diag import BlockDiag, _to_frozenset
 from gaussx_linalg._operators._capacitance import CapacitanceSolver, _replace_fields
 from gaussx_linalg._operators._diagonalised import as_diagonalized
+from gaussx_linalg._operators._kronecker import Kronecker
 
 
 class MaskedOperator(lx.AbstractLinearOperator):
@@ -76,6 +77,10 @@ class MaskedOperator(lx.AbstractLinearOperator):
     ``left_null_vector``) explicitly. A traced diagonalised base with a zero
     eigenvalue and no ``null_vector`` raises at run time rather than solving
     the wrong system.
+
+    The masks are fixed at construction too: the number of kept rows and
+    columns, and whether they are the same ones, are static. To change a mask,
+    build a new operator.
 
     Args:
         base: The square base operator A₀, N × N.
@@ -145,6 +150,7 @@ class MaskedOperator(lx.AbstractLinearOperator):
     _in_size: int = eqx.field(static=True)
     _out_size: int = eqx.field(static=True)
     _dtype: str = eqx.field(static=True)
+    _is_principal: bool = eqx.field(static=True)
     tags: frozenset[object] = eqx.field(static=True)
 
     def __init__(
@@ -179,6 +185,11 @@ class MaskedOperator(lx.AbstractLinearOperator):
         self._in_size = int(np.sum(np.asarray(col_mask)))
         # N_r = ∑_i [m_r]_i
         self._out_size = int(np.sum(np.asarray(row_mask)))
+        # m_r = m_c: A₀[m, m], whose diagonal is that of A₀ at the kept indices.
+        # Static, so `diag` can branch on it when the masks are traced.
+        self._is_principal = bool(
+            np.array_equal(np.asarray(row_mask), np.asarray(col_mask))
+        )
         struct = base.out_structure()
         leaves = jax.tree.leaves(struct)
         self._dtype = str(leaves[0].dtype)
@@ -220,12 +231,17 @@ class MaskedOperator(lx.AbstractLinearOperator):
     def as_matrix(self) -> Float[Array, "k m"]:
         """Dense A = A₀[m_r, m_c], N_r × N_c.
 
+        For a Kronecker base only the kept entries are formed, from its
+        factors. Any other base is materialised first.
+
         Returns:
             The materialised sub-matrix of the dense base.
         """
-        full_matrix = self.base.as_matrix()
         row_indices = jnp.where(self.row_mask, size=self._out_size)[0]
         col_indices = jnp.where(self.col_mask, size=self._in_size)[0]
+        if isinstance(self.base, Kronecker):
+            return _kronecker_entries(self.base, row_indices, col_indices)
+        full_matrix = self.base.as_matrix()
         # A₀[m_r, m_c]
         return full_matrix[jnp.ix_(row_indices, col_indices)]
 
@@ -315,6 +331,35 @@ class MaskedOperator(lx.AbstractLinearOperator):
     def out_structure(self) -> jax.ShapeDtypeStruct:
         """Shape (N_r,) and dtype of the output vector."""
         return jax.ShapeDtypeStruct((self._out_size,), jnp.dtype(self._dtype))
+
+
+def _kronecker_entries(
+    base: Kronecker, row_indices: Int[Array, " k"], col_indices: Int[Array, " m"]
+) -> Float[Array, "k m"]:
+    """Entries of A₀ = A_1 ⊗ … ⊗ A_D at some rows and columns, from the factors.
+
+        [A₀]_ij = ∏_d [A_d]_{i_d j_d},   i = (i_1, …, i_D), j = (j_1, …, j_D)
+
+    Args:
+        base: The Kronecker product A₀.
+        row_indices: Flat rows i, k of them.
+        col_indices: Flat columns j, m of them.
+
+    Returns:
+        The k × m matrix of the entries, without forming A₀.
+    """
+    factors = base.operators
+    # i = (i_1, …, i_D) and j = (j_1, …, j_D), the last factor running fastest
+    rows = jnp.unravel_index(row_indices, tuple(A.out_size() for A in factors))
+    cols = jnp.unravel_index(col_indices, tuple(A.in_size() for A in factors))
+    # ∏_d A_d[i_d, j_d]
+    return ft.reduce(
+        jnp.multiply,
+        (
+            factor.as_matrix()[jnp.ix_(row, col)]
+            for factor, row, col in zip(factors, rows, cols, strict=True)
+        ),
+    )
 
 
 def _build_capacitance(
