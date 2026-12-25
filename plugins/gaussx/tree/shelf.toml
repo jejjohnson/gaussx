@@ -323,12 +323,13 @@ title = "GP conditioning and prediction"
 role = "algorithm"
 unit = "gaussian-processes"
 skill = "gaussians-and-recipes"
-covers = "conditionals, prediction caches, LOVE, Kronecker GPs, leave-one-out"
+covers = "conditionals, prediction caches, stopped solves, LOVE, Kronecker GPs, leave-one-out"
 names = [
-    "gaussx_infer.build_prediction_cache", "gaussx_infer.conditional_interpolate",
+    "gaussx_infer.build_prediction_cache", "gaussx_infer.conditional_interpolate", "gaussx_infer.extend_partial_inverse",
     "gaussx_infer.kronecker_mll", "gaussx_infer.kronecker_posterior_predictive", "gaussx_infer.leave_one_out_cv", "gaussx_infer.LOOResult",
     "gaussx_infer.love_cache", "gaussx_infer.love_residual", "gaussx_infer.love_variance", "gaussx_infer.love_variance_error_bound",
     "gaussx_infer.LOVECache", "gaussx_infer.matheron_update", "gaussx_infer.oilmm_back_project", "gaussx_infer.oilmm_project",
+    "gaussx_infer.partial_inverse", "gaussx_infer.PartialInverse",
     "gaussx_infer.predict_mean", "gaussx_infer.predict_variance", "gaussx_infer.predictive_variance_sbpv",
     "gaussx_infer.predictive_variance_spv", "gaussx_infer.PredictionCache", "gaussx_infer.rts_interpolate",
     "gaussx_infer.sparse_conditional",
