@@ -99,6 +99,21 @@ def test_a_long_gap_is_finite(order, lengthscale):
     assert jnp.allclose(Q[:size, :size], base.initial_covariance(), rtol=1e-5)
 
 
+@pytest.mark.x64_only(reason="matches the components to 1e-12")
+def test_a_long_gap_in_a_sum_of_two_scales():
+    """A gap of 5000 of the short lengthscales, too long for the exponential."""
+    parts = _matern(1, 1.0, 2.5), _matern(0, 0.5, 1e-2)
+    dt = jnp.asarray(50.0)
+    F, Q = gaussx_infer.augment_with_integrals(gaussx_infer.SumSDE(parts)).discretise(
+        dt
+    )
+    steps = [gaussx_infer.augment_with_integrals(p).discretise(dt) for p in parts]
+    assert jnp.allclose(F[-1, :2], steps[0][0][-1, :2], rtol=1e-12)
+    assert jnp.allclose(F[-1, 2:3], steps[1][0][-1, :1], rtol=1e-12)
+    assert jnp.allclose(Q[-1, -1], steps[0][1][-1, -1] + steps[1][1][-1, -1])
+    assert jnp.all(jnp.isfinite(Q))
+
+
 def test_zero_step_changes_nothing():
     F, Q = gaussx_infer.augment_with_integrals(_matern(1), 2).discretise(jnp.zeros(()))
     assert jnp.allclose(F, jnp.eye(4))

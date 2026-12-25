@@ -18,9 +18,11 @@ import math
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import jax.scipy.linalg as jsl
 from jaxtyping import Array, Float
 
 from gaussx_infer._einx import einsum, rearrange, repeat
+from gaussx_infer._ssm._composition import SumSDE
 from gaussx_infer._ssm._discretise import discretize_mfd
 from gaussx_infer._ssm._matern import MaternSDE
 from gaussx_infer._ssm._sde_kernel import (
@@ -189,6 +191,70 @@ def _matern_one_integral(
     return transition * ratio, noise * scale
 
 
+def _sum_one_integral(
+    kernel: SumSDE,
+    dt: Float[Array, ""],
+) -> tuple[Float[Array, "D1 D1"], Float[Array, "D1 D1"]]:
+    """Discretise a sum with one integral state, component by component.
+
+        z = ∑_i z^(i),    g_t = [g_t^(1), …, g_t^(n)]
+
+    The components are independent, so their states stack, the noise of the
+    integral is the sum of theirs, and its covariance with each state is that
+    component's own. Each component keeps its own route, so a long gap is no
+    harder for a sum of Matérn kernels than for one.
+
+    Args:
+        kernel: The sum.
+        dt: Step Δt.
+
+    Returns:
+        Tuple of the transition and the model-noise covariance.
+    """
+    steps = [_single_integral(component, dt) for component in kernel.kernels]
+    # F_t = blockdiag_i(F_t^(i)),  g_t = [g_t^(1), …, g_t^(n)]
+    state_transition = jsl.block_diag(*(f[:-1, :-1] for f, _ in steps))
+    integral_row = jnp.hstack([f[-1:, :-1] for f, _ in steps])
+    transition = jnp.pad(
+        jnp.concatenate([state_transition, integral_row]), ((0, 0), (0, 1))
+    )
+    # Cov(η_x) = blockdiag_i,  Cov(η_z, η_x) = [·^(1), …],  Var(η_z) = ∑_i
+    state_noise = jsl.block_diag(*(q[:-1, :-1] for _, q in steps))
+    cross_noise = jnp.hstack([q[-1:, :-1] for _, q in steps])
+    integral_noise = sum(q[-1:, -1:] for _, q in steps)
+    noise = jnp.block([[state_noise, cross_noise.T], [cross_noise, integral_noise]])
+    return transition.at[-1, -1].set(1.0), noise
+
+
+def _single_integral(
+    kernel: SDEKernel,
+    dt: Float[Array, ""],
+) -> tuple[Float[Array, "D1 D1"], Float[Array, "D1 D1"]]:
+    """Discretise an SDE with one integral state, by the route that fits it.
+
+    Args:
+        kernel: The base SDE, with one output.
+        dt: Step Δt.
+
+    Returns:
+        Tuple of the transition and the model-noise covariance.
+
+    Raises:
+        ValueError: If the SDE has more than one output.
+    """
+    if isinstance(kernel, MaternSDE):
+        return _matern_one_integral(kernel, dt)
+    if isinstance(kernel, SumSDE):
+        return _sum_one_integral(kernel, dt)
+    params = kernel.sde_params()
+    if params.H.shape[0] != 1:
+        raise ValueError(
+            "augment_with_integrals needs an SDE with one output, got "
+            f"{params.H.shape[0]}."
+        )
+    return _one_integral(params, dt)
+
+
 class IntegratedSDE(eqx.Module):
     """A linear SDE with one running integral of its output per sensor.
 
@@ -266,7 +332,8 @@ class IntegratedSDE(eqx.Module):
         Algorithm:
             1. Discretise the SDE with a single integral: with
                `gaussx_infer.discretize_mfd`, or for a Matérn base in the
-               time unit 1/λ and with a closed form for long steps.
+               time unit 1/λ and with a closed form for long steps. A sum
+               is done component by component.
             2. Repeat the row of the integral, and the row and column of
                its noise, for every sensor.
 
@@ -278,21 +345,12 @@ class IntegratedSDE(eqx.Module):
 
         Raises:
             ValueError: If the base SDE has more than one output.
-            equinox.EquinoxRuntimeError: If Δt < 0, or if the base is not a
-                Matérn SDE and the step is too long for
+            equinox.EquinoxRuntimeError: If Δt < 0, or if the base has a
+                component that is not a Matérn SDE and the step is too long for
                 `gaussx_infer.discretize_mfd`.
         """
         state_size = self.base.state_dim
-        if isinstance(self.base, MaternSDE):
-            transition, noise = _matern_one_integral(self.base, dt)
-        else:
-            params = self.base.sde_params()
-            if params.H.shape[0] != 1:
-                raise ValueError(
-                    "augment_with_integrals needs an SDE with one output, got "
-                    f"{params.H.shape[0]}."
-                )
-            transition, noise = _one_integral(params, dt)
+        transition, noise = _single_integral(self.base, dt)
 
         # Row of the single-integral result that each augmented state copies.
         source = jnp.minimum(jnp.arange(self.state_dim), state_size)
