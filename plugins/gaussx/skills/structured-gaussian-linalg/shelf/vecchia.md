@@ -67,7 +67,7 @@ mean = einx.dot("p k, p k -> p", weights, y[near])  # (10,), noise-free value
 - Raise `num_neighbors` until the score and the map stop changing; 10 to 30 is common. A smaller `k` can give a higher score than the exact model, so never choose `k` by the score.
 - Use `vecchia_factors` with `vecchia_whiten` for a likelihood. Build `vecchia_precision` only when you need `Λ` as an operator: it takes `O(n k²)` memory, and `k = 30` gives about 500 products per point.
 - To draw whole maps, order the readings first and the places after them, with a `nugget` of zero at the places, and pass the readings as `given` to `vecchia_unwhiten`.
-- The kernel is any Gram callable, stationary or not. The covariance a low-rank approximation leaves over works as it is.
+- The kernel is any Gram callable, stationary or not. The covariance a low-rank approximation leaves over works too; without noise, give it a small `nugget` (1e-10 of the prior variance in float64, 1e-5 in float32), because that difference carries rounding errors.
 
 ## Goes wrong
 

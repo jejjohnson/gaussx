@@ -24,6 +24,7 @@ import numpy as np
 from jax.core import Tracer
 from jaxtyping import Array, ArrayLike, Float, Int
 
+from gaussx_linalg._builders._temporal import _as_float
 from gaussx_linalg._einx import einsum, rearrange
 from gaussx_linalg._linalg._kernel_diagonal import kernel_diagonal
 from gaussx_linalg._operators._sparse import SparseOperator
@@ -73,8 +74,10 @@ def vecchia_factors(
             anywhere in a row.
         nugget: Noise variance τ² on the diagonal of Σ, a scalar or one per point.
         new_inputs: Places X* to predict at, one per row of ``neighbors``.
-        jitter: Relative jitter β: β k(x_i, x_i) is added to each diagonal entry of Σ.
-            ``None`` takes 100 times the machine precision of the kernel's dtype.
+        jitter: Relative jitter β: β max_j k(x_j, x_j) is added to the diagonal of Σ.
+            ``None`` takes 100 times the machine precision of the kernel's dtype. A
+            kernel that is a small difference of large terms carries larger rounding
+            errors: give it a ``nugget`` of that size.
         chunk_size: Rows solved at a time. It changes the memory, not the result.
 
     Returns:
@@ -96,16 +99,20 @@ def vecchia_factors(
         >>> [round(float(d), 3) for d in variances]  # 1, 1 − e⁻², 1 − e⁻⁴
         [1.0, 0.865, 0.982]
     """
+    X = _as_float(X)
     variances = kernel_diagonal(kernel, X)
     if jitter is None:
         jitter = 100.0 * float(jnp.finfo(variances.dtype).eps)
-    # τ²_i + β k(x_i, x_i), what the diagonal of Σ holds besides the kernel
-    extra = jnp.asarray(nugget + jitter * variances, dtype=variances.dtype)
+    # β max_j k(x_j, x_j): one size for all points, since rounding in a kernel that
+    # is a difference does not shrink where its variance does
+    floor = jitter * jnp.max(variances)
+    # τ²_i + floor, what the diagonal of Σ holds besides the kernel
+    extra = jnp.full_like(variances, nugget + floor)
     if new_inputs is None:
         rows, row_variances = X, variances + extra
     else:
         rows = new_inputs
-        row_variances = (1.0 + jitter) * kernel_diagonal(kernel, new_inputs)
+        row_variances = kernel_diagonal(kernel, new_inputs) + floor
     if neighbors.shape[1] == 0:
         return jnp.zeros(neighbors.shape, dtype=variances.dtype), row_variances
 
@@ -127,7 +134,8 @@ def vecchia_factors(
         half = jsl.solve_triangular(factor, cross, lower=True)
         # a = L⁻ᵀ u,   d = Σ_ii − uᵀ u
         weights = jsl.solve_triangular(factor, half, lower=True, trans="T")
-        return weights, variance - einsum(half, half, "k, k ->")
+        # d is at least the smallest eigenvalue of Σ, so below the floor it is rounding
+        return weights, jnp.maximum(variance - einsum(half, half, "k, k ->"), floor)
 
     # the k × k blocks of all rows would take O(n k²) memory in the backward pass
     return jax.lax.map(
@@ -314,7 +322,9 @@ def vecchia_precision(
     # row i of I − A holds 1 in column i and −a_i in the columns c(i)
     columns = np.column_stack([np.arange(n), neighbors])
     entries = jnp.column_stack([jnp.ones(n, weights.dtype), -weights])
-    # each unordered pair of a row's entries once: (p, q) and (q, p) are one entry of Λ
+    # each unordered pair of a row's entries once: (p, q) and (q, p) are one entry of Λ.
+    # `SparseOperator.congruence` gives the same, but lists twice the pairs and keeps
+    # them in a cache: about 100 million for 100,000 points and k = 30.
     left, right = np.tril_indices(k + 1)
     rows, cols = columns[:, left], columns[:, right]
     kept = np.nonzero((rows >= 0) & (cols >= 0))

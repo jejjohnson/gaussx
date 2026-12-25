@@ -30,7 +30,8 @@ def correlation_distance(
 
     Unlike a distance between inputs, d_c needs no length scales and no
     stationarity: it reads both from the covariance (Kang & Katzfuss, 2023). A pair
-    with a variance of zero is independent, at distance 1.
+    with a variance of zero is independent, at distance 1. The slope is infinite at
+    d_c = 0, so do not differentiate through it.
 
     Args:
         covariance: Cross-covariance Σ_ij between points i and points j.
@@ -125,7 +126,8 @@ def vecchia_neighbors(
 
     with d_c the `correlation_distance` of Σ. The kernel is any callable that returns
     a Gram matrix. It need not be stationary, so the covariance left over by a
-    low-rank approximation works too. Every pair is evaluated, chunk by chunk:
+    low-rank approximation works too (without noise, see `vecchia_factors` on jitter).
+    Every pair is evaluated, chunk by chunk:
     O(n²) kernel evaluations and O(n · chunk_size) memory.
 
     The result is an integer array, so no gradient flows through the choice. Choose the

@@ -37,6 +37,7 @@ def scattered(n, seed=0, d=2):
 
 
 def tolerance(tight, loose=2e-3):
+    # float32: rounding times the condition number, 1e-7 · 1e4, about 1e-3 here
     return tight if jax.config.jax_enable_x64 else loose
 
 
@@ -183,6 +184,34 @@ def test_factors_match_a_regression_per_point():
         np.testing.assert_allclose(
             variances[i], S[i, i] - S[i, used] @ a, rtol=tolerance(1e-8)
         )
+
+
+def test_factors_of_a_low_rank_residual_stay_finite():
+    X, kernel = scattered(120), matern32(0.3)
+    X = X[gaussx_linalg.maximin_ordering(X)]
+    root = jnp.linalg.cholesky(kernel(X[:15], X[:15]) + 1e-6 * jnp.eye(15))
+
+    def residual(left, right):
+        # k(x, x') − k(x, Z) K_ZZ⁻¹ k(Z, x'), about zero at the 15 points Z
+        half = [jnp.linalg.solve(root, kernel(X[:15], side)) for side in (left, right)]
+        return kernel(left, right) - half[0].T @ half[1]
+
+    nugget = tolerance(0.0, 1e-5)
+    c = gaussx_linalg.vecchia_neighbors(residual, X, num_neighbors=8, nugget=nugget)
+    _, variances = gaussx_linalg.vecchia_factors(residual, X, c, nugget=nugget)
+    assert bool(jnp.all(variances > 0))
+
+
+def test_factors_with_a_point_of_zero_variance():
+    X = np.array([[0.0, 0.0], [0.5, 0.5], [1.0, 0.2]])
+
+    def kernel(left, right):
+        K = matern32(1.0)(left, right)
+        return einx.multiply("a, b, a b -> a b", left[:, 0], right[:, 0], K)
+
+    c = gaussx_linalg.vecchia_neighbors(kernel, X, num_neighbors=2)
+    _, variances = gaussx_linalg.vecchia_factors(kernel, X, c)
+    assert bool(jnp.all(variances > 0))
 
 
 def test_empty_slots_may_be_anywhere():
