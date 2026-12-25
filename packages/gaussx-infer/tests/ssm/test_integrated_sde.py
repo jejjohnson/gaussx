@@ -108,6 +108,8 @@ def test_zero_step_changes_nothing():
 @pytest.mark.x64_only(reason="central differences")
 @pytest.mark.parametrize("dt", [0.3, 4.0])
 def test_gradients_match_central_differences(dt):
+    @jax.jit
+    @jax.value_and_grad
     def loss(theta):
         sde = gaussx_infer.augment_with_integrals(_matern(1, theta[0], theta[1]))
         F, Q = sde.discretise(jnp.asarray(dt))
@@ -117,11 +119,11 @@ def test_gradients_match_central_differences(dt):
     step = 1e-5
     want = jnp.stack(
         [
-            (loss(theta + step * e) - loss(theta - step * e)) / (2 * step)
+            (loss(theta + step * e)[0] - loss(theta - step * e)[0]) / (2 * step)
             for e in jnp.eye(2)
         ]
     )
-    assert jnp.allclose(jax.grad(loss)(theta), want, rtol=1e-6)
+    assert jnp.allclose(loss(theta)[1], want, rtol=1e-6)
 
 
 @pytest.mark.parametrize("name", ["matern32", "sum"])

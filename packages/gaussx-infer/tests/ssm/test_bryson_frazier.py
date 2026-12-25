@@ -7,10 +7,11 @@ posterior where the predicted covariance is singular.
 import jax
 import jax.numpy as jnp
 import jax.random as jr
+import numpy as np
 import pytest
+import scipy.linalg
 
 import gaussx_infer
-from gaussx_infer._einx import rearrange
 from gaussx_linalg._testing import random_pd_matrix
 
 
@@ -31,8 +32,16 @@ def _model(num_steps=9, state_size=3, obs_size=2):
     return F, H, Q, R, y, jr.normal(keys[5], (state_size,)), jnp.eye(state_size)
 
 
+# Compiling a whole call is several times faster than running it op by op.
+_filter = jax.jit(gaussx_infer.kalman_filter)
+_parallel_filter = jax.jit(gaussx_infer.parallel_kalman_filter)
+_rts = jax.jit(gaussx_infer.rts_smoother)
+_smoother = jax.jit(gaussx_infer.bryson_frazier_smoother, static_argnames="parallel")
+
+
 def _dense_posterior(F, H, Q, R, y, m0, P0):
-    """Mean and marginal covariances of x_1:T ∣ y_1:T from the joint Gaussian."""
+    """Moments of x_t ∣ y_1:T from the joint Gaussian, in NumPy."""
+    F, H, Q, R, y, m0, P0 = (np.asarray(a) for a in (F, H, Q, R, y, m0, P0))
     num_steps, state_size = F.shape[0], F.shape[-1]
     means, covs = [], {}
     mean, cov = m0, P0
@@ -44,18 +53,18 @@ def _dense_posterior(F, H, Q, R, y, m0, P0):
             covs[t, s] = F[t] @ covs[t - 1, s]
             covs[s, t] = covs[t, s].T
     steps = range(num_steps)
-    K = jnp.block([[covs[t, s] for s in steps] for t in steps])
-    big_H = jax.scipy.linalg.block_diag(*H)
-    big_R = jax.scipy.linalg.block_diag(*R)
+    K = np.block([[covs[t, s] for s in steps] for t in steps])
+    big_H = scipy.linalg.block_diag(*H)
+    big_R = scipy.linalg.block_diag(*R)
     S = big_H @ K @ big_H.T + big_R
-    prior_mean = jnp.concatenate(means)
-    gain = jnp.linalg.solve(S, big_H @ K).T
-    post_mean = prior_mean + gain @ (rearrange(y, "t m -> (t m)") - big_H @ prior_mean)
+    prior_mean = np.concatenate(means)
+    gain = np.linalg.solve(S, big_H @ K).T
+    post_mean = prior_mean + gain @ (np.concatenate(y) - big_H @ prior_mean)
     post_cov = K - gain @ big_H @ K
     blocks = [slice(t * state_size, (t + 1) * state_size) for t in steps]
     return (
-        jnp.stack([post_mean[b] for b in blocks]),
-        jnp.stack([post_cov[b, b] for b in blocks]),
+        np.stack([post_mean[b] for b in blocks]),
+        np.stack([post_cov[b, b] for b in blocks]),
     )
 
 
@@ -94,11 +103,9 @@ def test_matches_rts_smoother(masking, parallel):
     }[masking]
     if mask is not None:
         y = jnp.where(mask if mask.ndim == 2 else mask[:, None], y, jnp.nan)
-    state = gaussx_infer.kalman_filter(F, H, Q, R, y, m0, P0, mask=mask)
-    want_mean, want_cov = gaussx_infer.rts_smoother(state, F)
-    mean, cov = gaussx_infer.bryson_frazier_smoother(
-        state, F, H, R, y, mask=mask, parallel=parallel
-    )
+    state = _filter(F, H, Q, R, y, m0, P0, mask=mask)
+    want_mean, want_cov = _rts(state, F)
+    mean, cov = _smoother(state, F, H, R, y, mask=mask, parallel=parallel)
     assert jnp.allclose(mean, want_mean, atol=1e-10)
     assert jnp.allclose(cov, want_cov, atol=1e-10)
 
@@ -107,9 +114,9 @@ def test_matches_rts_smoother(masking, parallel):
 def test_time_invariant_model():
     F, H, Q, R, y, m0, P0 = _model()
     F, H, Q, R = F[0], H[0], Q[0], R[0]
-    state = gaussx_infer.kalman_filter(F, H, Q, R, y, m0, P0)
-    want_mean, want_cov = gaussx_infer.rts_smoother(state, F)
-    mean, cov = gaussx_infer.bryson_frazier_smoother(state, F, H, R, y)
+    state = _filter(F, H, Q, R, y, m0, P0)
+    want_mean, want_cov = _rts(state, F)
+    mean, cov = _smoother(state, F, H, R, y)
     assert jnp.allclose(mean, want_mean, atol=1e-10)
     assert jnp.allclose(cov, want_cov, atol=1e-10)
 
@@ -119,9 +126,9 @@ def test_wide_prior_once_the_data_pin_the_state():
     """Correcting the filtered moments keeps the digits the predicted ones lose."""
     F, _, Q, R, y, m0, P0 = _model(obs_size=3)
     H = jnp.broadcast_to(jnp.eye(3), (9, 3, 3))
-    state = gaussx_infer.kalman_filter(F, H, Q, R, y, m0, 1e8 * P0)
-    _, want_cov = gaussx_infer.rts_smoother(state, F)
-    _, cov = gaussx_infer.bryson_frazier_smoother(state, F, H, R, y)
+    state = _filter(F, H, Q, R, y, m0, 1e8 * P0)
+    _, want_cov = _rts(state, F)
+    _, cov = _smoother(state, F, H, R, y)
     assert jnp.allclose(cov, want_cov, atol=1e-6)
 
 
@@ -130,16 +137,12 @@ def test_wide_prior_once_the_data_pin_the_state():
 def test_windows_that_open_together(parallel):
     """The predicted covariance is singular, and the posterior still exact."""
     F, H, Q, R, y, m0, P0, mask = _averages()
-    kalman = (
-        gaussx_infer.parallel_kalman_filter if parallel else gaussx_infer.kalman_filter
-    )
+    kalman = _parallel_filter if parallel else _filter
     state = kalman(F, H, Q, R, y, m0, P0, mask=mask)
     # The two integrals are the same variable after the first day.
     assert jnp.linalg.matrix_rank(state.predicted_covs[0]) == 3
 
-    mean, cov = gaussx_infer.bryson_frazier_smoother(
-        state, F, H, R, y, mask=mask, parallel=parallel
-    )
+    mean, cov = _smoother(state, F, H, R, y, mask=mask, parallel=parallel)
     # A masked entry is an observation of nothing: a zero row and unit noise.
     dense_H = jnp.where(mask[:, :, None], H, 0.0)
     dense_R = jnp.where(mask[:, :, None], R, jnp.eye(2))
@@ -152,15 +155,17 @@ def test_windows_that_open_together(parallel):
 
 @pytest.mark.x64_only(reason="central differences")
 def test_gradient_with_a_singular_predicted_covariance():
+    @jax.jit
+    @jax.value_and_grad
     def loss(lengthscale):
         F, H, Q, R, y, m0, P0, mask = _averages(lengthscale, days=8)
-        state = gaussx_infer.kalman_filter(F, H, Q, R, y, m0, P0, mask=mask)
-        mean, cov = gaussx_infer.bryson_frazier_smoother(state, F, H, R, y, mask=mask)
+        state = _filter(F, H, Q, R, y, m0, P0, mask=mask)
+        mean, cov = _smoother(state, F, H, R, y, mask=mask)
         return jnp.sum(jnp.sin(mean)) + jnp.sum(cov)
 
     at, step = jnp.asarray(6.0), 1e-4
-    want = (loss(at + step) - loss(at - step)) / (2 * step)
-    assert jnp.allclose(jax.grad(loss)(at), want, rtol=1e-6)
+    want = (loss(at + step)[0] - loss(at - step)[0]) / (2 * step)
+    assert jnp.allclose(loss(at)[1], want, rtol=1e-6)
 
 
 @pytest.mark.x64_only(reason="the reference is float64")
@@ -172,10 +177,8 @@ def test_float32_on_a_long_chain(parallel):
         F_, H_, Q_, R_, y_, m0_, P0_ = (
             a.astype(dtype) for a in (F, H, Q, R, y, m0, P0)
         )
-        state = gaussx_infer.kalman_filter(F_, H_, Q_, R_, y_, m0_, P0_, mask=mask)
-        return gaussx_infer.bryson_frazier_smoother(
-            state, F_, H_, R_, y_, mask=mask, parallel=parallel
-        )
+        state = _filter(F_, H_, Q_, R_, y_, m0_, P0_, mask=mask)
+        return _smoother(state, F_, H_, R_, y_, mask=mask, parallel=parallel)
 
     mean, cov = smooth(jnp.float32)
     want_mean, want_cov = smooth(jnp.float64)
