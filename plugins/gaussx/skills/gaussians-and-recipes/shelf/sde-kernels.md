@@ -17,6 +17,8 @@ A kernel object gives the continuous-time matrices `(F, L, H, Q_c, P_inf)`, and 
 | `CosineSDE(variance, frequency)` | `σ² cos(ω τ)` as a two-dimensional rotation. |
 | `PeriodicSDE(variance, lengthscale, period, n_harmonics=6)` | The periodic kernel truncated to `n_harmonics` Fourier terms; `state_dim = 2 * (n_harmonics + 1)`. |
 | `IntegratedWienerSDE(diffusion, order=1, P_0=None)` | The local linear trend; non-stationary, so `P_inf` is `None` and it has no autocovariance. |
+| `augment_with_integrals(kernel, n_integrals=1)` | Adds a running integral of the output per sensor and returns an `IntegratedSDE`, so an average over a window becomes a linear observation. |
+| `IntegratedSDE(base, n_integrals=1)` | The augmented SDE, with `state_dim`, `initial_covariance()`, `discretise(dt)` and `discretise_sequence(dt)`; not an `SDEKernel`. |
 | `preconditioned_transition(kernel, dt)` | The integrated Wiener pair in scaled coordinates: returns `(T, A_bar, Q_bar)` with `A = T A_bar T⁻¹` and `Q = T Q_bar Tᵀ`, where `T` is a diagonal (as a vector) and `A_bar`, `Q_bar` do not depend on `dt`. Use it for high-order or small-step integrated Wiener filters. |
 | `SumSDE(kernels)` | A sum of kernels, block-diagonal in state. |
 | `ProductSDE(kernel1, kernel2)` | A product of two kernels, by Kronecker composition. |
@@ -60,6 +62,7 @@ assert both.state_dim == 4 and not both.stationary
 - Use `kernel.discretise(dt)` rather than computing `expm` yourself; each kernel keeps its own exact route.
 - Pass `discretize_mfd` the full diffusion `L @ Q_c @ L.T`, a `d x d` matrix.
 - A non-stationary kernel starts from `kernel.initial_covariance()`, not from `P_inf`.
+- For an average over `[a, b]`, zero the integral's column in the transition of the step that starts at `a`, and observe `z / (b - a)` at `b`.
 - Branch on `kernel.stationary`, not on `sde_params().P_inf is None`.
 - `linearize_sde` defaults to `UnscentedIntegrator(alpha=1.0)`; see [integrators](integrators.md).
 

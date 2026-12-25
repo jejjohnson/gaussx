@@ -8,7 +8,9 @@ natural and expectation parameters of a chain, and the Gaussian-path
 linearisation of a nonlinear SDE.
 """
 
+from gaussx_infer._ssm._affine import affine_recursion
 from gaussx_infer._ssm._autocovariance import sde_autocovariance
+from gaussx_infer._ssm._bryson_frazier import bryson_frazier_smoother
 from gaussx_infer._ssm._composition import ProductSDE, QuasiPeriodicSDE, SumSDE
 from gaussx_infer._ssm._constant import ConstantSDE
 from gaussx_infer._ssm._cvi import (
@@ -32,6 +34,7 @@ from gaussx_infer._ssm._infinite_horizon_kalman import (
     infinite_horizon_filter,
     infinite_horizon_smoother,
 )
+from gaussx_infer._ssm._integrated import IntegratedSDE, augment_with_integrals
 from gaussx_infer._ssm._interpolation import conditional_interpolate, rts_interpolate
 from gaussx_infer._ssm._kalman import (
     FilterState,
@@ -97,6 +100,7 @@ __all__ = [
     "FilterState",
     "FixedPointState",
     "GaussianSites",
+    "IntegratedSDE",
     "IntegratedWienerSDE",
     "LinearizedSDE",
     "MaternSDE",
@@ -106,6 +110,9 @@ __all__ = [
     "SDEKernel",
     "SDEParams",
     "SumSDE",
+    "affine_recursion",
+    "augment_with_integrals",
+    "bryson_frazier_smoother",
     "cavity_from_marginal",
     "conditional_interpolate",
     "cvi_update_sites",

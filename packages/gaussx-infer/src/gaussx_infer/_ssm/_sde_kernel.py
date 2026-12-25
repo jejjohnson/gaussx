@@ -74,6 +74,23 @@ class SDEParams(NamedTuple):
     P_inf: Float[Array, "d d"] | None = None
 
 
+def _diffusion_covariance(params: SDEParams) -> Float[Array, "d d"]:
+    """Diffusion covariance B_c = L_c Q_c L_cᵀ of a linear SDE.
+
+    Args:
+        params: Parameters of the SDE.
+
+    Returns:
+        The covariance B_c of the noise that enters the state per unit time.
+    """
+    # L_c Q_c
+    noise_effect_density = einsum(
+        params.L, params.Q_c, "state noise, noise col -> state col"
+    )
+    # B_c = L_c Q_c L_cᵀ
+    return einsum(noise_effect_density, params.L, "state col, other col -> state other")
+
+
 class SDEKernel(eqx.Module):
     """Abstract state-space form of a kernel k(τ): a linear SDE.
 
@@ -192,15 +209,7 @@ class SDEKernel(eqx.Module):
         """
         params = self.sde_params()
         if params.P_inf is None:
-            # L_c Q_c
-            noise_effect_density = einsum(
-                params.L, params.Q_c, "state noise, noise col -> state col"
-            )
-            # B_c = L_c Q_c L_cᵀ
-            diffusion_covariance = einsum(
-                noise_effect_density, params.L, "state col, other col -> state other"
-            )
-            return discretize_mfd(params.F, diffusion_covariance, dt)
+            return discretize_mfd(params.F, _diffusion_covariance(params), dt)
         # F_t = exp(F_c Δt)
         transition = jsl.expm(params.F * dt)
         # Σ_η,t = Σ_x,∞ − F_t Σ_x,∞ F_tᵀ

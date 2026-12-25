@@ -310,6 +310,7 @@ skill = "gaussians-and-recipes"
 covers = "Matérn, periodic, quasi-periodic, sums and products, and their discretisation"
 names = [
     "gaussx_infer.ConstantSDE", "gaussx_infer.CosineSDE", "gaussx_infer.discretize_mfd", "gaussx_infer.discretize_mfd_sequence",
+    "gaussx_infer.augment_with_integrals", "gaussx_infer.IntegratedSDE",
     "gaussx_infer.IntegratedWienerSDE", "gaussx_infer.linearize_sde", "gaussx_infer.LinearizedSDE", "gaussx_infer.MaternSDE", "gaussx_infer.PeriodicSDE",
     "gaussx_infer.preconditioned_transition", "gaussx_infer.process_noise_covariance", "gaussx_infer.ProductSDE", "gaussx_infer.QuasiPeriodicSDE", "gaussx_infer.sde_autocovariance",
     "gaussx_infer.sde_kl_divergence", "gaussx_infer.SDEKernel", "gaussx_infer.SDEParams", "gaussx_infer.SumSDE",
@@ -354,6 +355,7 @@ skill = "gaussians-and-recipes"
 covers = "sequential, parallel, mean-field and infinite-horizon filters and smoothers"
 names = [
     "gaussx_infer.dare", "gaussx_infer.DAREResult", "gaussx_infer.EmissionModel", "gaussx_infer.expectations_to_ssm", "gaussx_infer.FilterState",
+    "gaussx_infer.affine_recursion", "gaussx_infer.bryson_frazier_smoother",
     "gaussx_infer.fixed_point_init", "gaussx_infer.fixed_point_step", "gaussx_infer.FixedPointState",
     "gaussx_infer.infinite_horizon_filter", "gaussx_infer.infinite_horizon_smoother", "gaussx_infer.kalman_filter",
     "gaussx_infer.kalman_gain", "gaussx_infer.masked_moment_inputs", "gaussx_infer.meanfield_kalman_filter",
