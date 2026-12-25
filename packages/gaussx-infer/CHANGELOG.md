@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.3](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.2...gaussx-infer-v0.11.3) (2026-12-25)
+
+
+### Features
+
+* **ssm:** smooth observations that are averages over a window ([#996](https://github.com/jejjohnson/gaussx/issues/996)) ([72d713c](https://github.com/jejjohnson/gaussx/commit/72d713c181cb1440bd10e4002fe520eaa4b6931b)), refs [#979](https://github.com/jejjohnson/gaussx/issues/979) [#980](https://github.com/jejjohnson/gaussx/issues/980) [#981](https://github.com/jejjohnson/gaussx/issues/981)
+
 ## [0.11.2](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.1...gaussx-infer-v0.11.2) (2026-12-24)
 
 
