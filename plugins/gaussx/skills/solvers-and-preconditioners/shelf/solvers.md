@@ -17,6 +17,8 @@ Every strategy has `solve(operator, vector)` and `logdet(operator, *, key=None)`
 | `CGSolver(rtol, atol, max_steps, preconditioner, throw, ...)` | Lineax CG for the solve and a stochastic Lanczos quadrature logdet. |
 | `PreconditionedCGSolver(preconditioner_rank=50, shift=1.0, preconditioner=None, ...)` | CG with a partial Cholesky preconditioner, built per solve or passed in. |
 | `BBMMSolver(num_probes=10, lanczos_order=100, ...)` | CG solve and stochastic logdet with the defaults of Gardner et al. 2018. |
+| `StochasticDualDescentSolver(key, passes=30, batch_size=512, ...)` | Stochastic dual descent: reads a few rows of the system per step, for a fixed number of passes. Solve-only. |
+| `stochastic_dual_descent(operator, vector, *, key, passes, ...)` → `DualDescentResult` | The same descent as a function, with the residual estimate of every pass. |
 | `MINRESSolver(shift=0.0, ...)` | MINRES for symmetric, possibly indefinite or singular systems. |
 | `LSMRSolver(damp=0.0, ...)` | LSMR least squares for rectangular or ridge-damped systems. |
 | `SketchAndPrecondLSMR(sketch="sparse_sign", sampling_factor=4.0, damp=0.0, ...)` | LSMR preconditioned by a sketch, for tall least squares with `n` up to about 10⁴. |
@@ -74,6 +76,7 @@ assert jnp.allclose(keyed.logdet(A), ref_ld, rtol=0.1)
 | Structured operator, or n up to 1000 | `None` or `DenseSolver`, which `AutoSolver` also picks |
 | Large PSD operator, unknown conditioning | `AutoSolver`, or `CGSolver` directly |
 | Large `K + σ² I` kernel system | `CGSolver(preconditioner=...)` or `PreconditionedCGSolver`, see [preconditioners](preconditioners.md) |
+| The same with a budget of a few tens of products, too few for CG | `StochasticDualDescentSolver`, which reads rows with `submatrix`, so a matrix-free operator class has to register a rule there |
 | Need the logdet exact with an iterative solve | `ComposedSolver(CGSolver(), DenseLogdet())` |
 | Symmetric but indefinite or singular | `MINRESSolver` |
 | Rectangular, tall or ridge least squares | `LSMRSolver`; `SketchAndPrecondLSMR` when `m` is much larger than `n` |
@@ -85,6 +88,7 @@ assert jnp.allclose(keyed.logdet(A), ref_ld, rtol=0.1)
 
 - `CGSolver` raises when it does not converge within `max_steps`; `throw=False` returns the last iterate unchecked, which can be far worse than zero.
 - Left unset, `rtol` is 1e-3 in float32 and 1e-5 in float64, because a float32 CG cannot reach 1e-5 once the condition number passes about 10³.
+- `StochasticDualDescentSolver` always makes `passes` passes and raises if the last residual is above `rtol` (default 1e-2); with fewer passes than that takes, set `rtol` or `throw=False`.
 - `KeyedSolver(strategy, key).solve` raises `TypeError` when the wrapped strategy is logdet-only.
 - `SketchAndPrecondLSMR` with `damp=0` needs full column rank, otherwise `throw=True` raises.
 - `LSMRSolver.logdet` raises `ValueError` on a non-square operator.

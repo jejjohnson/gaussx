@@ -266,6 +266,14 @@ them.
 | `SparseCholeskySolver` | `gaussx-linalg` | class | Exact ``solve`` / ``logdet`` / ``diag_inv`` through a sparse Cholesky factor. |
 | `compose_solver` | `gaussx-linalg` | function | One strategy from a solver, a preconditioner and a log-determinant. |
 
+### Stochastic dual descent
+
+| Name | Package | Kind | What it does |
+|---|---|---|---|
+| `StochasticDualDescentSolver` | `gaussx-linalg` | class | Solve a kernel system by reading a few of its rows per step. |
+| `stochastic_dual_descent` | `gaussx-linalg` | function | Solve A x = b by stochastic dual descent, for a fixed number of passes. |
+| `DualDescentResult` | `gaussx-linalg` | class | What `stochastic_dual_descent` returns. |
+
 ### Multigrid
 
 | Name | Package | Kind | What it does |

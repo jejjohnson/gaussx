@@ -33,7 +33,7 @@ Each verb takes any `lineax` operator and picks a rule from its structure, so bu
 | `root_decomposition(op, rank=50, method="lanczos")` | A `RootDecomposition` whose tall `root` satisfies `R Rᵀ ≈ A`. |
 | `root_inv_decomposition(op, rank=50, method="lanczos")` | A `RootDecomposition` with `R⁻ (R⁻)ᵀ ≈ A⁻¹`. |
 | `RootDecomposition` | The result type; its `root` has shape `(N, k)`. |
-| `submatrix(op, row_idx, col_idx)` | `A[row_idx, col_idx]` as a dense block without forming the whole matrix. |
+| `submatrix(op, row_idx, col_idx)` | `A[row_idx, col_idx]` as a dense block without forming the whole matrix. A matrix-free operator class registers its own rule with `@submatrix.register`. |
 | `mixture_quantile_gaussian_approx(means, stds, q)` | Quantiles of the Gaussian matched to an ensemble's mean and variance. |
 | `DenseFallbackWarning` | The warning a structured verb raises when it has to build the dense matrix. |
 | `GaussxDeprecationWarning` | The warning category of a deprecated gaussx name, a `DeprecationWarning` subclass to filter on. |
