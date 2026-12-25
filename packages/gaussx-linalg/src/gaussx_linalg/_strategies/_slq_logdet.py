@@ -297,6 +297,7 @@ def _slq_estimators(
     sampler: SamplerName,
     dtype: DTypeLike,
     probes: Float[Array, "probe n"] | None = None,
+    batch_size: int | None = None,
 ) -> tuple[Callable, Callable]:
     """Build the point and the mean-and-SEM SLQ estimators on one sampler.
 
@@ -310,6 +311,8 @@ def _slq_estimators(
         dtype: The operator's dtype, for the probes and the result.
         probes: Probes already drawn, one per row, used instead of the
             sampler (the key is then ignored).
+        batch_size: Probes to run at a time, each batch recomputed in the
+            backward pass. ``None`` runs all of them together.
 
     Returns:
         Tuple ``(point, with_sem)`` of functions ``(matvec, key) -> …``,
@@ -328,6 +331,9 @@ def _slq_estimators(
         integrand, probe_fn
     )
 
+    if batch_size is not None:
+        point_raw, with_sem_raw = _batched_estimators(integrand, probe_fn, batch_size)
+
     # The probes and matvecs run in the operator's dtype, but matfree's funm
     # integrand projects onto ``np.eye(k)[0]``, built in JAX's default float,
     # so the scalar comes back float64 under x64. Cast it back.
@@ -338,6 +344,47 @@ def _slq_estimators(
         return jax.tree.map(
             lambda x: jnp.asarray(x, dtype=dtype), with_sem_raw(matvec, key)
         )
+
+    return point, with_sem
+
+
+def _batched_estimators(
+    integrand,
+    probe_fn: Callable[[jax.Array], Float[Array, "probe n"]],
+    batch_size: int,
+) -> tuple[Callable, Callable]:
+    """matfree's Monte Carlo estimators, with a few probes at a time (gh-1008).
+
+        (1 / N_probe) ∑_i g(z^(i)),   z^(i) ~ p(z)
+
+    Reverse mode keeps the k × N Lanczos basis once per step, N k² numbers
+    per probe. Each batch is checkpointed, so only one batch of them exists
+    at a time, for one more forward pass.
+
+    Args:
+        integrand: The SLQ integrand g.
+        probe_fn: ``key -> probes``, one probe per row.
+        batch_size: Probes per batch; the last batch may be smaller.
+
+    Returns:
+        Tuple ``(point, with_sem)`` of functions ``(matvec, key) -> …``.
+    """
+
+    def samples(matvec, key) -> Float[Array, " probe"]:
+        # g(z^(i)), one per probe
+        return jax.lax.map(
+            jax.checkpoint(lambda probe: integrand(matvec, probe)),
+            probe_fn(key),
+            batch_size=batch_size,
+        )
+
+    def point(matvec, key):
+        return jnp.mean(samples(matvec, key))
+
+    def with_sem(matvec, key):
+        values = samples(matvec, key)
+        # std(g^(i)) / √N_probe
+        return jnp.mean(values), jnp.std(values) / jnp.sqrt(values.size)
 
     return point, with_sem
 
@@ -419,6 +466,12 @@ class SLQLogdet(AbstractLogdetStrategy):
     P → A; P is differentiated in that term only (through its arrays, or
     through the system for a preconditioner built from it).
 
+    **Memory** (gh-1008). The value needs N k numbers per probe, but the
+    gradient runs back through the Lanczos loop and keeps N k² of them, for
+    all probes at once. ``probe_batch_size=b`` takes the same probes b at a
+    time and recomputes each batch in the backward pass: the same estimate
+    and gradient with N k² b numbers, for one more forward pass.
+
     Attributes:
         num_probes: Number of probe vectors N_probe.
         lanczos_order: Number of Lanczos steps k, clamped to N.
@@ -427,6 +480,11 @@ class SLQLogdet(AbstractLogdetStrategy):
             ``"sphere"``.
         preconditioner: A preconditioner that knows P (``supports_slq()``),
             or ``None`` for plain SLQ on A.
+        probe_batch_size: Number of probes to run at a time (see
+            **Memory**). ``None`` runs all of them together.
+
+    Raises:
+        ValueError: If ``probe_batch_size`` is less than 1.
 
     Examples:
         On a diagonal operator one Lanczos step per probe is exact:
@@ -461,6 +519,14 @@ class SLQLogdet(AbstractLogdetStrategy):
     seed: int = eqx.field(static=True, default=0)
     sampler: SamplerName = eqx.field(static=True, default="signs")
     preconditioner: AbstractPreconditioner | None = None
+    probe_batch_size: int | None = eqx.field(static=True, default=None)
+
+    def __check_init__(self):
+        if self.probe_batch_size is not None and self.probe_batch_size < 1:
+            raise ValueError(
+                "SLQLogdet: probe_batch_size must be at least 1 or None, got "
+                f"{self.probe_batch_size}."
+            )
 
     def with_preconditioner(self, preconditioner: AbstractPreconditioner) -> SLQLogdet:
         """A copy that whitens A by ``preconditioner`` before SLQ.
@@ -580,6 +646,7 @@ class SLQLogdet(AbstractLogdetStrategy):
                 self.num_probes,
                 self.sampler,
                 operator.in_structure().dtype,
+                batch_size=self.probe_batch_size,
             )
             return point(operator.mv, key)
         matvec, offset, probes = self._preconditioned_parts(operator, key)
@@ -590,6 +657,7 @@ class SLQLogdet(AbstractLogdetStrategy):
             self.sampler,
             operator.in_structure().dtype,
             probes=probes,
+            batch_size=self.probe_batch_size,
         )
         # log det A = log det P + log det(R⁻¹ A R⁻ᵀ)
         return offset + point(matvec, key)
@@ -631,6 +699,7 @@ class SLQLogdet(AbstractLogdetStrategy):
                 self.num_probes,
                 self.sampler,
                 operator.in_structure().dtype,
+                batch_size=self.probe_batch_size,
             )
             return with_sem(operator.mv, key)
         matvec, offset, probes = self._preconditioned_parts(operator, key)
@@ -641,6 +710,7 @@ class SLQLogdet(AbstractLogdetStrategy):
             self.sampler,
             operator.in_structure().dtype,
             probes=probes,
+            batch_size=self.probe_batch_size,
         )
         estimate, error = with_sem(matvec, key)
         # log det A = log det P + log det(R⁻¹ A R⁻ᵀ)
