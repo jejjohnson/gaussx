@@ -6,10 +6,12 @@ import einx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
+import jax.scipy.linalg
 import pytest
 
 from gaussx_sketch import rp_cholesky
 from gaussx_sketch._einx import einsum
+from gaussx_sketch._randomized._rpcholesky import pivoted_cholesky
 from gaussx_sketch._testing import random_pd_matrix, tree_allclose
 
 
@@ -162,3 +164,121 @@ def test_random_beats_greedy_on_clustered_data_in_expectation():
     # Bound the sample mean by its own sampling distribution: mean + 7 SEM.
     sem = jnp.std(errors) / jnp.sqrt(errors.shape[0])
     assert float(jnp.mean(errors) + 7.0 * sem) < float(greedy)
+
+
+# --- the derivative rule (gh-1007) ----------------------------------------
+
+
+# Uneven, so that no two pivots tie and rounding cannot swap them.
+_INPUTS = 3.0 * jnp.linspace(0.0, 1.0, 12) ** 1.3
+
+
+def _kernel(reach):
+    gaps = einx.subtract("i, j -> i j", _INPUTS, _INPUTS)
+    return jnp.exp(-jnp.abs(gaps) / reach)
+
+
+def _rank_two(reach):
+    # exactly rank two, so pivots past the second are rejected
+    features = jnp.stack([jnp.cos(_INPUTS / reach), jnp.sin(_INPUTS / reach)], axis=1)
+    return _gram(features)
+
+
+def _factor_of(matrix, rank, pivoting="greedy", approximate_diagonal=False):
+    diagonal = jnp.diag(matrix)
+    if approximate_diagonal:
+        # a rough diagonal only selects the pivots
+        diagonal = jax.lax.stop_gradient(diagonal * jnp.linspace(1.0, 1.2, 12))
+    return pivoted_cholesky(
+        diagonal,
+        lambda s: matrix[:, s],
+        rank,
+        pivoting,
+        jr.key(3),
+        approximate_diagonal=approximate_diagonal,
+    )
+
+
+def _closed_form(matrix, pivots):
+    """L = A_:,S chol(A_SS)⁻ᵀ, differentiated by JAX's own rules."""
+    root = jnp.linalg.cholesky(matrix[pivots][:, pivots])
+    return jax.scipy.linalg.solve_triangular(root, matrix[pivots], lower=True).T
+
+
+@pytest.mark.parametrize(
+    ("matrix_of", "rank", "options"),
+    [
+        (_kernel, 5, {}),
+        (_kernel, 12, {}),
+        (_kernel, 5, {"pivoting": "random"}),
+        (_kernel, 5, {"approximate_diagonal": True}),
+        (_rank_two, 6, {}),
+    ],
+    ids=["greedy", "full-rank", "random", "approximate-diagonal", "past-the-rank"],
+)
+def test_derivative_matches_the_closed_form(matrix_of, rank, options):
+    reach = jnp.asarray(0.9)
+    factor, pivots = _factor_of(matrix_of(reach), rank, **options)
+    kept = pivots[pivots >= 0]
+    assert kept.size == (2 if matrix_of is _rank_two else rank)
+
+    def ours(reach):
+        return _factor_of(matrix_of(reach), rank, **options)[0]
+
+    def reference(reach):
+        return _closed_form(matrix_of(reach), kept)
+
+    weights = jr.normal(jr.key(5), factor.shape)
+    # forward mode, entry by entry, and exactly zero columns past the rank
+    tangent = jax.jvp(ours, (reach,), (jnp.ones_like(reach),))[1]
+    expected = jax.jvp(reference, (reach,), (jnp.ones_like(reach),))[1]
+    # 1e-3 covers the float32 lane; the kernels here have κ < 1e3
+    tol = 1e-3 if factor.dtype == jnp.float32 else 1e-9
+    assert tree_allclose(tangent[:, : kept.size], expected, rtol=tol, atol=tol)
+    assert jnp.all(tangent[:, kept.size :] == 0.0)
+    # reverse mode, under jit
+    gradient = jax.jit(jax.grad(lambda t: jnp.sum(weights * ours(t))))(reach)
+    expected = jnp.sum(weights[:, : kept.size] * expected)
+    assert gradient.dtype == factor.dtype
+    assert tree_allclose(gradient, expected, rtol=10 * tol, atol=10 * tol)
+
+
+@pytest.mark.x64_only(reason="compares second derivatives to 1e-7")
+def test_second_derivative_matches_the_closed_form():
+    reach = jnp.asarray(0.9)
+    _, pivots = _factor_of(_kernel(reach), 5)
+
+    def ours(reach):
+        return jnp.sum(jnp.sin(_factor_of(_kernel(reach), 5)[0]))
+
+    def reference(reach):
+        return jnp.sum(jnp.sin(_closed_form(_kernel(reach), pivots)))
+
+    expected = jax.hessian(reference)(reach)
+    assert tree_allclose(jax.hessian(ours)(reach), expected, rtol=1e-7)
+
+
+def test_derivative_under_vmap_matches_a_loop():
+    def score(reach):
+        return jnp.sum(_factor_of(_kernel(reach), 5)[0] ** 3)
+
+    reaches = jnp.array([0.5, 0.9, 1.4])
+    batched = jax.vmap(jax.grad(score))(reaches)
+    looped = jnp.stack([jax.grad(score)(reach) for reach in reaches])
+    assert tree_allclose(batched, looped, rtol=1e-4, atol=1e-4)
+
+
+def test_gradient_keeps_no_factor_per_pivot():
+    """Reverse mode through the loop stacked the N × k factor k times."""
+    n, rank = 40, 10
+    root = random_pd_matrix(jr.key(0), n)
+
+    def score(scale):
+        matrix = scale * root
+        factor, _ = rp_cholesky(jnp.diag(matrix), lambda s: matrix[:, s], rank)
+        return jnp.sum(factor)
+
+    # Without jit, where nothing removes an array that is not used.
+    text = str(jax.make_jaxpr(jax.grad(score))(1.0))
+    assert f"[{n},{rank}]" in text
+    assert f"[{rank},{n},{rank}]" not in text

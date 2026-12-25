@@ -7,14 +7,17 @@ and g the residual column at it. The guard τ is the ``?pstrf`` numerical-rank t
 
 from __future__ import annotations
 
+import functools as ft
 from collections.abc import Callable
 from typing import Literal
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
+import jax.scipy.linalg
 from jaxtyping import Array, Float, Int
 
-from gaussx_sketch._einx import reduce
+from gaussx_sketch._einx import einsum, reduce
 
 
 def rp_cholesky(
@@ -49,6 +52,11 @@ def rp_cholesky(
     τ = N ε max_i |A_ii| the numerical rank is exhausted, and that and every later
     column of L_k is exactly zero, with pivot ``-1`` (gh-236, gh-237). Filter with
     ``pivots[pivots >= 0]``.
+
+    The gradient holds the pivots fixed and differentiates L_k = A_:,S L_SS⁻ᵀ, with
+    L_SS L_SSᵀ = A_SS, through ``column`` only: the diagonal is taken to be the one
+    of the same matrix, so its own tangent is not read. It needs O(N k) memory and
+    evaluates the k columns again.
 
     Algorithm:
         1. Compute the residual diagonal d of A − L_k L_kᵀ.
@@ -139,6 +147,10 @@ def pivoted_cholesky(
     a Hutchinson estimate). With an exact diagonal both are the same number up to
     rounding.
 
+    Reverse mode through the loop would keep the N × k factor once per pivot, N k²
+    numbers, so the derivative is a rule of its own on the k pivot columns
+    (`_pivoted_cholesky_jvp`, gh-1007).
+
     Args:
         diagonal: Diagonal of A, or an estimate of it, of length N.
         column: Callable returning column s of A.
@@ -152,7 +164,44 @@ def pivoted_cholesky(
     """
     if key is None:
         key = jax.random.PRNGKey(0)
+    # What ``column`` closes over becomes an explicit argument, so that the rule sees
+    # its tangents.
+    column = eqx.filter_closure_convert(column, jnp.zeros((), dtype=int))
+    return _pivoted_cholesky(
+        column,
+        diagonal,
+        rank=rank,
+        pivoting=pivoting,
+        key=key,
+        approximate_diagonal=approximate_diagonal,
+    )
 
+
+@eqx.filter_custom_jvp
+def _pivoted_cholesky(
+    column: Callable[[Int[Array, ""]], Float[Array, " N"]],
+    diagonal: Float[Array, " N"],
+    *,
+    rank: int,
+    pivoting: Literal["random", "greedy"],
+    key: jax.Array,
+    approximate_diagonal: bool,
+) -> tuple[Float[Array, "N k"], Int[Array, " k"]]:
+    """The loop of `pivoted_cholesky`, with its derivative in closed form.
+
+        g = A_:,s − L_k (L_k)_s,:ᵀ,   (L_k)_:,i = g / √g_s
+
+    Args:
+        column: Callable returning column s of A, a pytree of what it closes over.
+        diagonal: Diagonal of A, or an estimate of it, of length N.
+        rank: Number of pivots k.
+        pivoting: ``"greedy"`` or ``"random"``.
+        key: PRNG key for sampling.
+        approximate_diagonal: Read each pivot from its column, not the diagonal.
+
+    Returns:
+        Tuple ``(factor, pivots)`` holding L_k and the pivot indices.
+    """
     # N ε
     relative_tolerance = diagonal.shape[0] * jnp.finfo(diagonal.dtype).eps
     # |A_ii|
@@ -223,3 +272,83 @@ def pivoted_cholesky(
     initial_carry = (initial_factor, initial_pivots, diagonal)
     factor, pivots, _ = jax.lax.fori_loop(0, rank, body, initial_carry)
     return factor, pivots
+
+
+@_pivoted_cholesky.def_jvp
+def _pivoted_cholesky_jvp(
+    primals,
+    tangents,
+    *,
+    rank: int,
+    pivoting: Literal["random", "greedy"],
+    key: jax.Array,
+    approximate_diagonal: bool,
+):
+    """Derivative of L_k at fixed pivots S, from the pivot columns C = A_:,S alone.
+
+        L_k = C L_SS⁻ᵀ,   L_SS L_SSᵀ = A_SS,
+        dL_k = (dC − L_k dL_SSᵀ) L_SS⁻ᵀ,   dL_SS = L_SS Φ(L_SS⁻¹ dA_SS L_SS⁻ᵀ)
+
+    with Φ the lower triangle with a halved diagonal. This is the derivative of the
+    loop, in O(N k) memory instead of O(N k²) (gh-1007). The diagonal's tangent is not
+    used: diag(A) enters L_k only at the pivots, where the columns hold it too.
+
+    Algorithm:
+        1. Run the loop for L_k and S.
+        2. Push the tangent through the k pivot columns, one at a time, giving dC.
+        3. Solve for dL_SS and dL_k, with zeros past the numerical rank.
+
+    Args:
+        primals: Tuple ``(column, diagonal)``.
+        tangents: Their tangents, ``None`` where there is none.
+        rank: Number of pivots k.
+        pivoting: ``"greedy"`` or ``"random"``.
+        key: PRNG key for sampling.
+        approximate_diagonal: Read each pivot from its column, not the diagonal.
+
+    Returns:
+        ``((L_k, S), (dL_k, None))``.
+    """
+    column, diagonal = primals
+    column_tangent, _ = tangents
+    factor, pivots = _pivoted_cholesky(
+        column,
+        diagonal,
+        rank=rank,
+        pivoting=pivoting,
+        key=key,
+        approximate_diagonal=approximate_diagonal,
+    )
+    accepted = pivots >= 0
+    # S, with a valid index past the numerical rank
+    indices = jnp.where(accepted, pivots, 0).astype(int)
+
+    def pivot_columns(column) -> Float[Array, "k N"]:
+        # A_:,S as rows. The checkpoint keeps what one column needs in memory, not k.
+        return jax.lax.map(jax.checkpoint(lambda index: column(index)), indices)
+
+    # dCᵀ, zero past the numerical rank
+    _, columns_tangent = eqx.filter_jvp(pivot_columns, (column,), (column_tangent,))
+    mask = accepted.astype(factor.dtype)
+    columns_tangent = einsum(mask, columns_tangent, "pivot, pivot row -> pivot row")
+    # dA_SS, entry (i, j) from column j
+    block_tangent = einsum(mask, columns_tangent[:, indices], "row, col row -> row col")
+    # the lower triangle, mirrored: the factorisation reads no other entry
+    strict = jnp.tril(block_tangent, -1)
+    block_tangent = strict + strict.T + jnp.diag(jnp.diag(block_tangent))
+    # L_SS, with an identity block past the numerical rank
+    pivot_factor = einsum(mask, jnp.tril(factor[indices]), "row, row col -> row col")
+    pivot_factor = pivot_factor + jnp.diag(1.0 - mask)
+    solve = ft.partial(jax.scipy.linalg.solve_triangular, pivot_factor, lower=True)
+    # L_SS⁻¹ dA_SS L_SS⁻ᵀ
+    whitened = solve(solve(block_tangent).T)
+    # Φ(·)
+    half = jnp.tril(whitened, -1) + 0.5 * jnp.diag(jnp.diag(whitened))
+    # dL_SS = L_SS Φ(·)
+    pivot_factor_tangent = pivot_factor @ half
+    # (dC − L_k dL_SSᵀ)ᵀ
+    residual = columns_tangent - einsum(
+        pivot_factor_tangent, factor, "pivot rank, row rank -> pivot row"
+    )
+    # dL_kᵀ = L_SS⁻¹ (dC − L_k dL_SSᵀ)ᵀ
+    return (factor, pivots), (solve(residual).T, None)

@@ -27,6 +27,19 @@ from gaussx_linalg._strategies._tolerances import (
 )
 
 
+def stop_gradient(tree):
+    """``tree`` with the gradient of every array leaf stopped.
+
+    Args:
+        tree: A pytree, such as an operator, a strategy or a preconditioner.
+
+    Returns:
+        The same pytree, its arrays wrapped in ``jax.lax.stop_gradient``.
+    """
+    dynamic, static = eqx.partition(tree, eqx.is_array)
+    return eqx.combine(jax.lax.stop_gradient(dynamic), static)
+
+
 class _SolveStats(NamedTuple):
     """A solve's value with how it ended, for `gaussx_linalg.linear_solve_with_info`.
 

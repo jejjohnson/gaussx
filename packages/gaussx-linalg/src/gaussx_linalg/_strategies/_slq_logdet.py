@@ -39,6 +39,7 @@ from gaussx_linalg._primitives._samplers import SamplerName, resolve_sampler
 from gaussx_linalg._strategies._base import (
     AbstractLogdetStrategy,
     raise_two_preconditioners,
+    stop_gradient,
 )
 from gaussx_linalg._strategies._control_variate import logdet_control_variate
 from gaussx_linalg._strategies._whitening import whitening
@@ -515,8 +516,7 @@ class SLQLogdet(AbstractLogdetStrategy):
         approximation = preconditioner.approximation(operator)
         preconditioner_logdet = preconditioner.logdet(operator)
         # the same P held fixed: the SLQ pass does not differentiate it
-        dynamic, static = eqx.partition(approximation, eqx.is_array)
-        fixed = eqx.combine(jax.lax.stop_gradient(dynamic), static)
+        fixed = stop_gradient(approximation)
         # R⁻¹ A R⁻ᵀ and u ↦ R⁻ᵀ u, R Rᵀ = P
         whitened, inverse_transpose = whitening(operator, fixed)
         # w^(i) = R⁻ᵀ u^(i) = P⁻¹ z^(i), as columns
