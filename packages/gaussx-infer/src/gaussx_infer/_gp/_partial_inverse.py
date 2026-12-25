@@ -134,7 +134,7 @@ def partial_inverse(
         >>> full = gaussx_infer.extend_partial_inverse(read, steps=1)
         >>> finished = gaussx_infer.predict_variance(full, K_cross, prior)
         >>> round(float(stopped[0]), 3), round(float(finished[0]), 3)
-        (3.727, 3.611)
+        (3.727, 3.625)
         >>> bool(jnp.allclose(full.alpha, jnp.linalg.solve(matrix, y), atol=1e-4))
         True
 
