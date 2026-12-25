@@ -57,11 +57,13 @@ def _default(cls: type):
 # Newton step, so it is a leaf (gh-878); see
 # test_partial_cholesky_shift_is_its_only_leaf. With shift=None (read from
 # the system) they carry no leaf, so they stay in the checks below that way.
+# StochasticDualDescentSolver has a key leaf, as KeyedSolver does.
 _LEAF_CARRYING = (
     gaussx_linalg.KeyedSolver,
     gaussx_linalg.NystromLogdet,
     gaussx_linalg.MultigridSolver,
     gaussx_linalg.PreconditionedCGSolver,
+    gaussx_linalg.StochasticDualDescentSolver,
 )
 
 

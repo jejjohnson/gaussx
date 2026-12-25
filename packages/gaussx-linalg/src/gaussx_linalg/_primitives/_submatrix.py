@@ -11,6 +11,8 @@ base A₀, N × k factors U and V and D = diag(d).
 
 from __future__ import annotations
 
+import functools as ft
+
 import einx
 import jax
 import jax.numpy as jnp
@@ -23,6 +25,7 @@ from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._low_rank_update import LowRankUpdate
 
 
+@ft.singledispatch
 def submatrix(
     operator: lx.AbstractLinearOperator,
     row_idx: Int[Array, " R"],
@@ -47,6 +50,13 @@ def submatrix(
            pairs, and tagged, scaled, negated and summed operators recurse
            into their parts.
         4. Otherwise materialise A and index it.
+
+    A library with a matrix-free operator of its own registers a rule, which
+    comes before all of these and is also found inside a sum or a product:
+
+        @gaussx_linalg.submatrix.register(MyKernelOperator)
+        def _(operator, row_idx, col_idx):
+            return operator.kernel(operator.X[row_idx], operator.X[col_idx])
 
     Args:
         operator: The N × N operator A.
@@ -128,6 +138,53 @@ def submatrix(
     dense = operator.as_matrix()
     # A[I, J], dense
     return dense[jnp.ix_(row_idx, col_idx)]
+
+
+def has_submatrix_rule(operator: lx.AbstractLinearOperator) -> bool:
+    """Whether `submatrix` reads A[I, J] without materialising a matrix-free A.
+
+    A method that reads blocks inside a loop asks this first: the fallback of
+    `submatrix` would form the N × N matrix at every step.
+
+    Args:
+        operator: The operator A.
+
+    Returns:
+        ``True`` if A, and every part a composite A recurses into, is stored
+        dense or has a structural or registered rule.
+
+    Examples:
+        >>> import jax
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
+        >>> from gaussx_linalg._primitives._submatrix import has_submatrix_rule
+        >>> dense = lx.MatrixLinearOperator(jnp.eye(3))
+        >>> product = lx.FunctionLinearOperator(lambda v: v, dense.in_structure())
+        >>> has_submatrix_rule(2.0 * dense), has_submatrix_rule(dense + product)
+        (True, False)
+    """
+    if submatrix.dispatch(type(operator)) is not submatrix.dispatch(object):
+        return True
+    if isinstance(operator, BlockDiag | Kronecker):
+        return all(has_submatrix_rule(part) for part in operator.operators)
+    if isinstance(operator, LowRankUpdate):
+        return has_submatrix_rule(operator.base)
+    if isinstance(
+        operator,
+        lx.TaggedLinearOperator
+        | lx.MulLinearOperator
+        | lx.DivLinearOperator
+        | lx.NegLinearOperator,
+    ):
+        return has_submatrix_rule(operator.operator)
+    if isinstance(operator, lx.AddLinearOperator):
+        return has_submatrix_rule(operator.operator1) and has_submatrix_rule(
+            operator.operator2
+        )
+    return isinstance(
+        operator,
+        lx.MatrixLinearOperator | lx.DiagonalLinearOperator | lx.IdentityLinearOperator,
+    )
 
 
 def _matrix_dtype(operator: lx.AbstractLinearOperator):

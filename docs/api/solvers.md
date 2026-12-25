@@ -79,6 +79,18 @@ A model that lets its user pick a solver, a preconditioner and a log-determinant
 
 `BayesCGSolver`, on the [distributions page](distributions.md#bayescg), is CG that also returns a Gaussian over the error of a capped solve; unlike the strategies above it does not raise at `max_steps`.
 
+## Stochastic dual descent
+
+Conjugate gradients reads every row of $\mathbf{A}$ before it changes $\mathbf{x}$ once. Stochastic dual descent ([Lin et al., 2024](https://arxiv.org/abs/2310.20581)) reads a batch of $B$ rows, corrects those $B$ entries of $\mathbf{x}$, and goes on to the next batch, so one pass over $N$ rows makes $N / B$ corrections for about the price of one product $\mathbf{A}\mathbf{v}$. It suits a large, badly conditioned kernel system and a budget of a few tens of products; with a larger budget, or a good preconditioner, conjugate gradients ends ahead.
+
+`StochasticDualDescentSolver` is the strategy, and `stochastic_dual_descent` the function under it, which also returns the residual estimate of every pass. Both read rows with [`submatrix`](primitives.md), so a library with a matrix-free operator registers its class there (`@gaussx.submatrix.register(MyOperator)`).
+
+::: gaussx
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [StochasticDualDescentSolver, stochastic_dual_descent, DualDescentResult]
+
 ## Multigrid
 
 V-cycles over a level hierarchy the caller builds: gaussx owns the algorithm, a grid library builds the levels from its grid and mask. `MultigridSolver` is CG on the given operator, preconditioned by one V-cycle; `MultigridPreconditioner` is the V-cycle alone, for any CG.
