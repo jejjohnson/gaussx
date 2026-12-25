@@ -357,6 +357,8 @@ covers = "sequential, parallel, mean-field and infinite-horizon filters and smoo
 names = [
     "gaussx_infer.dare", "gaussx_infer.DAREResult", "gaussx_infer.EmissionModel", "gaussx_infer.expectations_to_ssm", "gaussx_infer.FilterState",
     "gaussx_infer.affine_recursion", "gaussx_infer.bryson_frazier_smoother",
+    "gaussx_infer.filter_bank_init", "gaussx_infer.filter_bank_moments", "gaussx_infer.filter_bank_step",
+    "gaussx_infer.FilterBankModes", "gaussx_infer.FilterBankState",
     "gaussx_infer.fixed_point_init", "gaussx_infer.fixed_point_step", "gaussx_infer.FixedPointState",
     "gaussx_infer.infinite_horizon_filter", "gaussx_infer.infinite_horizon_smoother", "gaussx_infer.kalman_filter",
     "gaussx_infer.kalman_gain", "gaussx_infer.masked_moment_inputs", "gaussx_infer.meanfield_kalman_filter",

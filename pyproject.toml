@@ -157,6 +157,7 @@ paths = [
     "packages/gaussx-infer/tests/approximate/test_site_evidence.py",
     "packages/gaussx-infer/tests/gp/test_predictive_variance.py",
     "packages/gaussx-infer/tests/quadrature/test_callable_likelihood.py",
+    "packages/gaussx-infer/tests/ssm/test_filter_bank.py",
     "packages/gaussx-infer/tests/gaussians/test_conditional.py",
     "packages/gaussx-infer/tests/gaussians/test_information.py",
     "packages/gaussx-infer/tests/gaussians/test_gaussian.py",

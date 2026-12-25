@@ -17,6 +17,9 @@ It also covers the conversions between state-space parameters, natural parameter
 | `affine_recursion(transition, offset, init, *, noise=None, init_cov=None, reverse=False, parallel=False)` | Every state of `x_t = F_t x_{t−1} + c_t`, and its covariance when `noise` is given, by a loop or an associative scan. |
 | `rts_sample(filter_state, transition, key, num_samples=1, *, solver=None)` | Joint draws `(S, T, N)` of the whole state path from p(x_1:T ∣ y_1:T), by backward sampling with the smoother's gain. |
 | `fixed_point_init(state)`, `fixed_point_step(fp, transition, process_noise, obs_model, obs_noise, y)` | The fixed-point smoother: keeps `p(x_s ∣ y_1:t)` for one save time `s` current as the filter runs, in a `FixedPointState` carry of fixed size (`filtered`, `smoothed`, `cross`). After the last step it equals `rts_smoother` at `s`. |
+| `filter_bank_init(mean, chol, log_mode_prior, *, size)`, `filter_bank_step(state, modes, obs_model, y, *, mask=None)` | A bank of `size` Kalman filters over histories of modes (quiet, bad reading, sensor step, …): each step continues every slot in every mode and keeps the best, as a `FilterBankState` (`mean`, `chol`, `log_weight`, `mode`). |
+| `FilterBankModes(transition, chol_process_noise, chol_obs_noise, entry_transition, entry_offset, entry_chol_process_noise, log_mode_transition)` | What each mode does while it lasts and on the step that enters it, stacked over modes; noises are factors, and `-inf` forbids a transition. |
+| `filter_bank_moments(state, *, num_modes)` | The mixture's mean and covariance, and the chance of each mode. |
 | `parallel_kalman_filter(...)`, `parallel_rts_smoother(...)` | The same filter and smoother by `lax.associative_scan`, with `O(log T)` depth; the filter also takes `psd_project=` and `square_root=`. |
 | `sqrt_kalman_predict(mean, chol, transition, chol_process_noise)` | One predict step on a mean and a factor `L` with `Σ = L Lᵀ`; returns `(mean, chol)` with a lower-triangular `chol`. |
 | `sqrt_kalman_update(mean, chol, obs_model, chol_obs_noise, y)` | One update step in factor form; returns `(mean, chol, innovation, chol_innovation)`, and `chol_obs_noise=None` conditions exactly. Use both for a loop you own, such as an ODE filter, when the covariance form loses precision. |
@@ -79,6 +82,8 @@ assert jnp.allclose(ih.filtered_covs[-1], d.P_inf, atol=1e-3)
 - `meanfield_*` needs `block_size` dividing the state size, and the observation size must divide by the number of blocks.
 - The infinite-horizon filter has no `mask` and no `init_cov`; its log-likelihood matches `kalman_filter` only when that filter starts from `dare(...).P_inf`.
 - Check `DAREResult.converged` when you call `dare` directly; the infinite-horizon functions raise on a non-converged result.
+- `jax.nn.logsumexp(state.log_weight)` of a `FilterBankState` is the log evidence, a lower bound once histories are dropped; never normalise the weights between steps.
+- Give a bank's event one mode per outcome (after a bad reading, after a step), so that the final mode names it, and allow a change that takes several readings one mode per reading.
 - `naturals_to_ssm` returns `Q` of shape `(N-1, d, d)`, the layout `ssm_to_naturals` takes.
 
 ## Goes wrong
