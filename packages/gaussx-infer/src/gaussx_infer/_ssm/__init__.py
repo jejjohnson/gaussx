@@ -25,6 +25,13 @@ from gaussx_infer._ssm._discretise import (
     process_noise_covariance,
 )
 from gaussx_infer._ssm._emission import EmissionModel
+from gaussx_infer._ssm._filter_bank import (
+    FilterBankModes,
+    FilterBankState,
+    filter_bank_init,
+    filter_bank_moments,
+    filter_bank_step,
+)
 from gaussx_infer._ssm._fixed_point import (
     FixedPointState,
     fixed_point_init,
@@ -97,6 +104,8 @@ __all__ = [
     "CosineSDE",
     "DAREResult",
     "EmissionModel",
+    "FilterBankModes",
+    "FilterBankState",
     "FilterState",
     "FixedPointState",
     "GaussianSites",
@@ -120,6 +129,9 @@ __all__ = [
     "discretize_mfd",
     "discretize_mfd_sequence",
     "expectations_to_ssm",
+    "filter_bank_init",
+    "filter_bank_moments",
+    "filter_bank_step",
     "fixed_point_init",
     "fixed_point_step",
     "infinite_horizon_filter",

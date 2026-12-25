@@ -227,6 +227,22 @@ When the state decomposes into $L$ independent blocks of size $d$ (e.g. a multi-
       show_root_toc_entry: false
       members: [sqrt_kalman_predict, sqrt_kalman_update, sqrt_backward_conditional, sqrt_rts_step]
 
+### Bank of filters
+
+One Kalman filter answers every surprising reading by moving the state. A bank carries $K$ weighted filters, each following its own history of modes, such as "nothing changed", "this reading is bad" or "the sensor jumped", and lets the readings that follow decide between them. `FilterBankModes` says what each of the $J$ modes does while it lasts and when it is entered; the list of modes is yours. `filter_bank_init` starts the bank, and each `filter_bank_step` continues every slot in every mode, scores the $K J$ children and keeps the best $K$ ([Duran-Martin et al. 2025](https://arxiv.org/abs/2411.10153)),
+
+$$
+\ell_t^{(k,j)} = \ell_{t-1}^{(k)} + \log \Pi_{ij} + \log \mathcal{N}(\mathbf{r}_t^{(k,j)}; \mathbf{0}, \boldsymbol{\Sigma}_{y,t}^{(k,j)}),
+$$
+
+with $i$ the mode of slot $k$. The weights stay unnormalised, so `jax.nn.logsumexp(state.log_weight)` is the log evidence: exact when no history was dropped, and a lower bound otherwise. In float32, a record of thousands of readings needs that value moved out of the weights after each step; `filter_bank_step` shows how. `filter_bank_moments` returns the mean and covariance of the mixture and the chance of each mode. A stream calls the step as readings arrive; a record is a `jax.lax.scan` over it.
+
+::: gaussx
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [FilterBankModes, FilterBankState, filter_bank_init, filter_bank_step, filter_bank_moments]
+
 ### Fixed-point smoothing
 
 `rts_smoother` needs every filtered step stored before it runs backward. The fixed-point smoother keeps the smoothed state at one save time $s$ current as the filter runs forward: `fixed_point_init` starts it from the filtered state at $s$, and each `fixed_point_step` predicts, updates and passes the same innovation to $p(\mathbf{x}_s \mid \mathbf{y}_{1:t})$ through the cross-covariance $\mathrm{Cov}(\mathbf{x}_s, \mathbf{x}_t)$. Its carry has a fixed size, so a long or adaptive run under `jit` returns smoothed values on a save grid without storing the trajectory. After the last step it equals `rts_smoother` at $s$.

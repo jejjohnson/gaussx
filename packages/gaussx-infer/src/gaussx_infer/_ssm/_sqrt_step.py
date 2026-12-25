@@ -354,13 +354,38 @@ def sqrt_rts_step(
         >>> bool(jnp.allclose(L @ L.T, L_b @ L_b.T))
         True
     """
-    # μ_x,t−1|T = G μ_x,t|T + b
-    mean = gain @ smoothed_mean + offset
-    # G L_x,t|T
-    propagated = einsum(gain, smoothed_chol, "prev next, next col -> prev col")
-    # L_x,t−1|T = tria([G L_x,t|T, L_b])
-    chol = _factor(jnp.block([[propagated, chol_backward]]))
-    return mean, chol
+    # μ_x,t−1|T = G μ_x,t|T + b,   L_x,t−1|T = tria([G L_x,t|T, L_b])
+    return _sqrt_marginal(smoothed_mean, smoothed_chol, gain, offset, chol_backward)
+
+
+def _sqrt_marginal(
+    mean: Float[Array, " N"],
+    chol: Float[Array, "N N"],
+    transition: Float[Array, "N N"],
+    offset: Float[Array, " N"],
+    chol_noise: Float[Array, "N N"],
+) -> tuple[Float[Array, " N"], Float[Array, "N N"]]:
+    """Moments of x' = F x + b + η, in factor form.
+
+        μ' = F μ + b,    L' = tria([F L, L_η])
+
+    The factor takes the derivative that drops its rotation: exact for
+    anything computed from L' L'ᵀ, and finite when that is singular.
+
+    Args:
+        mean: Mean μ of x.
+        chol: Square-root factor L of its covariance.
+        transition: Linear map F.
+        offset: Offset b.
+        chol_noise: Square-root factor L_η of the noise.
+
+    Returns:
+        Tuple ``(mean, chol)`` holding μ' and L'.
+    """
+    # F L
+    propagated = einsum(transition, chol, "next prev, prev col -> next col")
+    # L' = tria([F L, L_η])
+    return transition @ mean + offset, _factor(jnp.block([[propagated, chol_noise]]))
 
 
 def _row_norms(X: Float[Array, "M K"]) -> Float[Array, " M"]:
