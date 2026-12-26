@@ -180,3 +180,11 @@ def test_robust_votes_survive_a_ratio_beyond_float32():
     # one expert with 20 log 10 nats, and a prior that adds nothing here
     assert jnp.allclose(mean, 1.0, rtol=1e-6)
     assert jnp.allclose(1e20 * variance, 1 / (20 * jnp.log(10.0)), rtol=1e-5)
+
+
+@pytest.mark.parametrize("rule", RULES)
+def test_a_precise_expert_with_a_large_mean_stays_finite(rule):
+    """The precision fits in float32, the precision times the mean does not."""
+    one = jnp.ones((1, 1), jnp.float32)
+    mean, _ = combine_experts(1e4 * one, 1e-35 * one, jnp.float32(1.0), rule=rule)
+    assert jnp.allclose(mean, 1e4, rtol=1e-5)

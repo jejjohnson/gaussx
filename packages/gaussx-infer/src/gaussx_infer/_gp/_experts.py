@@ -111,7 +111,9 @@ def combine_experts(
     precision = reduce(precisions, "j nt -> nt", "sum")
     if rule in ("committee", "robust_committee"):
         precision = precision + (1 - reduce(votes, "j nt -> nt", "sum")) / prior
-    return einsum(precisions, means, "j nt, j nt -> nt") / precision, 1 / precision
+    # shares of the precision first: precision times mean can overflow in float32
+    shares = einx.divide("j nt, nt -> j nt", precisions, precision)
+    return einsum(shares, means, "j nt, j nt -> nt"), 1 / precision
 
 
 def nested_experts(
