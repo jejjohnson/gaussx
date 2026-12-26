@@ -48,8 +48,8 @@ def test_maximin_ordering_matches_greedy_search():
     X = np.asarray(scattered(60))
     order = np.asarray(gaussx_linalg.maximin_ordering(jnp.asarray(X)))
     assert sorted(order.tolist()) == list(range(60))
-    gaps = np.linalg.norm(X[:, None] - X[None], axis=-1)
-    assert order[0] == np.argmin(np.linalg.norm(X - X.mean(0), axis=-1))
+    gaps = np.asarray(distances(X, X))
+    assert order[0] == jnp.argmin(distances(X, X.mean(0)[None]))
     for k in range(1, 60):
         to_earlier = gaps[:, order[:k]].min(1)
         assert to_earlier[order[k]] == pytest.approx(to_earlier.max(), rel=1e-5)
@@ -121,7 +121,7 @@ def test_neighbors_of_new_inputs_search_all_points():
     found = gaussx_linalg.vecchia_neighbors(
         matern32(0.3), X, num_neighbors=4, new_inputs=new
     )
-    expected = np.argsort(np.asarray(distances(new, X)), axis=1)[:, :4]
+    expected = np.argsort(np.asarray(distances(new, X)))[:, :4]
     np.testing.assert_array_equal(np.asarray(found), expected)
 
 
@@ -285,7 +285,7 @@ def test_prediction_matches_conditioning_on_all_points():
     S, cross = kernel(X, X) + 0.1 * jnp.eye(20), kernel(new, X)
     gain = jnp.linalg.solve(S, cross.T).T
     rtol = tolerance(1e-6)
-    assert jnp.allclose(jnp.sum(weights * y[c], axis=1), gain @ y, atol=rtol)
+    assert jnp.allclose(jax.vmap(jnp.dot)(weights, y[c]), gain @ y, atol=rtol)
     assert jnp.allclose(variances, 1.0 - jnp.diag(gain @ cross.T), atol=rtol)
 
 
