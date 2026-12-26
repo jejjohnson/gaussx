@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.3](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.2...gaussx-linalg-v0.11.3) (2026-12-26)
+
+
+### Features
+
+* **linalg:** add the vecchia approximation ([#1013](https://github.com/jejjohnson/gaussx/issues/1013)) ([be00e35](https://github.com/jejjohnson/gaussx/commit/be00e35c5033c88066f1e2bccbc2f2aefaef3b9b))
+* **linalg:** add vecchia with inducing points ([#1015](https://github.com/jejjohnson/gaussx/issues/1015)) ([4f46f27](https://github.com/jejjohnson/gaussx/commit/4f46f276fbbf0b3a31184dcd33d48b87f16512a1))
+
+
+### Bug Fixes
+
+* **preconditioners:** bound the memory of the gradient of a score ([#1009](https://github.com/jejjohnson/gaussx/issues/1009)) ([837a92d](https://github.com/jejjohnson/gaussx/commit/837a92def78c9118bb589a7b521a272ac1bebad6)), refs [#1007](https://github.com/jejjohnson/gaussx/issues/1007) [#1008](https://github.com/jejjohnson/gaussx/issues/1008)
+
 ## [0.11.2](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.1...gaussx-linalg-v0.11.2) (2026-12-25)
 
 
