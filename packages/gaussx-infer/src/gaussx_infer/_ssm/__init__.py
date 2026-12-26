@@ -71,6 +71,7 @@ from gaussx_infer._ssm._parallel_kalman import (
     parallel_rts_smoother,
 )
 from gaussx_infer._ssm._periodic import CosineSDE, PeriodicSDE
+from gaussx_infer._ssm._rbf import RBFSDE
 from gaussx_infer._ssm._rts_sample import rts_sample
 from gaussx_infer._ssm._sde_kernel import SDEKernel, SDEParams
 from gaussx_infer._ssm._sde_kl import LinearizedSDE, linearize_sde, sde_kl_divergence
@@ -100,6 +101,7 @@ from gaussx_infer._ssm._wiener import IntegratedWienerSDE, preconditioned_transi
 
 
 __all__ = [
+    "RBFSDE",
     "ConstantSDE",
     "CosineSDE",
     "DAREResult",

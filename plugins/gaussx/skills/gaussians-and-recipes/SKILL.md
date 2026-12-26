@@ -84,7 +84,7 @@ Open the one the task needs; do not read them all.
 | ③ model | [GMRF fields](shelf/distributions.md) | The GMRF fields `GaussianMRF`, `IntrinsicGMRF`, `ConstrainedGMRF` and `BYM2GMRF` | 4 |
 | ③ model | [Exponential-family forms](shelf/expfam.md) | natural, expectation and mean-covariance conversions | 14 |
 | ③ model | [Likelihoods](shelf/likelihoods.md) | Gaussian, Poisson, Bernoulli, Student-t and the rest | 10 |
-| ③ model | [SDE kernels](shelf/sde-kernels.md) | Matérn, periodic, quasi-periodic, sums and products, and their discretisation | 20 |
+| ③ model | [SDE kernels](shelf/sde-kernels.md) | Matérn, RBF, periodic, quasi-periodic, sums and products, and their discretisation | 21 |
 | ④ algorithm | [GP conditioning and prediction](shelf/gp.md) | conditionals, prediction caches, stopped solves, experts, LOVE, Kronecker GPs, leave-one-out | 26 |
 | ④ algorithm | [Variational GPs](shelf/variational-gp.md) | ELBOs, the collapsed bound, whitening | 9 |
 | ④ algorithm | [Kalman filtering and smoothing](shelf/kalman.md) | sequential, parallel, mean-field and infinite-horizon filters and smoothers | 38 |

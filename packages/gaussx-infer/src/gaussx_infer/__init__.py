@@ -171,6 +171,7 @@ from gaussx_infer._quadrature import (
     theta_design as theta_design,
 )
 from gaussx_infer._ssm import (
+    RBFSDE as RBFSDE,
     ConstantSDE as ConstantSDE,
     CosineSDE as CosineSDE,
     DAREResult as DAREResult,
@@ -250,6 +251,7 @@ from gaussx_infer._ssm._interpolation import (
 
 __all__ = [
     "BYM2GMRF",
+    "RBFSDE",
     "AbstractIntegrator",
     "AbstractLikelihood",
     "AssumedDensityFilter",
