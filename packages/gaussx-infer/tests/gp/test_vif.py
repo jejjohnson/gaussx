@@ -49,6 +49,7 @@ def test_all_neighbors_give_the_exact_posterior(places):
     assert jnp.allclose(variance, exact, atol=tol)
 
 
+@pytest.mark.slow
 def test_no_neighbors_give_the_fitc_posterior():
     mean, variance = predict(Z, 0, 0)
     cross, new = kernel(X, Z), kernel(NEW, Z)
