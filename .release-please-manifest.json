@@ -2,5 +2,5 @@
   "packages/gaussx": "0.10.0",
   "packages/gaussx-infer": "0.11.3",
   "packages/gaussx-linalg": "0.11.2",
-  "packages/gaussx-sketch": "0.10.0"
+  "packages/gaussx-sketch": "0.10.1"
 }
