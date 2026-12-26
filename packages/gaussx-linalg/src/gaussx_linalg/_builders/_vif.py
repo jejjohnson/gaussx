@@ -109,7 +109,7 @@ def floored_nugget(
     X: Float[Array, "n d"],
     nugget: Float[ArrayLike, " n"] | float,
     jitter: float | None = None,
-) -> Float[Array, "..."]:
+) -> Float[Array, " *shape"]:
     """τ² + β max_j k(x_j, x_j), the diagonal that the remainder gets.
 
     `vecchia_factors` would scale its jitter β with the remainder, which can be smaller
