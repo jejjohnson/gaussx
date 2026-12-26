@@ -237,7 +237,7 @@ them.
 | `vif_neighbors` | `gaussx-linalg` | function | Conditioning sets in the remainder: the k earlier points with the most to add. |
 | `vif_factors` | `gaussx-linalg` | function | Factor Σ̃ = U Uᵀ + R̃ ≈ K_XX + diag(τ²): inducing inputs plus neighbours. |
 | `VIFFactors` | `gaussx-linalg` | class | The factors of Σ̃ = U Uᵀ + R̃, with its solve and its log-determinant. |
-| `vif_precision` | `gaussx-linalg` | function | Precision Σ̃⁻¹ = Q − G Gᵀ as a `LowRankUpdate` of the sparse Q = R̃⁻¹. |
+| `vif_precision` | `gaussx-linalg` | function | Precision Σ̃⁻¹ as a low-rank update of the sparse Q = R̃⁻¹. |
 | `vif_covariance` | `gaussx-linalg` | function | Covariance Σ̃ = R̃ + U Uᵀ as a `LowRankUpdate` of the lazy inverse of Q = R̃⁻¹. |
 
 ## [Solvers & Preconditioners](https://jejjohnson.github.io/gaussx/reference/solvers/)

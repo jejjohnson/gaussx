@@ -340,10 +340,10 @@ def vif_precision(
     nugget: Float[ArrayLike, " n"] | float = 0.0,
     jitter: float | None = None,
     chunk_size: int = 1024,
-) -> LowRankUpdate:
-    """Precision Σ̃⁻¹ = Q − G Gᵀ as a `LowRankUpdate` of the sparse Q = R̃⁻¹.
+) -> lx.AbstractLinearOperator:
+    """Precision Σ̃⁻¹ as a low-rank update of the sparse Q = R̃⁻¹.
 
-        G = Q U L_C⁻ᵀ,   C = I + Uᵀ Q U = L_C L_Cᵀ
+        Σ̃⁻¹ = Q − Q U C⁻¹ Uᵀ Q,   C = I + Uᵀ Q U
 
     Σ̃⁻¹ itself is dense. For a log-density take `vif_factors`, which needs neither Q
     nor concrete neighbours.
@@ -359,7 +359,8 @@ def vif_precision(
         chunk_size: Rows solved at a time.
 
     Returns:
-        Σ̃⁻¹, tagged positive semidefinite.
+        Σ̃⁻¹, tagged positive semidefinite: a `LowRankUpdate`, or Q itself without
+        inducing inputs.
 
     Examples:
         >>> import einx
@@ -375,23 +376,11 @@ def vif_precision(
         >>> bool(jnp.allclose(P.mv(S[0]), jnp.eye(3)[0], atol=1e-4))
         True
     """
-    base, features = _sparse_parts(
+    covariance = vif_covariance(
         kernel, X, Z, neighbors, nugget=nugget, jitter=jitter, chunk_size=chunk_size
     )
-    # Q U
-    pushed = jax.vmap(base.mv, in_axes=1, out_axes=1)(features)
-    # C = I + Uᵀ Q U = L_C L_Cᵀ
-    capacitance = jnp.eye(Z.shape[0], dtype=pushed.dtype) + features.T @ pushed
-    factor = jnp.linalg.cholesky(capacitance)
-    # Gᵀ = L_C⁻¹ Uᵀ Q
-    update = jsl.solve_triangular(factor, pushed.T, lower=True).T
-    # Q − G Gᵀ
-    return LowRankUpdate(
-        base,
-        update,
-        -jnp.ones(Z.shape[0], dtype=update.dtype),
-        tags=lx.positive_semidefinite_tag,
-    )
+    # (R̃ + U Uᵀ)⁻¹ by the Woodbury identity, whose base solves are products with Q
+    return inv(covariance)
 
 
 def vif_covariance(
@@ -435,38 +424,9 @@ def vif_covariance(
         >>> [round(float(v), 2) for v in jnp.diag(S.as_matrix())]
         [1.1, 1.1, 1.1]
     """
-    base, features = _sparse_parts(
-        kernel, X, Z, neighbors, nugget=nugget, jitter=jitter, chunk_size=chunk_size
-    )
-    return LowRankUpdate(inv(base), features, tags=lx.positive_semidefinite_tag)
-
-
-def _sparse_parts(
-    kernel: Callable[[Array, Array], Array],
-    X: Float[Array, "n d"],
-    Z: Float[Array, "M d"],
-    neighbors: Int[ArrayLike, "n k"],
-    *,
-    nugget: Float[ArrayLike, " n"] | float,
-    jitter: float | None,
-    chunk_size: int,
-) -> tuple[lx.AbstractLinearOperator, Float[Array, "n M"]]:
-    """The sparse precision Q = R̃⁻¹ of the remainder, and U.
-
-    Args:
-        kernel: Gram function of k.
-        X: Inputs.
-        Z: Inducing inputs.
-        neighbors: Concrete conditioning sets.
-        nugget: Noise variance τ².
-        jitter: Relative jitter.
-        chunk_size: Rows solved at a time.
-
-    Returns:
-        Tuple ``(Q, U)``.
-    """
     remainder = inducing_remainder(kernel, Z, jitter)
     stacked = remainder.stack(X)
+    # Q = R̃⁻¹
     base = vecchia_precision(
         remainder,
         stacked,
@@ -475,4 +435,7 @@ def _sparse_parts(
         jitter=0.0,
         chunk_size=chunk_size,
     )
-    return base, stacked[:, X.shape[1] :]
+    # R̃ + U Uᵀ
+    return LowRankUpdate(
+        inv(base), stacked[:, X.shape[1] :], tags=lx.positive_semidefinite_tag
+    )

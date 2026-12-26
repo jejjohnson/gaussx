@@ -38,9 +38,8 @@ def predict(Z, k, k_new, **options):
     )
 
 
-@pytest.mark.parametrize(
-    "places", [pytest.param(Z, marks=pytest.mark.slow), Z[:0]], ids=["Z", "no Z"]
-)
+@pytest.mark.slow
+@pytest.mark.parametrize("places", [Z, Z[:0]], ids=["Z", "no Z"])
 def test_all_neighbors_give_the_exact_posterior(places):
     mean, variance = predict(places, 29, 30)
     gain = jnp.linalg.solve(kernel(X, X) + NUGGET * jnp.eye(30), kernel(X, NEW))

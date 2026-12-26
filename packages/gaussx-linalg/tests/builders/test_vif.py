@@ -67,7 +67,10 @@ CASES = {
 
 @pytest.mark.parametrize(
     "case",
-    [pytest.param("both", marks=pytest.mark.slow), *(c for c in CASES if c != "both")],
+    [
+        pytest.param(c, marks=pytest.mark.slow) if c in ("both", "exact") else c
+        for c in CASES
+    ],
 )
 def test_solve_logdet_and_operators_match_the_definition(case):
     places, k = CASES[case]
@@ -168,6 +171,7 @@ def test_both_beat_each_alone_across_scales():
     assert both < error(jnp.zeros((0, 2)), 15)
 
 
+@pytest.mark.slow
 def test_a_smooth_kernel_without_noise_stays_finite():
     # Z explains nearly everything, so the remainder is as small as the rounding of k
     def rbf(left, right):
