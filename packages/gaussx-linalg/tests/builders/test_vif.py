@@ -65,13 +65,8 @@ CASES = {
 }
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        pytest.param(c, marks=pytest.mark.slow) if c in ("both", "exact") else c
-        for c in CASES
-    ],
-)
+@pytest.mark.slow
+@pytest.mark.parametrize("case", CASES)
 def test_solve_logdet_and_operators_match_the_definition(case):
     places, k = CASES[case]
     S = dense(places, k)
@@ -88,6 +83,7 @@ def test_solve_logdet_and_operators_match_the_definition(case):
     assert jnp.allclose(gaussx_linalg.solve(C, b), factors.solve(b), atol=10 * tol)
 
 
+@pytest.mark.slow
 def test_limits():
     tol = tolerance(1e-6)
     # no neighbours: FITC, Q + diag(K − Q) + τ² I
@@ -116,9 +112,11 @@ def test_neighbors_follow_the_remainder():
         np.testing.assert_array_equal(found[i], np.argsort(-related)[:4])
 
 
-def test_coefficients_are_a_posterior_mean():
+def test_solve_and_coefficients():
     factors = gaussx_linalg.vif_factors(two_scales, X, Z, choose(Z, 5), nugget=NUGGET)
     b = jr.normal(jr.key(2), (N,))
+    exact = np.linalg.solve(dense(Z, 5), b)
+    assert jnp.allclose(factors.solve(b), exact, atol=tolerance(1e-6))
     # E[a | y] = Uᵀ Σ̃⁻¹ y
     expected = factors.features.T @ factors.solve(b)
     assert jnp.allclose(factors.coefficients(b), expected, atol=tolerance(1e-8))
