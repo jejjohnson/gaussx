@@ -65,7 +65,10 @@ CASES = {
 }
 
 
-@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize(
+    "case",
+    [pytest.param("both", marks=pytest.mark.slow), *(c for c in CASES if c != "both")],
+)
 def test_solve_logdet_and_operators_match_the_definition(case):
     places, k = CASES[case]
     S = dense(places, k)
@@ -118,6 +121,7 @@ def test_coefficients_are_a_posterior_mean():
     assert jnp.allclose(factors.coefficients(b), expected, atol=tolerance(1e-8))
 
 
+@pytest.mark.slow
 @pytest.mark.x64_only(reason="central differences")
 def test_log_density_gradient_through_jit_and_vmap():
     y = jnp.sin(5 * X[:, 0])
@@ -138,6 +142,7 @@ def test_log_density_gradient_through_jit_and_vmap():
             assert jnp.allclose(slopes[i, j], difference, rtol=1e-5)
 
 
+@pytest.mark.slow
 def test_dtype_is_preserved():
     x, z = X.astype(jnp.float32), Z.astype(jnp.float32)
     c = gaussx_linalg.vif_neighbors(two_scales, x, z, num_neighbors=3, nugget=0.1)
