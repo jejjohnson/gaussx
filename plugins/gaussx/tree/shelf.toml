@@ -132,6 +132,18 @@ names = [
 ]
 
 [[entries]]
+file = "vif"
+title = "Inducing points plus neighbours"
+role = "structure"
+unit = "structures-and-primitives"
+skill = "structured-gaussian-linalg"
+covers = "a low rank for the large scale and a few neighbours for what it leaves (VIF, full-scale)"
+names = [
+    "gaussx_linalg.vif_covariance", "gaussx_linalg.vif_factors", "gaussx_linalg.vif_neighbors", "gaussx_linalg.vif_precision",
+    "gaussx_linalg.VIFFactors",
+]
+
+[[entries]]
 file = "solves"
 title = "Solves and factorisations"
 role = "primitive"
@@ -345,7 +357,7 @@ names = [
     "gaussx_infer.partial_inverse", "gaussx_infer.PartialInverse",
     "gaussx_infer.predict_mean", "gaussx_infer.predict_variance", "gaussx_infer.predictive_variance_sbpv",
     "gaussx_infer.predictive_variance_spv", "gaussx_infer.PredictionCache", "gaussx_infer.rts_interpolate",
-    "gaussx_infer.sparse_conditional",
+    "gaussx_infer.sparse_conditional", "gaussx_infer.vif_predict",
 ]
 
 [[entries]]

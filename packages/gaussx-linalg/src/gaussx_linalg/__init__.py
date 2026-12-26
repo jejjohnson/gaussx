@@ -8,6 +8,7 @@ __version__ = "0.11.2"  # x-release-please-version
 from gaussx_linalg import _linalg as _linalg  # isort: skip
 
 from gaussx_linalg._builders import (
+    VIFFactors as VIFFactors,
     ar1_precision as ar1_precision,
     besag_structure as besag_structure,
     bym2_precision as bym2_precision,
@@ -25,6 +26,10 @@ from gaussx_linalg._builders import (
     vecchia_precision as vecchia_precision,
     vecchia_unwhiten as vecchia_unwhiten,
     vecchia_whiten as vecchia_whiten,
+    vif_covariance as vif_covariance,
+    vif_factors as vif_factors,
+    vif_neighbors as vif_neighbors,
+    vif_precision as vif_precision,
 )
 from gaussx_linalg._deprecation import (
     GaussxDeprecationWarning as GaussxDeprecationWarning,
@@ -294,6 +299,7 @@ __all__ = [
     "ToeplitzCholesky",
     "UDLDecomposition",
     "UpperBlockTriDiag",
+    "VIFFactors",
     "WeightedJacobi",
     "add_jitter",
     "ar1_precision",
@@ -423,5 +429,9 @@ __all__ = [
     "vecchia_precision",
     "vecchia_unwhiten",
     "vecchia_whiten",
+    "vif_covariance",
+    "vif_factors",
+    "vif_neighbors",
+    "vif_precision",
     "woodbury_solve",
 ]

@@ -26,6 +26,7 @@ Build the training covariance as an operator first (skill `gaussx:structured-gau
 | `kronecker_mll(K_factors, y, noise_var, grid_shape)` | The exact marginal log-likelihood of a Kronecker GP by per-factor eigendecomposition. |
 | `kronecker_posterior_predictive(K_factors, y, noise_var, grid_shape, K_cross_factors, *, K_test_diag_factors)` | The posterior mean and variance of a Kronecker GP at test points. |
 | `sparse_conditional(K_zz, K_xz, K_xx, q_mu, *, q_sqrt=None, white=False)` | The sparse-GP conditional `q(f_x)`, returning `(mean, var)`. |
+| `vif_predict(kernel, X, Z, factors, y, new_inputs, new_neighbors, *, nugget=0.0, jitter=None, chunk_size=1024)` | The posterior mean and variance at new places from `vif_factors`: inducing points for the large scale, neighbours for the rest. |
 | `matheron_update(prior_sample_target, prior_sample_conditioning, observed_value, cross_covariance, conditioning_covariance, *, solver=None)` | Posterior samples from joint prior draws by Matheron's rule. |
 | `oilmm_project(Y, W, noise_var)`, `oilmm_back_project(f_means, f_vars, W)` | Project multi-output data onto independent latent GPs with orthonormal `W`, and map latent predictions back. |
 | `conditional_interpolate(A_fwd, Q_fwd, A_bwd, Q_bwd, mu_prev, P_prev, mu_next, P_next)` | A two-filter fusion at an unobserved time from a filtered state and a backward message. |

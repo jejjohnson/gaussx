@@ -55,6 +55,7 @@ from gaussx_infer._gp._predictive_variance import (
 from gaussx_infer._gp._svgp import whitened_svgp_predict
 from gaussx_infer._gp._svgp_variance import svgp_variance_adjustment
 from gaussx_infer._gp._unwhiten import unwhiten, unwhiten_covariance, whiten_covariance
+from gaussx_infer._gp._vif import vif_predict
 
 
 __all__ = [
@@ -87,6 +88,7 @@ __all__ = [
     "unwhiten_covariance",
     "variational_elbo_gaussian",
     "variational_elbo_mc",
+    "vif_predict",
     "whiten_covariance",
     "whitened_svgp_predict",
 ]
