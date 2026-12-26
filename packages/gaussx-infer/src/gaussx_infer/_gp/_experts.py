@@ -99,8 +99,9 @@ def combine_experts(
         votes = jnp.full_like(variances, 1 / variances.shape[0])
     elif rule == "robust_committee":
         # round-off can leave a variance just above the prior: no vote then
-        ratio = einx.divide("nt, j nt -> j nt", prior, variances)
-        votes = 0.5 * jnp.log(jnp.maximum(ratio, 1.0))
+        # a difference of logarithms, since the ratio can overflow in float32
+        gain = einx.subtract("nt, j nt -> j nt", jnp.log(prior), jnp.log(variances))
+        votes = 0.5 * jnp.maximum(gain, 0.0)
     else:
         raise ValueError(
             "rule must be 'product', 'average', 'committee' or "

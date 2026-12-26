@@ -7,7 +7,7 @@ import jax.random as jr
 import pytest
 
 from gaussx_infer import combine_experts, nested_experts
-from gaussx_infer._einx import einsum, reduce
+from gaussx_infer._einx import einsum, rearrange, reduce
 
 
 PRIOR = 2.0
@@ -147,8 +147,9 @@ def test_nested_far_from_every_reading_gives_the_prior():
     """Products that underflow in float32 used to leave a matrix that is not PD."""
     size = jnp.array([1e-18, 1e-19, 3e-19], dtype=jnp.float32)
     M = einx.multiply("j, k -> j k", size, size) * (0.5 + 0.5 * jnp.eye(3))
-    M = M.astype(jnp.float32)[None]
-    means, c = size[:, None], jnp.diag(M[0])[:, None]
+    M = rearrange(M.astype(jnp.float32), "j k -> 1 j k")
+    means = rearrange(size, "j -> j 1")
+    c = rearrange(jnp.diag(M[0]), "j -> j 1")
     mean, variance = nested_experts(means, M, c, PRIOR)
     assert jnp.allclose(mean, 0.0, atol=1e-6)
     assert jnp.allclose(variance, PRIOR)
@@ -168,3 +169,14 @@ def test_jit_and_gradient(rule):
     difference = (total(bumped[0]) - total(bumped[1])) / (2 * step)
     # central differences: O(step²) plus round-off / step
     assert jnp.allclose(slope[1, 2], difference, rtol=2e-2, atol=1e-3)
+
+
+def test_robust_votes_survive_a_ratio_beyond_float32():
+    """The prior over the variance overflows in float32, its logarithm does not."""
+    one = jnp.ones((1, 1), jnp.float32)
+    mean, variance = combine_experts(
+        one, 1e-20 * one, jnp.float32(1e20), rule="robust_committee"
+    )
+    # one expert with 20 log 10 nats, and a prior that adds nothing here
+    assert jnp.allclose(mean, 1.0, rtol=1e-6)
+    assert jnp.allclose(1e20 * variance, 1 / (20 * jnp.log(10.0)), rtol=1e-5)
