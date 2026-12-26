@@ -32,9 +32,17 @@ from gaussx_linalg._builders._vecchia_neighbors import (
     maximin_ordering,
     vecchia_neighbors,
 )
+from gaussx_linalg._builders._vif import (
+    VIFFactors,
+    vif_covariance,
+    vif_factors,
+    vif_neighbors,
+    vif_precision,
+)
 
 
 __all__ = [
+    "VIFFactors",
     "ar1_precision",
     "besag_structure",
     "bym2_precision",
@@ -52,4 +60,8 @@ __all__ = [
     "vecchia_precision",
     "vecchia_unwhiten",
     "vecchia_whiten",
+    "vif_covariance",
+    "vif_factors",
+    "vif_neighbors",
+    "vif_precision",
 ]

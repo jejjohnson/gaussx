@@ -10,6 +10,7 @@ The components of a latent Gaussian model, as precision operators. Each is a qua
 | `spde_precision` | `SparseOperator` | sparse Cholesky, as above |
 | `spde_precision_grid` | `SpectralFunction` of a `KroneckerSum` | factor eigenvectors, $O(\sum_m n_m^3)$ once and $O(N\sum_m n_m)$ per call |
 | `vecchia_precision` | `SparseOperator` | sparse Cholesky; its log-determinant is $-\sum_i \log d_i$ from `vecchia_factors` |
+| `vif_precision`, `vif_covariance` | `LowRankUpdate` | Woodbury on a sparse base; `vif_factors` gives the solve and the log-determinant with no matrix |
 
 gaussx never builds graphs or meshes: a graph's structure matrix and null
 space arrive as an operator and an array (kernellib's
@@ -23,6 +24,7 @@ fmesher, pygmsh or meshio.
 - **BYM2** (Riebler et al., 2016). The pair $(\mathbf{b}, \mathbf{u}^\star)$ with $\mathbf{b} = (\sqrt{1 - \phi} \mathbf{v} + \sqrt{\phi} \mathbf{u}^\star) / \sqrt{\tau}$ has a sparse joint precision whose pattern does not depend on $(\tau, \phi)$. $\mathbf{u}^\star$ is scaled by `generalized_variance_scale`, the geometric mean of the constrained marginal variances (Sørbye & Rue, 2014); it matches R-INLA's `inla.scale.model` (golden fixture, `scripts/golden/inla/`).
 - **SPDE** (Lindgren, Rue & Lindström, 2011). In $D_s$ spatial dimensions, $(\kappa^2 - \nabla^2)^{\alpha/2} (\tau x) = \mathcal{W}$ has Matérn covariance with $\nu = \alpha - D_s/2$. With P1 elements, $\mathbf{K} = \kappa^2 \tilde{\mathbf{C}} + \mathbf{G}$ and $\boldsymbol{\Lambda}_\alpha = \tau^2 \mathbf{K} (\tilde{\mathbf{C}}^{-1} \mathbf{K})^{\alpha - 1}$; on a grid with spacing $h$, $\boldsymbol{\Lambda}_\alpha = \tau^2 h^{D_s} (\kappa^2 \mathbf{I} + h^{-2} (\mathbf{L}_1 \oplus \ldots \oplus \mathbf{L}_{D_s}))^\alpha$. `matern_spde_params` converts (range, $\sigma$, $\nu$) into $(\kappa, \tau, \alpha)$.
 - **Vecchia** (Vecchia, 1988). Any covariance function on scattered points, $\boldsymbol{\Sigma} = \mathbf{K}_{XX} + \mathrm{diag}(\boldsymbol{\tau}^2)$, not only a Matérn field. Each point is regressed on at most $k$ earlier ones, $\mathbf{a}_i = \boldsymbol{\Sigma}_{cc}^{-1} \boldsymbol{\Sigma}_{ci}$ with leftover variance $d_i = \Sigma_{ii} - \boldsymbol{\Sigma}_{ic} \mathbf{a}_i$, which gives $\boldsymbol{\Lambda} = (\mathbf{I} - \mathbf{A})^\top \mathbf{D}^{-1} (\mathbf{I} - \mathbf{A})$ in $O(N k^3)$. The order (`maximin_ordering`) and the conditioning sets (`vecchia_neighbors`, by `correlation_distance`) decide how good it is. A log-density or a draw needs no matrix: `vecchia_whiten` and `vecchia_unwhiten` apply $\mathbf{D}^{-1/2} (\mathbf{I} - \mathbf{A})$ and its inverse in $O(N k)$.
+- **Vecchia with inducing points** (VIF; Gyger, Furrer & Sigrist, 2026). $M$ inducing inputs $\mathbf{Z}$ carry the large scale, $\mathbf{U} = \mathbf{K}_{XZ} \mathbf{L}_Z^{-\top}$ with $\mathbf{K}_{ZZ} = \mathbf{L}_Z \mathbf{L}_Z^\top$, and Vecchia takes the remainder $\mathbf{R} = \boldsymbol{\Sigma} - \mathbf{U} \mathbf{U}^\top$, which is short: $\tilde{\boldsymbol{\Sigma}} = \mathbf{U} \mathbf{U}^\top + \tilde{\mathbf{R}}$. With $\mathbf{C} = \mathbf{I} + \mathbf{U}^\top \tilde{\mathbf{R}}^{-1} \mathbf{U}$ the log-determinant $\sum_i \log d_i + \log \det \mathbf{C}$ is exact, and everything costs $O(N (M^2 + k^2 M + k^3))$. No neighbours gives FITC, no inducing inputs gives Vecchia, and all neighbours give $\boldsymbol{\Sigma}$ for any $\mathbf{Z}$. `vif_neighbors` picks the conditioning sets in the remainder, and [`vif_predict`](gp.md) predicts.
 
 **Boundary effects and domain extension.** The SPDE on a bounded domain,
 mesh or grid, has natural (Neumann) boundary conditions. They inflate the
@@ -106,6 +108,13 @@ weights, variances = gx.vecchia_factors(kernel, X, c, nugget=0.1)
 z = gx.vecchia_whiten(weights, variances, c, jnp.sin(5 * X[:, 0]))
 log_prob = -0.5 * (z @ z + jnp.sum(jnp.log(2 * jnp.pi * variances)))
 Q_vecchia = gx.vecchia_precision(kernel, X, c, nugget=0.1)
+
+# ...and with 9 inducing inputs for the large scale
+Z = jnp.stack(jnp.meshgrid(*[jnp.array([0.2, 0.5, 0.8])] * 2), -1).reshape(-1, 2)
+c = gx.vif_neighbors(kernel, X, Z, num_neighbors=10, nugget=0.1)
+factors = gx.vif_factors(kernel, X, Z, c, nugget=0.1)
+y = jnp.sin(5 * X[:, 0])
+log_prob = -0.5 * (y @ factors.solve(y) + factors.logdet() + 200 * jnp.log(2 * jnp.pi))
 ```
 
 ::: gaussx
@@ -130,3 +139,8 @@ Q_vecchia = gx.vecchia_precision(kernel, X, c, nugget=0.1)
         - vecchia_precision
         - vecchia_whiten
         - vecchia_unwhiten
+        - vif_neighbors
+        - vif_factors
+        - VIFFactors
+        - vif_precision
+        - vif_covariance

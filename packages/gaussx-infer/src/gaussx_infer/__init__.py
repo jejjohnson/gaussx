@@ -128,6 +128,7 @@ from gaussx_infer._gp import (
     unwhiten_covariance as unwhiten_covariance,
     variational_elbo_gaussian as variational_elbo_gaussian,
     variational_elbo_mc as variational_elbo_mc,
+    vif_predict as vif_predict,
     whiten_covariance as whiten_covariance,
     whitened_svgp_predict as whitened_svgp_predict,
 )
@@ -461,6 +462,7 @@ __all__ = [
     "variational_elbo_gaussian",
     "variational_elbo_mc",
     "vb_mean_correction",
+    "vif_predict",
     "whiten_covariance",
     "whitened_svgp_predict",
 ]
