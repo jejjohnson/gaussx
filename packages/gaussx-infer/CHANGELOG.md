@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.11.4](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.3...gaussx-infer-v0.11.4) (2026-12-26)
+
+
+### Features
+
+* **gp:** add partial_inverse, a stopped solve whose variance counts what is left ([#1001](https://github.com/jejjohnson/gaussx/issues/1001)) ([3632017](https://github.com/jejjohnson/gaussx/commit/363201721a1c91caf2e4ed0a49e896008ae8273a))
+* **gp:** combine the predictions of experts ([#1012](https://github.com/jejjohnson/gaussx/issues/1012)) ([5fd3d11](https://github.com/jejjohnson/gaussx/commit/5fd3d11ceff4ffdd7564fd9343e2e7210130d394))
+* **linalg:** add vecchia with inducing points ([#1015](https://github.com/jejjohnson/gaussx/issues/1015)) ([4f46f27](https://github.com/jejjohnson/gaussx/commit/4f46f276fbbf0b3a31184dcd33d48b87f16512a1))
+* **solvers:** add stochastic dual descent and let submatrix take new operators ([#1000](https://github.com/jejjohnson/gaussx/issues/1000)) ([406dc3d](https://github.com/jejjohnson/gaussx/commit/406dc3d74cd19952737fc8168d6f24b290bb747b))
+* **ssm:** add a bank of Kalman filters over modes ([#1006](https://github.com/jejjohnson/gaussx/issues/1006)) ([29e9b74](https://github.com/jejjohnson/gaussx/commit/29e9b7430869c8ccb0670d1538ca6d55e91def83)), refs [#998](https://github.com/jejjohnson/gaussx/issues/998)
+* **ssm:** add RBFSDE, an RBF kernel with a rational spectrum ([#1014](https://github.com/jejjohnson/gaussx/issues/1014)) ([780f736](https://github.com/jejjohnson/gaussx/commit/780f736da1bcba9f52c18e6c6a7fa611bc02d26f))
+
+
+### Bug Fixes
+
+* **gp:** keep the combined mean of precise experts finite ([#1016](https://github.com/jejjohnson/gaussx/issues/1016)) ([cf823bc](https://github.com/jejjohnson/gaussx/commit/cf823bc9e816b7134a416472be9e2b1027ff024d))
+
 ## [0.11.3](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.2...gaussx-infer-v0.11.3) (2026-12-25)
 
 
