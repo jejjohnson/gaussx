@@ -43,6 +43,16 @@ When the solve is too long to finish, `partial_inverse` looks at $\boldsymbol{\S
       show_root_toc_entry: false
       members: [sparse_conditional, build_prediction_cache, PredictionCache, predict_mean, predict_variance, partial_inverse, extend_partial_inverse, PartialInverse, conditional_interpolate, rts_interpolate, kronecker_posterior_predictive, kronecker_mll]
 
+## Combining experts
+
+When the readings are cut into parts and each part has its own small GP, `combine_experts` makes one prediction out of the parts' means and variances. The committees count the prior once; the product counts it once per part, so it is too sure where nobody knows anything. All four rules assume that the parts are independent given the function value, and their variance can fall below the exact one. `nested_experts` also takes the covariances of the means, assumes nothing more, and never falls below it.
+
+::: gaussx
+    options:
+      show_root_heading: false
+      show_root_toc_entry: false
+      members: [combine_experts, nested_experts]
+
 ## Pathwise sampling
 
 Matheron's rule turns joint prior draws $(\mathbf{x}_A, \mathbf{x}_B)$ into posterior draws of $\mathbf{x}_A \mid \mathbf{x}_B = \boldsymbol{\beta}$: $\mathbf{x}_A + \boldsymbol{\Sigma}_{AB} \boldsymbol{\Sigma}_{BB}^{-1} (\boldsymbol{\beta} - \mathbf{x}_B)$.

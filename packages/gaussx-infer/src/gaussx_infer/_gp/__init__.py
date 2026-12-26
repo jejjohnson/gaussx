@@ -22,6 +22,7 @@ Functions take no ``solver=`` they would ignore.
 from gaussx_infer._gp._base_conditional import sparse_conditional
 from gaussx_infer._gp._collapsed_elbo import collapsed_elbo
 from gaussx_infer._gp._elbo import variational_elbo_gaussian, variational_elbo_mc
+from gaussx_infer._gp._experts import combine_experts, nested_experts
 from gaussx_infer._gp._gauss_kl import gauss_kl
 from gaussx_infer._gp._kronecker_gp import (
     kronecker_mll,
@@ -64,6 +65,7 @@ __all__ = [
     "PredictionCache",
     "build_prediction_cache",
     "collapsed_elbo",
+    "combine_experts",
     "extend_partial_inverse",
     "gauss_kl",
     "kronecker_mll",
@@ -74,6 +76,7 @@ __all__ = [
     "love_variance",
     "love_variance_error_bound",
     "matheron_update",
+    "nested_experts",
     "oilmm_back_project",
     "oilmm_project",
     "partial_inverse",
