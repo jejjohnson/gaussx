@@ -7,7 +7,7 @@ import jax.random as jr
 import pytest
 
 from gaussx_infer import combine_experts, nested_experts
-from gaussx_infer._einx import einsum
+from gaussx_infer._einx import einsum, reduce
 
 
 PRIOR = 2.0
@@ -35,10 +35,10 @@ def _experts(num=30, parts=3, noise=0.3):
         weights.append(jnp.zeros((7, num)).at[:, own].set(solved))
     weights = jnp.stack(weights)
     means = weights @ y
-    c = jnp.sum(weights * cross, axis=-1)
+    c = einsum(weights, cross, "j t n, t n -> j t")
     M = einsum(weights, covariance, weights, "j t a, a b, k t b -> t j k")
     full = jnp.linalg.solve(covariance, cross.T).T
-    exact = full @ y, PRIOR - jnp.sum(full * cross, axis=-1)
+    exact = full @ y, PRIOR - einsum(full, cross, "t n, t n -> t")
     return means, PRIOR - c, M, c, exact
 
 
@@ -117,7 +117,7 @@ def test_nested_is_the_posterior_given_the_means():
         assert jnp.allclose(mean[t], votes @ means[:, t], atol=_tolerance(1e4))
         assert jnp.allclose(variance[t], PRIOR - votes @ c[:, t], atol=_tolerance(1e4))
     assert jnp.all(variance >= exact[1] - _tolerance())
-    assert jnp.all(variance <= variances.min(axis=0) + _tolerance())
+    assert jnp.all(variance <= reduce(variances, "j t -> t", "min") + _tolerance())
 
 
 def test_nested_with_one_reading_each_is_exact():
