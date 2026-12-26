@@ -496,7 +496,7 @@ packages/gaussx-linalg/src/gaussx_linalg/
 ├── _sparse/                # Layer 1 — symbolic + numeric sparse Cholesky for
 │                           #   SparseOperator
 ├── _builders/              # Layer 1 — GMRF precision builders (RW, AR(1),
-│                           #   Besag/BYM2, SPDE Matérn)
+│                           #   Besag/BYM2, SPDE Matérn, Vecchia)
 ├── _strategies/            # Layer 1.5 — Dense, Auto, CG, PreconditionedCG,
 │                           #   MINRES, LSMR, BBMM, Composed, SLQ logdets
 └── _preconditioners/       # Layer 1.5 — Jacobi, Nyström, PartialCholesky,

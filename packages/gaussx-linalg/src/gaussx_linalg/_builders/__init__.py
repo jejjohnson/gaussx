@@ -21,17 +21,35 @@ from gaussx_linalg._builders._temporal import (
     rw1_structure,
     rw2_structure,
 )
+from gaussx_linalg._builders._vecchia import (
+    vecchia_factors,
+    vecchia_precision,
+    vecchia_unwhiten,
+    vecchia_whiten,
+)
+from gaussx_linalg._builders._vecchia_neighbors import (
+    correlation_distance,
+    maximin_ordering,
+    vecchia_neighbors,
+)
 
 
 __all__ = [
     "ar1_precision",
     "besag_structure",
     "bym2_precision",
+    "correlation_distance",
     "generalized_variance_scale",
     "iid_precision",
     "matern_spde_params",
+    "maximin_ordering",
     "rw1_structure",
     "rw2_structure",
     "spde_precision",
     "spde_precision_grid",
+    "vecchia_factors",
+    "vecchia_neighbors",
+    "vecchia_precision",
+    "vecchia_unwhiten",
+    "vecchia_whiten",
 ]

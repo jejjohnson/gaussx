@@ -119,6 +119,19 @@ names = [
 ]
 
 [[entries]]
+file = "vecchia"
+title = "Vecchia approximation"
+role = "structure"
+unit = "structures-and-primitives"
+skill = "structured-gaussian-linalg"
+covers = "each point conditioned on a few earlier ones: order, neighbours, factors, sparse precision"
+names = [
+    "gaussx_linalg.correlation_distance", "gaussx_linalg.maximin_ordering", "gaussx_linalg.vecchia_factors",
+    "gaussx_linalg.vecchia_neighbors", "gaussx_linalg.vecchia_precision", "gaussx_linalg.vecchia_unwhiten",
+    "gaussx_linalg.vecchia_whiten",
+]
+
+[[entries]]
 file = "solves"
 title = "Solves and factorisations"
 role = "primitive"

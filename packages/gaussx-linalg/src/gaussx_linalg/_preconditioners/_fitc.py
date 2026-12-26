@@ -22,6 +22,7 @@ import lineax as lx
 from jaxtyping import Array, Float, PRNGKeyArray
 
 from gaussx_linalg._einx import rearrange, reduce
+from gaussx_linalg._linalg._kernel_diagonal import kernel_diagonal
 from gaussx_linalg._operators import LowRankUpdate, low_rank_plus_diag
 from gaussx_linalg._preconditioners._base import AbstractPreconditioner, batched_draws
 from gaussx_linalg._preconditioners._scaled import checked_shift, resolve_shift
@@ -31,28 +32,6 @@ from gaussx_linalg._primitives._gaussian_draws import (
 )
 from gaussx_linalg._primitives._inv import inv
 from gaussx_linalg._primitives._logdet import logdet as _logdet
-
-
-def _kernel_diagonal(
-    kernel: Callable[[Array, Array], Array],
-    inputs: Float[Array, "n d"],
-) -> Float[Array, " n"]:
-    """diag(K_XX) = [k(x_n, x_n)]_n, without forming K_XX.
-
-    Args:
-        kernel: Gram function ``(X₁, X₂) -> K(X₁, X₂)``.
-        inputs: Inputs X, one row per point.
-
-    Returns:
-        The prior variances k(x_n, x_n).
-    """
-
-    def variance(point: Float[Array, " d"]) -> Float[Array, ""]:
-        row = rearrange(point, "d -> 1 d")
-        # k(x_n, x_n)
-        return kernel(row, row)[0, 0]
-
-    return jax.vmap(variance)(inputs)
 
 
 class FITCPreconditioner(AbstractPreconditioner):
@@ -204,7 +183,7 @@ class FITCPreconditioner(AbstractPreconditioner):
         )
         # U = K_XZ L_ZZ⁻ᵀ
         factor = rearrange(whitened, "inducing point -> point inducing")
-        return cls.from_factors(factor, _kernel_diagonal(kernel, X), diagonal_shift)
+        return cls.from_factors(factor, kernel_diagonal(kernel, X), diagonal_shift)
 
     @classmethod
     def from_factors(
