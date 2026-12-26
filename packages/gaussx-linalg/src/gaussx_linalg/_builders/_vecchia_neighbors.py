@@ -198,7 +198,8 @@ def vecchia_neighbors(
         if new_inputs is None:
             # only earlier points, j < i
             distance = jnp.where(index < i, distance, jnp.inf)
-        negated, neighbors = jax.lax.top_k(-distance, num_neighbors)
+        # XLA sorts the whole row in float64, about 100 times slower on a CPU
+        negated, neighbors = jax.lax.top_k(-distance.astype(jnp.float32), num_neighbors)
         return jnp.where(jnp.isfinite(negated), neighbors, -1)
 
     return jax.lax.map(

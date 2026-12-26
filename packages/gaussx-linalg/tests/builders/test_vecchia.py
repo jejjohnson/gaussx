@@ -159,9 +159,8 @@ def test_neighbors_of_many_points():
 
 def test_precision_is_exact_with_all_earlier_points():
     X, nugget = scattered(25), 0.1 + 0.1 * jnp.arange(25) / 25
-    c = gaussx_linalg.vecchia_neighbors(
-        nonstationary, X, num_neighbors=24, nugget=nugget
-    )
+    rows, columns = jnp.indices((25, 24))
+    c = jnp.where(columns < rows, columns, -1)
     Q = gaussx_linalg.vecchia_precision(nonstationary, X, c, nugget=nugget)
     S = nonstationary(X, X) + jnp.diag(nugget)
     assert jnp.allclose(
@@ -197,8 +196,13 @@ def test_factors_of_a_low_rank_residual_stay_finite():
         return kernel(left, right) - half[0].T @ half[1]
 
     nugget = tolerance(0.0, 1e-5)
-    c = gaussx_linalg.vecchia_neighbors(residual, X, num_neighbors=8, nugget=nugget)
-    _, variances = gaussx_linalg.vecchia_factors(residual, X, c, nugget=nugget)
+
+    @jax.jit
+    def left_over(X):
+        c = gaussx_linalg.vecchia_neighbors(residual, X, num_neighbors=8, nugget=nugget)
+        return gaussx_linalg.vecchia_factors(residual, X, c, nugget=nugget)[1]
+
+    variances = left_over(X)
     assert bool(jnp.all(variances > 0))
 
 
@@ -261,6 +265,7 @@ def test_precision_works_with_the_sparse_verbs():
     assert jnp.allclose(back, x, atol=rtol)
 
 
+@pytest.mark.slow
 def test_precision_quality_on_a_matern_field():
     X = scattered(500)
     X = X[gaussx_linalg.maximin_ordering(X)]
