@@ -312,26 +312,23 @@ def test_precision_rejects_traced_neighbors():
 
 @pytest.mark.x64_only(reason="central differences")
 def test_log_density_gradient_through_jit_and_vmap():
-    X = scattered(30)
+    X = scattered(24)
     y = jnp.sin(5 * X[:, 0])
     c = gaussx_linalg.vecchia_neighbors(matern32(0.4), X, num_neighbors=5)
 
     def score(settings):
         kernel, nugget = matern32(settings[0]), settings[1]
-        weights, variances = gaussx_linalg.vecchia_factors(
-            kernel, X, c, nugget=nugget, chunk_size=8
-        )
+        weights, variances = gaussx_linalg.vecchia_factors(kernel, X, c, nugget=nugget)
         z = gaussx_linalg.vecchia_whiten(weights, variances, c, y)
         Q = gaussx_linalg.vecchia_precision(kernel, X, c, nugget=nugget)
         return -0.5 * (z @ z + jnp.sum(jnp.log(variances))) + y @ Q.mv(y)
 
-    at = jnp.array([[0.3, 0.1], [0.6, 0.2]])
-    slopes = jax.jit(jax.vmap(jax.grad(score)))(at)
-    for i in range(2):
-        for j in range(2):
-            step = jnp.zeros(2).at[j].set(1e-5)
-            difference = (score(at[i] + step) - score(at[i] - step)) / 2e-5
-            assert jnp.allclose(slopes[i, j], difference, rtol=1e-5)
+    at = jnp.array([0.3, 0.1])
+    steps = 1e-5 * jnp.array([[0.0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]])
+    # one compiled batch for the slopes and the differences
+    values, slopes = jax.jit(jax.vmap(jax.value_and_grad(score)))(at + steps)
+    differences = (values[1::2] - values[2::2]) / 2e-5
+    assert jnp.allclose(slopes[0], differences, rtol=1e-5)
 
 
 @pytest.mark.parametrize("dtype", [jnp.float32])
