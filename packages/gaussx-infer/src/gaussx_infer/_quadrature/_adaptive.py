@@ -18,8 +18,9 @@ from gaussx_linalg._primitives._diag import diag
 # log c: how much more the rule at the mode counts than the rule on the cavity.
 _LOG_MODE_SHARE = math.log(1e6)
 _NEWTON_STEPS = 10
-# Newton steps are tried at full length, half, a quarter, …
-_STEP_LENGTHS = 8
+# Newton steps are tried at lengths 1, 1/4, 1/16, … down to 1e-9: far below the
+# mode of an exponential likelihood the full step is thousands too long.
+_STEP_LENGTHS = 16
 
 
 def _tilted_mode(
@@ -46,8 +47,8 @@ def _tilted_mode(
     """
     slope = jax.grad(log_tilted)
     curvature = jax.grad(slope)
-    # 1, ½, ¼, …, and 0 to stay put
-    lengths = jnp.append(0.5 ** jnp.arange(_STEP_LENGTHS), 0.0)
+    # 1, ¼, 1/16, …, and 0 to stay put
+    lengths = jnp.append(0.25 ** jnp.arange(_STEP_LENGTHS), 0.0)
     lengths = lengths.astype(starts.dtype)
 
     def precision(f: Float[Array, ""]) -> Float[Array, ""]:

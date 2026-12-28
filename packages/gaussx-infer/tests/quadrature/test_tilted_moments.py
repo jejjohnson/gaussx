@@ -332,16 +332,20 @@ def test_adaptive_is_exact_for_a_gaussian_reading(reading, noise_var, cav_var):
 
 
 @pytest.mark.parametrize(
-    ("name", "bound"), [("poisson", 1e-3), ("outlier", 0.05), ("probit", 0.1)]
+    ("name", "bound"),
+    [("poisson", 1e-3), ("steep", 0.05), ("outlier", 0.05), ("probit", 0.1)],
 )
 def test_adaptive_against_a_grid(name, bound):
     """One narrow peak, two peaks far apart, and a one-sided likelihood.
 
     ``bound`` is in units of the tilted standard deviation (and variance), and
-    twice the error measured in float64.
+    twice the error measured in float64; "steep" loses digits in float32, where
+    its log density is a difference of numbers near 1e6.
     """
     log_lik, cav_mean, cav_var, low, high = {
         "poisson": (lambda f: 650.0 * f - jnp.exp(f), 0.0, 2.7, 5.0, 8.0),
+        # the first Newton step from the cavity is 4,700 long, the mode 9 away
+        "steep": (lambda f: 1e5 * f - jnp.exp(f), 0.0, 0.1, 11.4, 11.6),
         "outlier": (
             lambda f: -2.5 * jnp.log1p((9.0 - f) ** 2 / (4.0 * 0.25)),
             0.0,
