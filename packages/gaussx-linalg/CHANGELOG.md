@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.4](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.3...gaussx-linalg-v0.11.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* **linalg:** keep the digits of close points far from zero in stable_squared_distances ([#1026](https://github.com/jejjohnson/gaussx/issues/1026)) ([8db4e71](https://github.com/jejjohnson/gaussx/commit/8db4e71eb8158481eddfa39f156bceeb4d7f22f6))
+
 ## [0.11.3](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.2...gaussx-linalg-v0.11.3) (2026-12-26)
 
 
