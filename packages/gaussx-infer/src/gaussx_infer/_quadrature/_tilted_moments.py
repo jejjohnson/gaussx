@@ -130,14 +130,15 @@ def ep_tilted_moments(
             cov=lx.DiagonalLinearOperator(jnp.atleast_1d(cavity_variance)),
         )
         if adaptive:
-            points, mean_weights = adaptive_points_and_weights(
+            points, mean_weights, log_balance = adaptive_points_and_weights(
                 lambda x: log_lik_fn(x[0]), state, integrator, power
             )
         else:
             points, mean_weights, _ = integrator.points_and_weights(state)
+            log_balance = 0.0
         # w̃ᵢ = wᵢ p(y ∣ fᵢ)ᵃ / exp(shift)
         tilted_weights, _ = _tilted_weights(
-            lambda x: log_lik_fn(x[0]), points, mean_weights, power
+            lambda x: log_lik_fn(x[0]), points, mean_weights, power, log_balance
         )
         nodes = points[:, 0]
         # ∑ᵢ w̃ᵢ

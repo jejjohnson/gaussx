@@ -72,11 +72,11 @@ def adaptive_points_and_weights(
     state: GaussianState,
     integrator: AbstractIntegrator,
     power: float,
-) -> tuple[Float[Array, "P D"], Float[Array, " P"]]:
+) -> tuple[Float[Array, "P D"], Float[Array, " P"], Float[Array, " P"]]:
     """Points of a rule on the cavity and on the tilted peak, for a scalar latent.
 
-        w_cav(f) = wᵢ 𝒩_cav(f) / (𝒩_cav(f) + c 𝒩_peak(f))
-        w_peak(f) = c times the same
+        β(f) = 𝒩_cav(f) / (𝒩_cav(f) + c 𝒩_peak(f))
+        weight = wᵢ β(fᵢ) on the cavity,    c wᵢ β(fᵢ) at the peak
 
     A rule on the cavity alone misses a likelihood much narrower than the
     cavity: every point then lies in its tail. Here the rule is placed twice,
@@ -98,7 +98,10 @@ def adaptive_points_and_weights(
         power: Power-EP exponent a.
 
     Returns:
-        Tuple ``(points, weights)`` with twice the points of the rule.
+        Tuple ``(points, weights, log_balance)`` with twice the points of the
+        rule: its own weights, and the logarithm of the factor on each. The
+        factor stays a logarithm because it underflows where the peak lies far
+        in the cavity's tail, until it meets the likelihood.
 
     Raises:
         ValueError: If the latent is not of size one.
@@ -135,10 +138,11 @@ def adaptive_points_and_weights(
     points = jnp.concatenate([cavity_points, peak_points])
     log_cavity = log_normal(points[:, 0], cavity_mean, cavity_variance)
     log_peak = _LOG_MODE_SHARE + log_normal(points[:, 0], mode, variance)
-    # 𝒩_cav / (𝒩_cav + c 𝒩_peak)
-    balance = jnp.exp(log_cavity - jnp.logaddexp(log_cavity, log_peak))
-    # the rule's own weights, those at the peak counted c times
-    weights = jnp.concatenate(
-        [cavity_weights, math.exp(_LOG_MODE_SHARE) * peak_weights]
+    # log β = log 𝒩_cav − log(𝒩_cav + c 𝒩_peak)
+    log_balance = log_cavity - jnp.logaddexp(log_cavity, log_peak)
+    # Those at the peak count c times
+    counts = jnp.concatenate(
+        [jnp.zeros_like(cavity_weights), jnp.full_like(peak_weights, _LOG_MODE_SHARE)]
     )
-    return points, weights * balance
+    weights = jnp.concatenate([cavity_weights, peak_weights])
+    return points, weights, log_balance + counts

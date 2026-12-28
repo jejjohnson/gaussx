@@ -317,7 +317,8 @@ def _grid_moments(log_lik, cav_mean, cav_var, low, high):
 
 @pytest.mark.parametrize(
     ("reading", "noise_var", "cav_var"),
-    [(20.0, 1.0, 40.0), (3.0, 1e-4, 40.0), (0.3, 1.0, 1.0)],
+    # the last one peaks 50 standard deviations into the cavity's tail
+    [(20.0, 1.0, 40.0), (3.0, 1e-4, 40.0), (0.3, 1.0, 1.0), (100.0, 1.0, 1.0)],
 )
 def test_adaptive_is_exact_for_a_gaussian_reading(reading, noise_var, cav_var):
     def log_lik(f):
