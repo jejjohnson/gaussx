@@ -381,7 +381,7 @@ them.
 
 | Name | Package | Kind | What it does |
 |---|---|---|---|
-| `stable_squared_distances` | `gaussx-linalg` | function | Squared Euclidean distances between two point sets, centred and widened. |
+| `stable_squared_distances` | `gaussx-linalg` | function | Squared Euclidean distances between two point sets, accurate far from 0. |
 | `discrete_lyapunov_solve` | `gaussx-linalg` | function | Solve the discrete Lyapunov equation X − A X Aᵀ = B by diagonalising A. |
 
 ## [Sketching](https://jejjohnson.github.io/gaussx/reference/sketching/)

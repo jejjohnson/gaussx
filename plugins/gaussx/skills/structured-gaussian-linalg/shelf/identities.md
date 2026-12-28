@@ -29,7 +29,7 @@ These functions use a cheaper route than the dense formula; the general verbs ar
 | `trace_product(A, B)` | `tr(A B)` without forming the product. |
 | `safe_cholesky(op, *, initial_jitter=1e-8, max_jitter=1e-2, ...)` | A dense Cholesky factor that retries with growing diagonal jitter when the first attempt gives `NaN`. |
 | `symmetrize(M)` | `½(M + Mᵀ)` on the last two axes. |
-| `stable_squared_distances(X, Z, *, compute_dtype=..., accumulate_dtype=None)` | Squared Euclidean distances that are never negative, for building kernels. |
+| `stable_squared_distances(X, Z, *, compute_dtype=None, accumulate_dtype=None)` | Squared Euclidean distances that are never negative and keep their digits far from zero (dates in years, metres), for building kernels. |
 
 ## Use it
 
