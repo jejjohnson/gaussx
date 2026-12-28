@@ -10,6 +10,12 @@ import jax.numpy as jnp
 import lineax as lx
 from jaxtyping import Array, Float
 
+from gaussx_infer._quadrature._hessian import (
+    LowRankHessian,
+    ProbedHessian,
+    _paired_traces,
+    second_order_mean,
+)
 from gaussx_infer._quadrature._integrator import AbstractIntegrator
 from gaussx_infer._quadrature._types import GaussianState, PropagationResult
 from gaussx_linalg._linalg._symmetrize import symmetrize
@@ -36,6 +42,11 @@ class TaylorIntegrator(AbstractIntegrator):
             the historical ``order=2`` behaviour. Set to False for the
             mean-only correction used in the standard EKF literature.
             Ignored when order=1.
+        hessian: How the covariance correction is computed at order=2.
+            ``None`` (default) forms the full Hessian, D_y × D_x × D_x numbers.
+            `gaussx_infer.LowRankHessian` and `gaussx_infer.ProbedHessian`
+            approximate the correction without it. The mean correction and
+            J_g Σ_x J_gᵀ stay exact either way.
 
     Examples:
         The mean correction recovers 𝔼[x²] = μ² + σ²:
@@ -52,6 +63,59 @@ class TaylorIntegrator(AbstractIntegrator):
 
     order: int = eqx.field(static=True, default=1)
     correct_variance: bool = eqx.field(static=True, default=True)
+    hessian: LowRankHessian | ProbedHessian | None = None
+
+    def __check_init__(self) -> None:
+        if self.hessian is not None and self.order != 2:
+            msg = f"hessian needs order=2, got order={self.order}"
+            raise ValueError(msg)
+
+    def mean(
+        self,
+        fn: Callable[[Float[Array, " N"]], Float[Array, " M"]],
+        state: GaussianState,
+    ) -> Float[Array, " M"]:
+        """The output mean alone, without any D_y × D_y or D_y × D_x × D_x array.
+
+        Equals ``integrate(fn, state).state.mean``. A second-order map that
+        forward mode cannot differentiate (`jax.custom_vjp`) goes through
+        ``integrate``.
+
+        Args:
+            fn: Nonlinear map g.
+            state: Input Gaussian 𝒩(μ_x, Σ_x).
+
+        Returns:
+            The output mean μ_y.
+
+        Raises:
+            ValueError: If ``order`` is not 1 or 2.
+
+        Examples:
+            >>> import jax.numpy as jnp
+            >>> import lineax as lx
+            >>> import gaussx_infer
+            >>> covariance = lx.DiagonalLinearOperator(jnp.array([2.0]))
+            >>> state = gaussx_infer.GaussianState(jnp.array([1.0]), covariance)
+            >>> mean = TaylorIntegrator(order=2).mean(lambda x: x**2, state)
+            >>> bool(jnp.allclose(mean, jnp.array([3.0])))
+            True
+        """
+        self._check_order()
+        if self.order == 1:
+            # μ_y = g(μ_x)
+            return fn(state.mean)
+        try:
+            return second_order_mean(fn, state)
+        except (TypeError, NotImplementedError):
+            # What JAX raises for forward mode through a custom_vjp, alone and
+            # nested; a mistake in fn itself raises again below.
+            return self.integrate(fn, state).state.mean
+
+    def _check_order(self) -> None:
+        if self.order not in (1, 2):
+            msg = f"TaylorIntegrator.order must be 1 or 2, got {self.order}"
+            raise ValueError(msg)
 
     def guarantees_psd(self, dim: int) -> bool:
         """Whether the covariance is PSD: a linearisation is a consistent joint.
@@ -105,9 +169,7 @@ class TaylorIntegrator(AbstractIntegrator):
             >>> bool(jnp.allclose(result.cross_cov, 2.0 * jnp.eye(2)))
             True
         """
-        if self.order not in (1, 2):
-            msg = f"TaylorIntegrator.order must be 1 or 2, got {self.order}"
-            raise ValueError(msg)
+        self._check_order()
         input_mean = state.mean
         input_covariance = state.cov.as_matrix()
 
@@ -124,39 +186,24 @@ class TaylorIntegrator(AbstractIntegrator):
             # Σ_y = J_g Σ_x J_gᵀ
             output_covariance = jacobian @ input_covariance @ jacobian.T
         else:
-            # H_g,m = ∂²g_m / ∂x²
-            hessian = jax.hessian(fn)(input_mean)
-
-            def _mean_correction(
-                hessian_m: Float[Array, "N N"],
-            ) -> Float[Array, ""]:
-                # tr(H_g,m Σ_x)
-                return jnp.trace(hessian_m @ input_covariance)
-
-            corrections = jax.vmap(_mean_correction)(hessian)
-            # μ_y,m = g_m(μ_x) + ½ tr(H_g,m Σ_x)
-            output_mean = output_at_mean + 0.5 * corrections
             # J_g Σ_x J_gᵀ
             output_covariance = jacobian @ input_covariance @ jacobian.T
-            if self.correct_variance:
-
-                def _covariance_correction(
-                    hessian_m: Float[Array, "N N"],
-                    hessian_n: Float[Array, "N N"],
-                ) -> Float[Array, ""]:
-                    # ½ tr(H_g,m Σ_x H_g,n Σ_x)
-                    product = (
-                        hessian_m @ input_covariance @ hessian_n @ input_covariance
+            if self.hessian is None:
+                # H_g,m Σ_x, with H_g,m = ∂²g_m / ∂x²
+                products = jax.hessian(fn)(input_mean) @ input_covariance
+                # μ_y,m = g_m(μ_x) + ½ tr(H_g,m Σ_x)
+                corrections = jnp.trace(products, axis1=1, axis2=2)
+                output_mean = output_at_mean + 0.5 * corrections
+                if self.correct_variance:
+                    # Σ_y,mn = [J_g Σ_x J_gᵀ]_mn + ½ tr(H_g,m Σ_x H_g,n Σ_x)
+                    output_covariance = output_covariance + _paired_traces(products)
+            else:
+                output_mean = second_order_mean(fn, state)
+                if self.correct_variance:
+                    output_covariance = (
+                        output_covariance
+                        + self.hessian.covariance_correction(fn, state)
                     )
-                    return 0.5 * jnp.trace(product)
-
-                second_order_covariance = jax.vmap(
-                    lambda hessian_m: jax.vmap(
-                        lambda hessian_n: _covariance_correction(hessian_m, hessian_n)
-                    )(hessian)
-                )(hessian)
-                # Σ_y,mn = [J_g Σ_x J_gᵀ]_mn + ½ tr(H_g,m Σ_x H_g,n Σ_x)
-                output_covariance = output_covariance + second_order_covariance
 
         # Symmetrised against round-off
         output_covariance = symmetrize(output_covariance)

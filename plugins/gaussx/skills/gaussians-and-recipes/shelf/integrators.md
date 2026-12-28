@@ -17,7 +17,9 @@ Every integrator has the same call, `integrator.integrate(fn, state)`, so a like
 | `UnscentedIntegrator(alpha=0.001, beta=2.0, kappa=0.0)` | `2N + 1` sigma points. Prefer `alpha=1.0`: the default loses digits in float32. |
 | `CubatureIntegrator()` | The third-order spherical-radial rule with `2N` points of equal weight. |
 | `FifthOrderCubatureIntegrator()` | A degree-5 rule with `2 N² + 1` points; its weights are negative for `N > 4`. |
-| `TaylorIntegrator(order=1, correct_variance=True)` | A first or second order expansion about the mean; not point-based. |
+| `TaylorIntegrator(order=1, correct_variance=True, hessian=None)` | A first or second order expansion about the mean; not point-based. |
+| `LowRankHessian(rank=20, key=None)` | For `TaylorIntegrator(order=2, hessian=...)`: the covariance correction in the main directions of the input covariance, without the Hessian. |
+| `ProbedHessian(num_probes=100, key=None)` | The same correction from random probes: unbiased, noisy. |
 | `MonteCarloIntegrator(n_samples=1000, regularization=1e-6, key=None)` | Sample moments; `key=None` uses `jax.random.key(0)`. |
 | `gauss_hermite_points(order, dim, dtype=None)` | Standard-normal points and weights, shapes `(order ** dim, dim)` and `(order ** dim,)`. |
 | `sigma_points(mean, cov, alpha=0.001, beta=2.0, kappa=0.0)` | Returns `(points, w_m, w_c)`. |
@@ -63,6 +65,7 @@ assert pts.shape == (4, 2) and jnp.allclose(w.sum(), 1.0)
 - Read the output as `result.state.mean`, `result.state.cov.as_matrix()` and `result.cross_cov`.
 - Use `GaussHermiteIntegrator` for one or two dimensions, `CubatureIntegrator` or `UnscentedIntegrator(alpha=1.0)` for more, and `FifthOrderCubatureIntegrator` when degree 5 is needed.
 - `TaylorIntegrator` needs `fn` to be differentiable and has no `points_and_weights`.
+- At `order=2` with hundreds of inputs or outputs, the full Hessian does not fit: pass `hessian=LowRankHessian(rank)` for a smooth field, `ProbedHessian(num_probes)` for a rough one. For the mean alone, `mean_expectation` never builds it.
 - `guarantees_psd(dim)` says whether the output covariance is positive semidefinite by construction at that dimension.
 
 ## Goes wrong

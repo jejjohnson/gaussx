@@ -3,6 +3,7 @@
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import jax.random as jr
 import lineax as lx
 import pytest
 
@@ -10,6 +11,7 @@ from gaussx_infer._quadrature._adf import AssumedDensityFilter
 from gaussx_infer._quadrature._cubature import CubatureIntegrator
 from gaussx_infer._quadrature._fifth_order import FifthOrderCubatureIntegrator
 from gaussx_infer._quadrature._gauss_hermite import GaussHermiteIntegrator
+from gaussx_infer._quadrature._hessian import LowRankHessian, ProbedHessian
 from gaussx_infer._quadrature._monte_carlo import MonteCarloIntegrator
 from gaussx_infer._quadrature._taylor import TaylorIntegrator
 from gaussx_infer._quadrature._types import GaussianState
@@ -147,6 +149,165 @@ class TestTaylorIntegrator:
         jitted = jax.jit(integrator.integrate, static_argnums=(0,))
         result2 = jitted(_linear_fn, state)
         assert jnp.allclose(result1.state.mean, result2.state.mean, atol=1e-10)
+
+    @pytest.mark.parametrize("correct_variance", [True, False])
+    def test_second_order_matches_the_definition(self, correct_variance):
+        """Mean and covariance against ½ tr(H_m Σ) and ½ tr(H_m Σ H_n Σ)."""
+        state = _field_state(4)
+        mean, covariance = state.mean, state.cov.as_matrix()
+        jacobian = jax.jacobian(_field_fn)(mean)
+        hessian = jax.hessian(_field_fn)(mean)
+        expected_mean = _field_fn(mean) + 0.5 * jnp.array(
+            [jnp.trace(h @ covariance) for h in hessian]
+        )
+        expected = jacobian @ covariance @ jacobian.T
+        if correct_variance:
+            expected = expected + _exact_correction(hessian, covariance)
+        rule = TaylorIntegrator(order=2, correct_variance=correct_variance)
+        result = rule.integrate(_field_fn, state).state
+        rtol, atol = default_tolerances(mean.dtype)
+        assert jnp.allclose(result.mean, expected_mean, rtol=rtol, atol=atol)
+        assert jnp.allclose(result.cov.as_matrix(), expected, rtol=rtol, atol=atol)
+
+    def test_second_order_memory(self):
+        """gh-1020: D_x = 20 and D_y = 200 took 256 MB with a loop over pairs."""
+        weights = jnp.ones((200, 20))
+
+        def covariance(mean):
+            state = GaussianState(mean, lx.DiagonalLinearOperator(jnp.ones(20)))
+            rule = TaylorIntegrator(order=2)
+            result = rule.integrate(lambda x: jnp.sin(weights @ x), state)
+            return result.state.cov.as_matrix()
+
+        compiled = jax.jit(covariance).lower(jnp.zeros(20)).compile()
+        assert compiled.memory_analysis().temp_size_in_bytes < 30e6
+
+
+def _field_state(rank, size=6):
+    """A Gaussian on ``size`` inputs whose covariance has rank ``rank``."""
+    root = jr.normal(jr.key(1), (size, rank))
+    cov = lx.MatrixLinearOperator(0.1 * root @ root.T, lx.positive_semidefinite_tag)
+    return GaussianState(mean=jnp.linspace(-0.5, 0.5, size), cov=cov)
+
+
+def _field_fn(x):
+    return jnp.stack([jnp.sum(jnp.sin(x)), x[0] * x[1], jnp.exp(x[2]) * x[3]])
+
+
+def _exact_correction(hessian, covariance):
+    return jnp.array(
+        [
+            [0.5 * jnp.trace(a @ covariance @ b @ covariance) for b in hessian]
+            for a in hessian
+        ]
+    )
+
+
+class TestApproximateHessian:
+    def test_low_rank_exact_at_the_rank(self):
+        """Σ of rank 2 needs two directions; more than its rank is fine too."""
+        state = _field_state(2)
+        exact = TaylorIntegrator(order=2).integrate(_field_fn, state)
+        rtol, atol = default_tolerances(state.mean.dtype)
+        for rank in (2, 5, 50):
+            rule = TaylorIntegrator(order=2, hessian=LowRankHessian(rank))
+            result = rule.integrate(_field_fn, state)
+            assert jnp.allclose(
+                result.state.cov.as_matrix(),
+                exact.state.cov.as_matrix(),
+                rtol=rtol,
+                atol=atol,
+            )
+            assert jnp.allclose(result.state.mean, exact.state.mean, rtol=rtol)
+            assert jnp.allclose(result.cross_cov, exact.cross_cov)
+
+    def test_probes_within_their_standard_error(self):
+        """The mean over 200 keys is within 5 standard errors of the truth."""
+        state = _field_state(6)
+        hessian = jax.hessian(_field_fn)(state.mean)
+        exact = _exact_correction(hessian, state.cov.as_matrix())
+
+        def estimate(key):
+            return ProbedHessian(20, key).covariance_correction(_field_fn, state)
+
+        draws = jax.vmap(estimate)(jr.split(jr.key(3), 200))
+        standard_error = draws.std(0) / jnp.sqrt(200)
+        assert jnp.all(jnp.abs(draws.mean(0) - exact) < 5 * standard_error)
+
+    @pytest.mark.parametrize("hessian", [LowRankHessian(4), ProbedHessian(8)])
+    def test_jit_vmap_grad(self, hessian):
+        """Gradients stay finite where Σ is singular and wider than its rank."""
+        state = _field_state(2)
+        rule = TaylorIntegrator(order=2, hessian=hessian)
+
+        def total(scale):
+            cov = lx.MatrixLinearOperator(
+                scale * state.cov.as_matrix(), lx.positive_semidefinite_tag
+            )
+            result = rule.integrate(_field_fn, GaussianState(state.mean, cov))
+            return jnp.sum(result.state.cov.as_matrix())
+
+        scales = jnp.array([0.5, 1.0])
+        values, slopes = jax.jit(jax.vmap(jax.value_and_grad(total)))(scales)
+        assert jnp.allclose(values[1], total(scales[1]), rtol=1e-3)
+        assert jnp.all(jnp.isfinite(slopes))
+
+    def test_probes_with_variances_of_very_different_size(self):
+        """Round-off of a variance of 1e8 does not leak into one of 1.
+
+        One output x₁² needs one curvature, 2 a b with a, b = ±1, so every probe
+        gives the exact correction ½ tr((2 · 1)²) = 2.
+        """
+        variances = jnp.array([1e8, 1.0], jnp.float32)
+        state = GaussianState(
+            jnp.zeros(2, jnp.float32), lx.DiagonalLinearOperator(variances)
+        )
+        rule = ProbedHessian(4)
+        correction = rule.covariance_correction(lambda x: x[1:] ** 2, state)
+        assert jnp.allclose(correction, 2.0, rtol=1e-4)
+
+    @pytest.mark.parametrize("hessian", [LowRankHessian(2), ProbedHessian(4)])
+    def test_inputs_without_variance(self, hessian):
+        """A known input (variance zero) adds nothing; so does Σ = 0."""
+        for variances in (jnp.zeros(2), jnp.array([1.0, 0.0])):
+            state = GaussianState(jnp.ones(2), lx.DiagonalLinearOperator(variances))
+            correction = hessian.covariance_correction(lambda x: x[1:] ** 2, state)
+            assert jnp.allclose(correction, 0.0)
+
+    def test_low_rank_gradient_is_exact_at_the_rank(self):
+        state = _field_state(2)
+
+        def total(scale, hessian):
+            cov = lx.MatrixLinearOperator(
+                scale * state.cov.as_matrix(), lx.positive_semidefinite_tag
+            )
+            rule = TaylorIntegrator(order=2, hessian=hessian)
+            result = rule.integrate(_field_fn, GaussianState(state.mean, cov))
+            return jnp.sum(result.state.cov.as_matrix())
+
+        slope = jax.grad(total)(1.0, LowRankHessian(3))
+        assert jnp.allclose(slope, jax.grad(total)(1.0, None), rtol=1e-3)
+
+    def test_float32_is_kept(self):
+        state = GaussianState(
+            jnp.zeros(3, jnp.float32),
+            lx.MatrixLinearOperator(
+                jnp.eye(3, dtype=jnp.float32), lx.positive_semidefinite_tag
+            ),
+        )
+        for hessian in (LowRankHessian(2), ProbedHessian(4)):
+            rule = TaylorIntegrator(order=2, hessian=hessian)
+            result = rule.integrate(jnp.sin, state).state
+            assert result.mean.dtype == jnp.float32
+            assert result.cov.as_matrix().dtype == jnp.float32
+
+    def test_rejects_bad_settings(self):
+        with pytest.raises(ValueError, match="rank"):
+            LowRankHessian(0)
+        with pytest.raises(ValueError, match="num_probes"):
+            ProbedHessian(0)
+        with pytest.raises(ValueError, match="order=2"):
+            TaylorIntegrator(order=1, hessian=LowRankHessian(2))
 
 
 class TestUnscentedIntegrator:
