@@ -69,7 +69,7 @@ def ep_tilted_moments(
             it when a reading may be much more precise than the cavity: a rule
             on the cavity alone then has no point near the reading and returns
             wrong moments without warning. ``log_lik_fn`` must be twice
-            differentiable, and is evaluated about a hundred times more per
+            differentiable, and is evaluated about two hundred times more per
             site. Default ``False``.
 
     Returns:
