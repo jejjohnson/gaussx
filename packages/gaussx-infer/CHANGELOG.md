@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.5](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.4...gaussx-infer-v0.11.5) (2026-12-28)
+
+
+### Features
+
+* **quadrature:** adaptive nodes for tilted moments ([#1024](https://github.com/jejjohnson/gaussx/issues/1024)) ([c45af2a](https://github.com/jejjohnson/gaussx/commit/c45af2a01fa2a312396b10e760cd07ad483dc1f7))
+* **quadrature:** second-order taylor rule without the full hessian ([#1022](https://github.com/jejjohnson/gaussx/issues/1022)) ([808ca0d](https://github.com/jejjohnson/gaussx/commit/808ca0d964db1877bd6499e313e458907aa69d21))
+
+
+### Bug Fixes
+
+* **quadrature:** halve the float32 round-off of adaptive nodes ([#1025](https://github.com/jejjohnson/gaussx/issues/1025)) ([ccb4ddc](https://github.com/jejjohnson/gaussx/commit/ccb4ddc972df4e25ab4b101276f37a155fe01fd4))
+
 ## [0.11.4](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.3...gaussx-infer-v0.11.4) (2026-12-26)
 
 
