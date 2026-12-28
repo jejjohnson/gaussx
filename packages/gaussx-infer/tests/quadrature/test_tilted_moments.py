@@ -301,3 +301,104 @@ def test_order_keyword_still_works():
     t20b = ep_tilted_moments(_bernoulli_logit, jnp.array(0.0), jnp.array(1.0), order=20)
     assert jnp.array_equal(t20[0], t20b[0])
     assert jnp.array_equal(t20[1], t20b[1])
+
+
+# Adaptive nodes: a likelihood much narrower than the cavity.
+
+
+def _grid_moments(log_lik, cav_mean, cav_var, low, high):
+    """Mean and variance of the tilted density on a fine grid."""
+    f = jnp.linspace(low, high, 400_001)
+    log_density = jax.vmap(log_lik)(f) - 0.5 * (f - cav_mean) ** 2 / cav_var
+    weights = jax.nn.softmax(log_density)
+    mean = jnp.sum(weights * f)
+    return mean, jnp.sum(weights * (f - mean) ** 2)
+
+
+@pytest.mark.parametrize(
+    ("reading", "noise_var", "cav_var"),
+    # the last one peaks 50 standard deviations into the cavity's tail
+    [(20.0, 1.0, 40.0), (3.0, 1e-4, 40.0), (0.3, 1.0, 1.0), (100.0, 1.0, 1.0)],
+)
+def test_adaptive_is_exact_for_a_gaussian_reading(reading, noise_var, cav_var):
+    def log_lik(f):
+        return -0.5 * (reading - f) ** 2 / noise_var
+
+    cav_mean = jnp.array(0.0)
+    mean, var = ep_tilted_moments(log_lik, cav_mean, jnp.array(cav_var), adaptive=True)
+    post_var = 1.0 / (1.0 / cav_var + 1.0 / noise_var)
+    assert jnp.allclose(mean, post_var * reading / noise_var, rtol=1e-4)
+    assert jnp.allclose(var, post_var, rtol=1e-3)
+
+
+@pytest.mark.parametrize(
+    ("name", "bound"),
+    [("poisson", 1e-3), ("steep", 0.05), ("outlier", 0.05), ("probit", 0.1)],
+)
+def test_adaptive_against_a_grid(name, bound):
+    """One narrow peak, two peaks far apart, and a one-sided likelihood.
+
+    ``bound`` is in units of the tilted standard deviation (and variance), and
+    twice the error measured in float64; "steep" loses digits in float32, where
+    its log density is a difference of numbers near 1e6.
+    """
+    log_lik, cav_mean, cav_var, low, high = {
+        "poisson": (lambda f: 650.0 * f - jnp.exp(f), 0.0, 2.7, 5.0, 8.0),
+        # the first Newton step from the cavity is 4,700 long, the mode 9 away
+        "steep": (lambda f: 1e5 * f - jnp.exp(f), 0.0, 0.1, 11.4, 11.6),
+        "outlier": (
+            lambda f: -2.5 * jnp.log1p((9.0 - f) ** 2 / (4.0 * 0.25)),
+            0.0,
+            4.0,
+            -20.0,
+            20.0,
+        ),
+        "probit": (jax.scipy.stats.norm.logcdf, -5.0, 100.0, -20.0, 80.0),
+    }[name]
+    mean, var = ep_tilted_moments(
+        log_lik, jnp.array(cav_mean), jnp.array(cav_var), adaptive=True
+    )
+    ref_mean, ref_var = _grid_moments(log_lik, cav_mean, cav_var, low, high)
+    assert jnp.abs(mean - ref_mean) < bound * jnp.sqrt(ref_var)
+    assert jnp.abs(var - ref_var) < bound * ref_var
+
+
+def test_adaptive_evidence_and_its_gradient():
+    """log Z of a precise Gaussian reading, and d log Z / d μ_cav, under jit."""
+    noise_var, cav_var, reading = 1.0, 40.0, 20.0
+
+    def log_lik(f):
+        return -0.5 * (reading - f[0]) ** 2 / noise_var
+
+    @jax.jit
+    def result(cav_mean):
+        state = GaussianState(
+            jnp.atleast_1d(cav_mean), lx.DiagonalLinearOperator(jnp.array([cav_var]))
+        )
+        return moment_match(
+            log_lik, state, GaussHermiteIntegrator(order=20), adaptive=True
+        )
+
+    cav_mean = jnp.array(1.0)
+    matched = result(cav_mean)
+    total = noise_var + cav_var
+    log_z = 0.5 * jnp.log(noise_var / total) - 0.5 * (reading - 1.0) ** 2 / total
+    slope = (reading - 1.0) / total
+    assert jnp.allclose(matched.log_Z, log_z, rtol=1e-4)
+    assert jnp.allclose(matched.d_log_Z, slope, rtol=1e-4)
+    assert jnp.allclose(matched.d2_log_Z, -1.0 / total, rtol=1e-2)
+    autodiff = jax.grad(lambda m: result(m).log_Z)(cav_mean)
+    assert jnp.allclose(autodiff, slope, rtol=1e-3)
+
+
+def test_adaptive_needs_a_scalar_latent():
+    state = GaussianState(jnp.zeros(2), lx.DiagonalLinearOperator(jnp.ones(2)))
+    with pytest.raises(ValueError, match="scalar latent"):
+        moment_match(jnp.sum, state, CubatureIntegrator(), adaptive=True)
+
+
+def test_adaptive_passes_an_invalid_site_through():
+    mean, var = ep_tilted_moments(
+        _gaussian_site, jnp.array([0.0, 0.3]), jnp.array([0.5, -1.0]), adaptive=True
+    )
+    assert jnp.all(jnp.isfinite(mean)) and mean[1] == 0.3 and var[1] == -1.0

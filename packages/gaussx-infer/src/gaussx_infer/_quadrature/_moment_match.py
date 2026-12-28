@@ -9,6 +9,7 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
+from gaussx_infer._quadrature._adaptive import adaptive_points_and_weights
 from gaussx_infer._quadrature._integrator import AbstractIntegrator
 from gaussx_infer._quadrature._types import GaussianState
 from gaussx_linalg._linalg._linalg import solve_rows
@@ -21,10 +22,11 @@ def _tilted_weights(
     chi: Float[Array, "P D"],
     w_m: Float[Array, " P"],
     power: float,
+    log_factor: Float[Array, " P"] | float = 0.0,
 ) -> tuple[Float[Array, " P"], Float[Array, ""]]:
     """Shifted tilted weights of a point-based rule.
 
-        w̃ᵢ = wᵢ p(y ∣ fᵢ)ᵃ / exp(s),    s = maxᵢ a log p(y ∣ fᵢ)
+        w̃ᵢ = wᵢ βᵢ p(y ∣ fᵢ)ᵃ / exp(s),    s = maxᵢ a log p(y ∣ fᵢ) + log βᵢ
 
     Shared by `moment_match` and `gaussx_infer.ep_tilted_moments`. The shift s
     cancels in every normalised ratio and is differentiated as a constant.
@@ -35,6 +37,7 @@ def _tilted_weights(
         chi: Points fᵢ of the rule.
         w_m: Mean weights wᵢ of the rule.
         power: Power-EP exponent a.
+        log_factor: Logarithm log βᵢ of an extra factor on each weight.
 
     Returns:
         Tuple ``(tilted_weights, shift)`` holding w̃ᵢ and s.
@@ -51,11 +54,13 @@ def _tilted_weights(
             f"shape {tempered.shape[1:]}."
         )
         raise ValueError(msg)
-    # s = maxᵢ a log p(y ∣ fᵢ)
+    # a log p(y ∣ fᵢ) + log βᵢ
+    tempered = tempered + log_factor
+    # s = maxᵢ a log p(y ∣ fᵢ) + log βᵢ
     shift = jax.lax.stop_gradient(jnp.max(tempered))
-    # p(y ∣ fᵢ)ᵃ / exp(s)
+    # βᵢ p(y ∣ fᵢ)ᵃ / exp(s)
     shifted_likelihoods = jnp.exp(tempered - shift)
-    # w̃ᵢ = wᵢ p(y ∣ fᵢ)ᵃ / exp(s)
+    # w̃ᵢ = wᵢ βᵢ p(y ∣ fᵢ)ᵃ / exp(s)
     return w_m * shifted_likelihoods, shift
 
 
@@ -89,6 +94,7 @@ def moment_match(
     integrator: AbstractIntegrator,
     *,
     power: float = 1.0,
+    adaptive: bool = False,
 ) -> MomentMatchResult:
     """EP moment matching: tilted log-normaliser and its first two derivatives.
 
@@ -148,13 +154,18 @@ def moment_match(
         power: Power-EP exponent a. ``1.0`` is standard EP; a < 1 corresponds
             to fractional EP / alpha-divergence minimisation. Documented for
             a in (0, 1].
+        adaptive: For a scalar latent, also place the rule on the peak of the
+            tilted density, as `gaussx_infer.ep_tilted_moments` does. Without
+            it, a likelihood much narrower than the cavity falls between the
+            points.
 
     Returns:
         `MomentMatchResult` with ``log_Z``, ``d_log_Z``, ``d2_log_Z``.
 
     Raises:
         NotImplementedError: If ``integrator`` is not point-based.
-        ValueError: If ``log_lik_fn`` does not return a scalar per point.
+        ValueError: If ``log_lik_fn`` does not return a scalar per point, or
+            ``adaptive`` is asked for a latent of more than one dimension.
 
     Examples:
         A flat likelihood has Z = 1 and no curvature:
@@ -174,9 +185,17 @@ def moment_match(
         >>> result.d2_log_Z.shape
         (2, 2)
     """
-    points, mean_weights, _ = integrator.points_and_weights(state)
+    if adaptive:
+        points, mean_weights, log_balance = adaptive_points_and_weights(
+            log_lik_fn, state, integrator, power
+        )
+    else:
+        points, mean_weights, _ = integrator.points_and_weights(state)
+        log_balance = 0.0
     # w̃ᵢ = wᵢ p(y ∣ fᵢ)ᵃ / exp(s), signed
-    tilted_weights, shift = _tilted_weights(log_lik_fn, points, mean_weights, power)
+    tilted_weights, shift = _tilted_weights(
+        log_lik_fn, points, mean_weights, power, log_balance
+    )
     # ∑ᵢ w̃ᵢ
     shifted_normaliser = jnp.sum(tilted_weights)
 
