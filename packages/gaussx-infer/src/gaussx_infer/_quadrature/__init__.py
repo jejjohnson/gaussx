@@ -12,6 +12,7 @@ from gaussx_infer._quadrature._expectations import (
 )
 from gaussx_infer._quadrature._fifth_order import FifthOrderCubatureIntegrator
 from gaussx_infer._quadrature._gauss_hermite import GaussHermiteIntegrator
+from gaussx_infer._quadrature._hessian import LowRankHessian, ProbedHessian
 from gaussx_infer._quadrature._integrator import AbstractIntegrator, moment_transform
 from gaussx_infer._quadrature._likelihood import AbstractLikelihood, GaussianLikelihood
 from gaussx_infer._quadrature._likelihoods import (
@@ -53,10 +54,12 @@ __all__ = [
     "GaussianLikelihood",
     "GaussianState",
     "HeteroscedasticGaussianLikelihood",
+    "LowRankHessian",
     "MomentMatchResult",
     "MonteCarloIntegrator",
     "NegativeBinomialLikelihood",
     "PoissonLikelihood",
+    "ProbedHessian",
     "PropagationResult",
     "SLRResult",
     "SoftmaxLikelihood",

@@ -1,6 +1,7 @@
 """Tests for Gaussian expectation functions."""
 
 import jax
+import jax.extend
 import jax.numpy as jnp
 import lineax as lx
 import pytest
@@ -40,6 +41,56 @@ class TestMeanExpectation:
         result = mean_expectation(fn, state, integrator)
         expected = A @ state.mean + b
         assert jnp.allclose(result, expected, atol=1e-10)
+
+    @pytest.mark.parametrize("order", [1, 2])
+    def test_taylor_mean_equals_integrate(self, order):
+        """The mean-only path is the mean `integrate` returns."""
+        root = jnp.array([[1.0, 0.2], [0.5, 0.9], [0.1, -0.4]])  # Σ of rank 2
+        state = GaussianState(
+            jnp.array([0.3, -0.2, 0.5]),
+            lx.MatrixLinearOperator(root @ root.T, lx.positive_semidefinite_tag),
+        )
+        fn = lambda x: jnp.stack([jnp.sin(x[0]) * x[1], x[2] ** 2, x[0] * x[2]])
+        integrator = TaylorIntegrator(order=order)
+        expected = integrator.integrate(fn, state).state.mean
+        result = mean_expectation(fn, state, integrator)
+        rtol, atol = default_tolerances(result.dtype)
+        assert jnp.allclose(result, expected, rtol=rtol, atol=atol)
+
+    def test_taylor_mean_of_custom_vjp(self):
+        """A map without forward mode still has a second-order mean."""
+
+        @jax.custom_vjp
+        def square(x):
+            return x**2
+
+        square.defvjp(lambda x: (x**2, x), lambda x, ct: (2.0 * x * ct,))
+        # E[x²] = μ² + σ² = [2, 5]
+        result = mean_expectation(square, _make_state(), TaylorIntegrator(order=2))
+        assert jnp.allclose(result, jnp.array([2.0, 5.0]), rtol=1e-6)
+
+    @pytest.mark.parametrize("order", [1, 2])
+    def test_taylor_mean_builds_no_output_covariance(self, order):
+        """gh-1019: 3000 outputs, and no array of 3000 × 3000."""
+        weights = jnp.ones((3000, 2))
+        state = _make_state()
+        integrator = TaylorIntegrator(order=order)
+        jaxpr = jax.make_jaxpr(
+            lambda m: mean_expectation(
+                lambda x: jnp.sin(weights @ x),
+                GaussianState(m, state.cov),
+                integrator,
+            )
+        )(state.mean)
+        assert max(_sizes(jaxpr.jaxpr)) <= 6000
+
+
+def _sizes(jaxpr):
+    """The size of every array a jaxpr computes, calls included."""
+    for equation in jaxpr.eqns:
+        yield from (v.aval.size for v in equation.outvars)
+        for inner in jax.extend.core.jaxprs_in_params(equation.params):
+            yield from _sizes(inner)
 
 
 class TestGradientExpectation:

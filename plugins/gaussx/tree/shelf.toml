@@ -269,7 +269,7 @@ names = [
     "gaussx_infer.AbstractIntegrator", "gaussx_infer.cubature_points", "gaussx_infer.CubatureIntegrator",
     "gaussx_infer.fifth_order_cubature_points", "gaussx_infer.FifthOrderCubatureIntegrator",
     "gaussx_infer.gauss_hermite_points", "gaussx_infer.GaussHermiteIntegrator", "gaussx_infer.GaussianState",
-    "gaussx_infer.MonteCarloIntegrator", "gaussx_infer.PropagationResult", "gaussx_infer.sigma_points", "gaussx_infer.TaylorIntegrator",
+    "gaussx_infer.LowRankHessian", "gaussx_infer.MonteCarloIntegrator", "gaussx_infer.ProbedHessian", "gaussx_infer.PropagationResult", "gaussx_infer.sigma_points", "gaussx_infer.TaylorIntegrator",
     "gaussx_infer.UnscentedIntegrator",
 ]
 

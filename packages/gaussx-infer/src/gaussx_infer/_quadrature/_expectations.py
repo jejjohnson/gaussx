@@ -13,6 +13,7 @@ from gaussx_infer._einx import einsum
 from gaussx_infer._quadrature._integrator import AbstractIntegrator
 from gaussx_infer._quadrature._likelihood import AbstractLikelihood
 from gaussx_infer._quadrature._likelihoods import CallableLikelihood
+from gaussx_infer._quadrature._taylor import TaylorIntegrator
 from gaussx_infer._quadrature._types import GaussianState
 from gaussx_linalg._primitives._diag import diag
 from gaussx_linalg._primitives._solve import solve
@@ -30,14 +31,15 @@ def mean_expectation(
     For a point-based rule (one that implements ``points_and_weights``) this
     weighted sum is all that is computed: the output covariance that
     ``integrator.integrate`` would also assemble is never built, which matters
-    for wide outputs (D_y = D_x² for a flattened outer product). Other
-    integrators (e.g. Taylor) fall back to
-    ``integrator.integrate(fn, state).state.mean``.
+    for wide outputs (D_y = D_x² for a flattened outer product).
+    `gaussx_infer.TaylorIntegrator` likewise computes its mean alone. Other
+    integrators fall back to ``integrator.integrate(fn, state).state.mean``.
 
     Algorithm:
-        1. Ask the rule for its points χᵢ and mean weights w_m,i.
-        2. Without them, return the mean of ``integrator.integrate``.
-        3. Otherwise evaluate g on the points and take the weighted sum.
+        1. For a Taylor rule, return its expansion of the mean.
+        2. Ask any other rule for its points χᵢ and mean weights w_m,i.
+        3. Without them, return the mean of ``integrator.integrate``.
+        4. Otherwise evaluate g on the points and take the weighted sum.
 
     Args:
         fn: Map g from D_x inputs to D_y outputs.
@@ -60,12 +62,14 @@ def mean_expectation(
         >>> bool(jnp.allclose(expectation, 2.0 * jnp.ones(2)))
         True
 
-        A rule without points goes through ``integrate``:
+        A Taylor rule has no points; at first order the mean is g(μ_x):
 
         >>> taylor = gaussx_infer.TaylorIntegrator()
         >>> mean_expectation(lambda x: 2.0 * x, state, taylor).shape
         (2,)
     """
+    if isinstance(integrator, TaylorIntegrator):
+        return integrator.mean(fn, state)
     rule = _points_and_weights_or_none(integrator, state)
     if rule is None:
         result = integrator.integrate(fn, state)

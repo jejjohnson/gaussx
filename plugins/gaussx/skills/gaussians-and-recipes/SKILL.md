@@ -79,7 +79,7 @@ Open the one the task needs; do not read them all.
 <!-- shelf:begin -->
 | Role | Entry | Covers | Names |
 |---|---|---|---|
-| ② strategy | [Integrators](shelf/integrators.md) | Gauss–Hermite, unscented, cubature, Taylor, Monte Carlo | 13 |
+| ② strategy | [Integrators](shelf/integrators.md) | Gauss–Hermite, unscented, cubature, Taylor, Monte Carlo | 15 |
 | ③ model | [Gaussians](shelf/gaussians.md) | densities, KL, entropy, conditioning, sampling | 21 |
 | ③ model | [GMRF fields](shelf/distributions.md) | The GMRF fields `GaussianMRF`, `IntrinsicGMRF`, `ConstrainedGMRF` and `BYM2GMRF` | 4 |
 | ③ model | [Exponential-family forms](shelf/expfam.md) | natural, expectation and mean-covariance conversions | 14 |

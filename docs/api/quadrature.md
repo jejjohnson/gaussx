@@ -16,7 +16,7 @@ propagate functions of it.
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [PropagationResult, AbstractIntegrator, moment_transform, GaussHermiteIntegrator, UnscentedIntegrator, CubatureIntegrator, FifthOrderCubatureIntegrator, TaylorIntegrator, MonteCarloIntegrator, AssumedDensityFilter]
+      members: [PropagationResult, AbstractIntegrator, moment_transform, GaussHermiteIntegrator, UnscentedIntegrator, CubatureIntegrator, FifthOrderCubatureIntegrator, TaylorIntegrator, LowRankHessian, ProbedHessian, MonteCarloIntegrator, AssumedDensityFilter]
 
 The integrators are also what selects the filter in
 [`nonlinear_kalman_filter`](ssm.md) — EKF, UKF, CKF, GHKF and the
