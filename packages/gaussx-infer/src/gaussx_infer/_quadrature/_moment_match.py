@@ -9,6 +9,7 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
+from gaussx_infer._quadrature._adaptive import adaptive_points_and_weights
 from gaussx_infer._quadrature._integrator import AbstractIntegrator
 from gaussx_infer._quadrature._types import GaussianState
 from gaussx_linalg._linalg._linalg import solve_rows
@@ -89,6 +90,7 @@ def moment_match(
     integrator: AbstractIntegrator,
     *,
     power: float = 1.0,
+    adaptive: bool = False,
 ) -> MomentMatchResult:
     """EP moment matching: tilted log-normaliser and its first two derivatives.
 
@@ -148,13 +150,18 @@ def moment_match(
         power: Power-EP exponent a. ``1.0`` is standard EP; a < 1 corresponds
             to fractional EP / alpha-divergence minimisation. Documented for
             a in (0, 1].
+        adaptive: For a scalar latent, also place the rule on the peak of the
+            tilted density, as `gaussx_infer.ep_tilted_moments` does. Without
+            it, a likelihood much narrower than the cavity falls between the
+            points.
 
     Returns:
         `MomentMatchResult` with ``log_Z``, ``d_log_Z``, ``d2_log_Z``.
 
     Raises:
         NotImplementedError: If ``integrator`` is not point-based.
-        ValueError: If ``log_lik_fn`` does not return a scalar per point.
+        ValueError: If ``log_lik_fn`` does not return a scalar per point, or
+            ``adaptive`` is asked for a latent of more than one dimension.
 
     Examples:
         A flat likelihood has Z = 1 and no curvature:
@@ -174,7 +181,12 @@ def moment_match(
         >>> result.d2_log_Z.shape
         (2, 2)
     """
-    points, mean_weights, _ = integrator.points_and_weights(state)
+    if adaptive:
+        points, mean_weights = adaptive_points_and_weights(
+            log_lik_fn, state, integrator, power
+        )
+    else:
+        points, mean_weights, _ = integrator.points_and_weights(state)
     # w̃ᵢ = wᵢ p(y ∣ fᵢ)ᵃ / exp(s), signed
     tilted_weights, shift = _tilted_weights(log_lik_fn, points, mean_weights, power)
     # ∑ᵢ w̃ᵢ

@@ -20,9 +20,9 @@ All of these take a `gaussx.GaussianState(mean, cov)`, whose `cov` is a lineax o
 | `gradient_expectation(fn, state, integrator)` | `E[∇f(x)]` by Stein's lemma. |
 | `cost_expectation(prediction_fn, cost_fn, state, target, integrator)` | `E[Cost(f(x), target)]`. |
 | `moment_transform(fn, mean, cov, *, integrator=None)` | The moment triple `(E[g], Cov[g], Cov[x, g])` on dense arrays. |
-| `moment_match(log_lik_fn, state, integrator, *, power=1.0)` | The EP tilted log-normaliser and its first two derivatives in the cavity mean, as a `MomentMatchResult`. |
+| `moment_match(log_lik_fn, state, integrator, *, power=1.0, adaptive=False)` | The EP tilted log-normaliser and its first two derivatives in the cavity mean, as a `MomentMatchResult`. |
 | `MomentMatchResult(log_Z, d_log_Z, d2_log_Z)` | The result of `moment_match`. |
-| `ep_tilted_moments(log_lik_fn, cav_mean, cav_var, *, order=None, integrator=None, power=1.0)` | The scalar EP tilted mean and variance, elementwise over a batch of cavities. |
+| `ep_tilted_moments(log_lik_fn, cav_mean, cav_var, *, order=None, integrator=None, power=1.0, adaptive=False)` | The scalar EP tilted mean and variance, elementwise over a batch of cavities. |
 | `statistical_linear_regression(conditional_mean_fn, conditional_var_fn, state, integrator)` | A linear-Gaussian surrogate `𝒩(y ∣ A f + b, Ω)` of a nonlinear conditional, as an `SLRResult`. |
 | `SLRResult(A, b, omega, mu)` | The gain, offset, residual covariance and expected conditional mean. |
 | `AssumedDensityFilter(n_samples=5000, ...)` | A Monte Carlo integrator that projects onto a Gaussian by matching two moments. |
@@ -66,6 +66,7 @@ assert jnp.allclose(mm.d_log_Z, (1.0 - mu[0]) / (v[0] + s2), atol=1e-3)
 - `moment_match` computes the EP quantity, not `E_q[log p(y ∣ f)]`; use `expected_log_likelihood` for variational inference.
 - `moment_match` returns derivatives in the cavity mean, and the EP site is not `(g, −H)`; its docstring gives the conversion and says to divide by `power` to recover the site for `p(y ∣ f)`.
 - `ep_tilted_moments` passes a cavity with `cav_var <= 0` through unchanged, so skip or damp such sites yourself.
+- Pass `adaptive=True` to `ep_tilted_moments` (and to `moment_match` with a scalar latent) when a reading may be much more precise than its cavity: a rule on the cavity alone then returns wrong moments without warning.
 - Give `ep_tilted_moments` either `order` or `integrator`, not both.
 - `moment_transform` defaults to `UnscentedIntegrator(alpha=1.0)` because the class default `alpha=1e-3` is unsafe in float32.
 

@@ -8,6 +8,7 @@ import jax.numpy as jnp
 import lineax as lx
 from jaxtyping import Array, Float
 
+from gaussx_infer._quadrature._adaptive import adaptive_points_and_weights
 from gaussx_infer._quadrature._gauss_hermite import GaussHermiteIntegrator
 from gaussx_infer._quadrature._integrator import AbstractIntegrator
 from gaussx_infer._quadrature._moment_match import _tilted_weights
@@ -22,6 +23,7 @@ def ep_tilted_moments(
     order: int | None = None,
     integrator: AbstractIntegrator | None = None,
     power: float = 1.0,
+    adaptive: bool = False,
 ) -> tuple[Float[Array, " *batch"], Float[Array, " *batch"]]:
     """Moments of the scalar EP tilted distribution, elementwise over a batch.
 
@@ -62,6 +64,13 @@ def ep_tilted_moments(
             `gaussx_infer.CubatureIntegrator`) applied to each 1-D cavity. Default
             ``GaussHermiteIntegrator(order)``.
         power: Power-EP exponent a; ``1.0`` is standard EP.
+        adaptive: Also place the rule on the peak of each tilted density,
+            found by a few Newton steps, and weight the two sets together. Use
+            it when a reading may be much more precise than the cavity: a rule
+            on the cavity alone then has no point near the reading and returns
+            wrong moments without warning. ``log_lik_fn`` must be twice
+            differentiable, and is evaluated about a hundred times more per
+            site. Default ``False``.
 
     Returns:
         Tuple ``(tilted_mean, tilted_var)`` holding μ_tilt and σ²_tilt.
@@ -87,6 +96,17 @@ def ep_tilted_moments(
         ... )
         >>> bool(jnp.allclose(tilted_var, jnp.array([-1.0])))
         True
+
+        A reading of 20 with noise variance 1, under a cavity of variance 40:
+
+        >>> tilted_mean, _ = ep_tilted_moments(
+        ...     lambda f: -0.5 * (20.0 - f) ** 2,
+        ...     jnp.array(0.0),
+        ...     jnp.array(40.0),
+        ...     adaptive=True,
+        ... )
+        >>> bool(jnp.allclose(tilted_mean, 20.0 * 40.0 / 41.0, rtol=1e-4))
+        True
     """
     if integrator is None:
         integrator = GaussHermiteIntegrator(order=20 if order is None else order)
@@ -109,7 +129,12 @@ def ep_tilted_moments(
             mean=jnp.atleast_1d(cavity_mean),
             cov=lx.DiagonalLinearOperator(jnp.atleast_1d(cavity_variance)),
         )
-        points, mean_weights, _ = integrator.points_and_weights(state)
+        if adaptive:
+            points, mean_weights = adaptive_points_and_weights(
+                lambda x: log_lik_fn(x[0]), state, integrator, power
+            )
+        else:
+            points, mean_weights, _ = integrator.points_and_weights(state)
         # w̃ᵢ = wᵢ p(y ∣ fᵢ)ᵃ / exp(shift)
         tilted_weights, _ = _tilted_weights(
             lambda x: log_lik_fn(x[0]), points, mean_weights, power
