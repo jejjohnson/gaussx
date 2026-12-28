@@ -402,3 +402,29 @@ def test_adaptive_passes_an_invalid_site_through():
         _gaussian_site, jnp.array([0.0, 0.3]), jnp.array([0.5, -1.0]), adaptive=True
     )
     assert jnp.all(jnp.isfinite(mean)) and mean[1] == 0.3 and var[1] == -1.0
+
+
+@pytest.mark.x64_only(reason="the float64 moments are the reference")
+def test_adaptive_round_off_in_float32():
+    """As small as that of a rule on the cavity: EP iterates on these moments.
+
+    Adding and subtracting the logarithm of the peak's share doubled it, and an
+    EP fit in float32 no longer reached its tolerance.
+    """
+    cav_mean = jnp.linspace(-3.0, 3.0, 500, dtype=jnp.float32)
+    cav_var = jnp.linspace(1.5, 0.1, 500, dtype=jnp.float32)
+
+    def round_off(adaptive):
+        single, double = (
+            ep_tilted_moments(
+                jax.nn.log_sigmoid,
+                cav_mean.astype(dtype),
+                cav_var.astype(dtype),
+                adaptive=adaptive,
+            )
+            for dtype in (jnp.float32, jnp.float64)
+        )
+        errors = jnp.stack(single) - jnp.stack(double)
+        return jnp.sqrt(jnp.mean(errors**2 / cav_var))
+
+    assert round_off(adaptive=True) < 1.5 * round_off(adaptive=False)

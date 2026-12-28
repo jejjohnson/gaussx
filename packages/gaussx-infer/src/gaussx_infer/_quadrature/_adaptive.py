@@ -137,13 +137,18 @@ def adaptive_points_and_weights(
     peak_points, peak_weights, _ = integrator.points_and_weights(peak)
 
     points = jnp.concatenate([cavity_points, peak_points])
-    log_cavity = log_normal(points[:, 0], cavity_mean, cavity_variance)
-    log_peak = _LOG_MODE_SHARE + log_normal(points[:, 0], mode, variance)
-    # log β = log 𝒩_cav − log(𝒩_cav + c 𝒩_peak)
-    log_balance = log_cavity - jnp.logaddexp(log_cavity, log_peak)
-    # Those at the peak count c times
-    counts = jnp.concatenate(
-        [jnp.zeros_like(cavity_weights), jnp.full_like(peak_weights, _LOG_MODE_SHARE)]
+    # d = log 𝒩_peak − log 𝒩_cav
+    log_ratio = log_normal(points[:, 0], mode, variance) - log_normal(
+        points[:, 0], cavity_mean, cavity_variance
+    )
+    # log β = −log(1 + c eᵈ) on the cavity, log c β = −log(1/c + eᵈ) at the peak:
+    # adding and subtracting log c instead costs a digit of the moments in float32
+    size = cavity_weights.size
+    log_balance = -jnp.concatenate(
+        [
+            jnp.logaddexp(0.0, log_ratio[:size] + _LOG_MODE_SHARE),
+            jnp.logaddexp(-_LOG_MODE_SHARE, log_ratio[size:]),
+        ]
     )
     weights = jnp.concatenate([cavity_weights, peak_weights])
-    return points, weights, log_balance + counts
+    return points, weights, log_balance
