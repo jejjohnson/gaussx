@@ -13,7 +13,6 @@ from jaxtyping import Array, Float
 
 from gaussx_infer._quadrature._types import GaussianState
 from gaussx_linalg._linalg._safe_cholesky import safe_cholesky
-from gaussx_linalg._primitives._diag import diag
 from gaussx_sketch import nystrom_factors
 
 
@@ -58,6 +57,38 @@ def _paired_traces(products: Float[Array, "M K K"]) -> Float[Array, "M M"]:
     """
     # jnp, not einx: einx cannot resolve an empty input or output.
     return 0.5 * jnp.tensordot(products, products, axes=((1, 2), (2, 1)))
+
+
+def _covariance_root(covariance: Float[Array, "N N"]) -> Float[Array, "N N"]:
+    """A root L with L Lᵀ = Σ to round-off, differentiable where Σ is singular.
+
+        Σ = D C D,    D = diag(√Σ_ii),    L = D chol(C + 10 N ε I)
+
+    The Cholesky of a singular matrix has no finite derivative, so the
+    correlation matrix C takes a shift at round-off level. Shifting C, not Σ,
+    changes every variance by the same tiny fraction, whatever its units.
+
+    Args:
+        covariance: Positive semidefinite Σ. A variance may be zero.
+
+    Returns:
+        The lower-triangular root L.
+    """
+    size, dtype = covariance.shape[0], covariance.dtype
+    variances = jnp.diagonal(covariance)
+    varies = variances > 0
+    # √Σ_ii, with a double where: √ has no finite derivative at zero
+    scales = jnp.where(varies, jnp.sqrt(jnp.where(varies, variances, 1.0)), 0.0)
+    inverse_scales = jnp.where(varies, 1.0 / jnp.where(varies, scales, 1.0), 0.0)
+    # C, with a zero row and column where the variance is zero
+    correlation = covariance * jnp.outer(inverse_scales, inverse_scales)
+    shift = jnp.where(varies, 10 * size * jnp.finfo(dtype).eps, 1.0)
+    shifted = correlation + jnp.diag(shift.astype(dtype))
+    factor = safe_cholesky(
+        lx.MatrixLinearOperator(shifted, lx.positive_semidefinite_tag)
+    )
+    # D chol(C + 10 N ε I)
+    return jnp.diag(scales) @ factor
 
 
 def second_order_mean(
@@ -167,6 +198,8 @@ class LowRankHessian(eqx.Module):
         # Vᵀ, held fixed: the derivative of an SVD is NaN at repeated or zero
         # singular values, which every Σ_x of rank below k has.
         directions = jax.lax.stop_gradient(vectors).T
+        # Σ_x = 0 has no sketch to orthonormalise: no directions, no correction
+        directions = jnp.where(jnp.isfinite(directions), directions, 0.0)
         # A_m = Vᵀ H_g,m V, with the output axis first
         compressed = jax.vmap(
             lambda left: jax.vmap(
@@ -235,16 +268,7 @@ class ProbedHessian(eqx.Module):
         """
         mean = state.mean
         key = jax.random.key(0) if self.key is None else self.key
-        # β = 10 N ε max Σ_ii, at round-off level: it keeps the derivative of L
-        # finite where Σ_x is singular
-        size, dtype = mean.size, mean.dtype
-        scale = jax.lax.stop_gradient(jnp.max(diag(state.cov)))
-        jitter = 10 * size * jnp.finfo(dtype).eps * scale
-        shifted = state.cov.as_matrix() + jitter * jnp.eye(size, dtype=dtype)
-        # L Lᵀ = Σ_x + β I
-        root = safe_cholesky(
-            lx.MatrixLinearOperator(shifted, lx.positive_semidefinite_tag)
-        )
+        root = _covariance_root(state.cov.as_matrix())
 
         def pair(
             _: None, probe: tuple[Float[Array, " N"], Float[Array, " N"]]

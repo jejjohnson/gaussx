@@ -252,6 +252,28 @@ class TestApproximateHessian:
         assert jnp.allclose(values[1], total(scales[1]), rtol=1e-3)
         assert jnp.all(jnp.isfinite(slopes))
 
+    def test_probes_with_variances_of_very_different_size(self):
+        """Round-off of a variance of 1e8 does not leak into one of 1.
+
+        One output x₁² needs one curvature, 2 a b with a, b = ±1, so every probe
+        gives the exact correction ½ tr((2 · 1)²) = 2.
+        """
+        variances = jnp.array([1e8, 1.0], jnp.float32)
+        state = GaussianState(
+            jnp.zeros(2, jnp.float32), lx.DiagonalLinearOperator(variances)
+        )
+        rule = ProbedHessian(4)
+        correction = rule.covariance_correction(lambda x: x[1:] ** 2, state)
+        assert jnp.allclose(correction, 2.0, rtol=1e-4)
+
+    @pytest.mark.parametrize("hessian", [LowRankHessian(2), ProbedHessian(4)])
+    def test_inputs_without_variance(self, hessian):
+        """A known input (variance zero) adds nothing; so does Σ = 0."""
+        for variances in (jnp.zeros(2), jnp.array([1.0, 0.0])):
+            state = GaussianState(jnp.ones(2), lx.DiagonalLinearOperator(variances))
+            correction = hessian.covariance_correction(lambda x: x[1:] ** 2, state)
+            assert jnp.allclose(correction, 0.0)
+
     def test_low_rank_gradient_is_exact_at_the_rank(self):
         state = _field_state(2)
 
