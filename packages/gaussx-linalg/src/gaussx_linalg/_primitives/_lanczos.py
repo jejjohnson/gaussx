@@ -69,6 +69,62 @@ def lanczos_projection(
         T = Qᵀ A Q (m × m, symmetric) and the last residual
         w_m = (I − Q Qᵀ) A q_m (N,).
     """
+    basis, hessenberg, residual = _krylov_loop(
+        matvec, start_vector, depth, key, deflate
+    )
+    # T = triu(H) + triu(H, 1)ᵀ: the computed upper triangle of Qᵀ A Q, mirrored
+    projection = jnp.triu(hessenberg) + rearrange(jnp.triu(hessenberg, 1), "a b -> b a")
+    return basis, projection, residual
+
+
+def arnoldi_projection(
+    matvec: Callable[[Float[Array, " N"]], Float[Array, " N"]],
+    start_vector: Float[Array, " N"],
+    depth: int,
+    key: PRNGKeyArray,
+) -> tuple[Float[Array, "N m"], Float[Array, "m m"], Float[Array, " N"]]:
+    """Orthonormal Krylov basis Q and the projection H = Qᵀ A Q of any real A.
+
+        A Q = Q H + w_m e_mᵀ,   Qᵀ Q = I,   Qᵀ w_m = 0
+
+    The loop of `lanczos_projection` without the mirroring, so A need not be
+    symmetric and H is upper Hessenberg. A breakdown leaves a zero below the
+    diagonal and the loop goes on from a fresh orthogonal vector, so H is
+    block upper triangular there and f(H) e₁ stays in the first block.
+
+    Args:
+        matvec: The product x ↦ A x.
+        start_vector: Start vector q_1 (any norm; zero counts as a breakdown).
+        depth: Krylov depth m, with 0 ≤ m ≤ N.
+        key: PRNG key for the restart vectors.
+
+    Returns:
+        Tuple ``(basis, hessenberg, residual)`` holding Q (N × m), H (m × m)
+        and the last residual w_m = (I − Q Qᵀ) A q_m (N,).
+    """
+    return _krylov_loop(matvec, start_vector, depth, key, None)
+
+
+def _krylov_loop(
+    matvec: Callable[[Float[Array, " N"]], Float[Array, " N"]],
+    start_vector: Float[Array, " N"],
+    depth: int,
+    key: PRNGKeyArray,
+    deflate: Float[Array, "N K0"] | None,
+) -> tuple[Float[Array, "N m"], Float[Array, "m m"], Float[Array, " N"]]:
+    """The loop `lanczos_projection` and `arnoldi_projection` share.
+
+    Args:
+        matvec: The product x ↦ A x.
+        start_vector: Start vector q_1.
+        depth: Krylov depth m.
+        key: PRNG key for the restart vectors.
+        deflate: Orthonormal basis to stay orthogonal to, or ``None``.
+
+    Returns:
+        Tuple ``(basis, hessenberg, residual)``: Q, the upper Hessenberg
+        Qᵀ A Q and the last residual.
+    """
     size = start_vector.shape[0]
     dtype = start_vector.dtype
     basis = jnp.zeros((size, depth), dtype=dtype)
@@ -102,6 +158,10 @@ def lanczos_projection(
         # normalise, then orthogonalise again: a small β amplifies rounding
         vector = normalise(orthogonalise(basis, normalise(candidate)))
         basis = basis.at[:, index].set(vector)
+        # H_i,i−1 = β_i, and 0 after a breakdown or at i = 0 (where it lands in
+        # the last column, which is written later)
+        beta = jnp.where(broke_down | (index == 0), 0, vector @ residual)
+        upper = upper.at[index, index - 1].set(beta)
         applied = matvec(vector)
         # column i of Qᵀ A Q (rows beyond i are zero)
         upper = upper.at[:, index].set(einsum(basis, applied, "n m, n -> m"))
@@ -110,9 +170,7 @@ def lanczos_projection(
 
     init = (basis, upper, start_vector, jnp.zeros((), dtype=dtype))
     basis, upper, residual, _ = jax.lax.fori_loop(0, depth, step, init)
-    # T = triu(H) + triu(H, 1)ᵀ: the computed upper triangle of Qᵀ A Q, mirrored
-    projection = jnp.triu(upper) + rearrange(jnp.triu(upper, 1), "a b -> b a")
-    return basis, projection, residual
+    return basis, upper, residual
 
 
 def lanczos_eigh(
@@ -194,9 +252,8 @@ def partial_eigh(
         A u_j ≈ θ_j u_j,   r_j = ‖A u_j − θ_j u_j‖₂ ≤ rtol · max |θ|
 
     Runs Lanczos at the first depth, and while any residual fails the check,
-    again at the next depth. With one depth there is no loop, so reverse-mode
-    gradients flow; with several, the restarts run in a ``while_loop``, which
-    supports forward-mode only.
+    again at the next depth. Differentiate it with `_partial_pairs.eigh_pairs`:
+    autodiff through the iteration is wrong after a breakdown.
 
     Args:
         matvec: The product x ↦ A x of the symmetric operator A.

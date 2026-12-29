@@ -13,6 +13,7 @@ z^(i) ⊙ A z^(i) over probes z^(i), i = 1, …, N_probe.
 from __future__ import annotations
 
 import functools as ft
+from collections.abc import Callable
 
 import einx
 import jax
@@ -21,7 +22,7 @@ import lineax as lx
 import matfree.stochtrace
 from jaxtyping import Array, Float
 
-from gaussx_linalg._einx import rearrange, reduce
+from gaussx_linalg._einx import einsum, rearrange, reduce
 from gaussx_linalg._operators._block_diag import BlockDiag
 from gaussx_linalg._operators._block_tridiag import (
     BlockTriDiag,
@@ -34,14 +35,15 @@ from gaussx_linalg._operators._diagonalised import (
     _ifftn,
 )
 from gaussx_linalg._operators._hadamard_product import HadamardProduct
+from gaussx_linalg._operators._interpolated import InterpolatedOperator
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
-from gaussx_linalg._operators._low_rank_update import LowRankUpdate
+from gaussx_linalg._operators._low_rank_update import LowRankUpdate, _safe_query
 from gaussx_linalg._operators._masked import MaskedOperator
 from gaussx_linalg._operators._permutation import Permutation
 from gaussx_linalg._operators._sparse import SparseOperator
 from gaussx_linalg._operators._spectral_function import SpectralFunction
-from gaussx_linalg._operators._sum_kronecker import SumOfKroneckers
+from gaussx_linalg._operators._sum_kronecker import SumOfKroneckers, _unwrap_tagged
 from gaussx_linalg._operators._toeplitz import Toeplitz
 from gaussx_linalg._primitives._cholesky import warn_dense_fallback
 from gaussx_linalg._primitives._estimate import (
@@ -52,6 +54,7 @@ from gaussx_linalg._primitives._estimate import (
     structurally_exact,
 )
 from gaussx_linalg._primitives._samplers import SamplerName, resolve_sampler, split_keys
+from gaussx_linalg._primitives._submatrix import has_submatrix_rule, submatrix
 
 
 def diag(
@@ -79,8 +82,10 @@ def diag(
            diag(A_1) ⊗ … ⊗ diag(A_D), a low-rank update adds ∑_k U_ik d_k
            V_ik to diag(A₀), a Kronecker sum broadcasts its factors'
            diagonals, a masked operator A₀[m, m] keeps the entries diag(A₀)[m],
-           and Toeplitz and FFT-diagonalised operators have a constant
-           diagonal.
+           Toeplitz and FFT-diagonalised operators have a constant
+           diagonal, an interpolated operator W K Wᵀ reads the small block of
+           K under each row of W, and a product with a diagonal factor
+           multiplies the diagonals.
         2. Tagged, summed, scaled and negated operators recurse into their
            parts, splitting ``key`` so each part gets its own probes.
         3. Otherwise estimate the diagonal from probes when ``stochastic``,
@@ -178,6 +183,10 @@ def diag(
     if isinstance(operator, HadamardProduct):
         # diag(A ∘ B) = diag(A) ∘ diag(B)
         return recurse(operator.operator) * operator.low_rank_diagonal()
+    if isinstance(operator, InterpolatedOperator) and has_submatrix_rule(
+        operator.base_operator
+    ):
+        return _diag_interpolated(operator)
     if isinstance(operator, Toeplitz):
         # A symmetric Toeplitz matrix has the constant diagonal c₀ (gh-373).
         return jnp.full(operator.in_size(), operator.column[0])
@@ -204,6 +213,10 @@ def diag(
     if isinstance(operator, lx.NegLinearOperator):
         # diag(−A) = −diag(A)
         return -recurse(operator.operator)
+    if isinstance(operator, lx.ComposedLinearOperator):
+        product = _diag_product(operator, recurse)
+        if product is not None:
+            return product
     if stochastic:
         return _diag_stochastic(operator, num_probes, key, sampler)
     if isinstance(operator, DiagonalizedOperator):
@@ -405,6 +418,51 @@ def _diag_low_rank(
     return base_diag + update
 
 
+def _diag_interpolated(operator: InterpolatedOperator) -> Float[Array, " n"]:
+    """Diagonal of W K_ℐℐ Wᵀ from the P × P block of K_ℐℐ under each row.
+
+        diag(A)_n = ∑_p ∑_q w_n,p K_ℐℐ[j_n,p, j_n,q] w_n,q
+
+    Args:
+        operator: Interpolated operator whose base has a `submatrix` rule.
+
+    Returns:
+        The diagonal, in O(N P²) memory.
+    """
+
+    def entry(indices: Array, weights: Array) -> Array:
+        block = submatrix(operator.base_operator, indices, indices)
+        return weights @ block @ weights
+
+    return jax.vmap(entry)(operator.interp_indices, operator.interp_values)
+
+
+def _diag_product(
+    operator: lx.ComposedLinearOperator, recurse: Callable
+) -> Float[Array, " n"] | None:
+    """Diagonal of a product A B, when a factor makes it cheap.
+
+        diag(diag(d) B) = d ⊙ diag(B),   diag(A B)_i = ∑_k A_ik B_ki
+
+    Args:
+        operator: The product A B.
+        recurse: `diag` with the caller's options.
+
+    Returns:
+        The diagonal, or ``None`` when neither factor is diagonal and not
+        both are stored matrices.
+    """
+    first, second = operator.operator1, operator.operator2
+    if _safe_query(lx.is_diagonal, first) or _safe_query(lx.is_diagonal, second):
+        return recurse(first) * recurse(second)
+    stored = [_unwrap_tagged(part) for part in (first, second)]
+    if all(isinstance(part, lx.MatrixLinearOperator) for part in stored):
+        return einsum(
+            stored[0].as_matrix(), stored[1].as_matrix(), "row k, k row -> row"
+        )
+    return None
+
+
 def _diag_kronecker_sum(
     diag_a: Float[Array, " a"], diag_b: Float[Array, " b"]
 ) -> Float[Array, " n"]:
@@ -503,6 +561,8 @@ def diagonal_is_exact(operator: lx.AbstractLinearOperator) -> bool:
         return operator._is_principal and diagonal_is_exact(operator.base)
     if isinstance(operator, HadamardProduct):
         return diagonal_is_exact(operator.operator)
+    if isinstance(operator, InterpolatedOperator):
+        return has_submatrix_rule(operator.base_operator)
     return isinstance(operator, _CHEAP_DIAGONAL)
 
 
@@ -586,7 +646,9 @@ def matrix_free_diag(
     if isinstance(operator, HadamardProduct):
         # diag(A ∘ B) = diag(A) ∘ diag(B)
         return recurse(operator.operator) * operator.low_rank_diagonal()
-    if isinstance(operator, _CHEAP_DIAGONAL):
+    if isinstance(operator, _CHEAP_DIAGONAL) or (
+        isinstance(operator, InterpolatedOperator) and diagonal_is_exact(operator)
+    ):
         return diag(operator)
     if estimate:
         return _diag_stochastic(operator, num_probes, key, "signs")

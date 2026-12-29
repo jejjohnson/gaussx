@@ -10,6 +10,7 @@ the observed ones by B, as in `gaussx_infer.conditional`.
 
 from __future__ import annotations
 
+import functools as ft
 import math
 from typing import Any
 
@@ -18,12 +19,21 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
-from jaxtyping import Array, Float
+from jaxtyping import Array, Bool, Float
 
 from gaussx_infer._einx import einsum, rearrange
+from gaussx_infer._gaussians._matrix_free_draws import (
+    BaseDraws,
+    interpolated_draws,
+    is_covariance,
+    krylov_draws,
+    sum_draws,
+    takes_krylov_draws,
+)
 from gaussx_linalg._linalg._symmetrize import symmetrize
 from gaussx_linalg._operators._block_diag import BlockDiag
 from gaussx_linalg._operators._block_tridiag import BlockTriDiag
+from gaussx_linalg._operators._interpolated import InterpolatedOperator
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import (
     KroneckerSum,
@@ -58,13 +68,13 @@ def sample_mvn(
     *,
     key: jax.Array,
     num_samples: int = 1,
+    lanczos_order: int = 100,
 ) -> Float[Array, "num_samples *batch N"]:
     """Draw samples from 𝒩(μ, Σ), dispatching on the structure of Σ.
 
         x = μ + L z,   z ~ 𝒩(0, I),   L Lᵀ = Σ
 
-    Every branch draws x *exactly* (no branch approximates the covariance),
-    and only the factor L changes:
+    Every branch but one draws x *exactly*, and only the factor L changes:
 
     | Covariance Σ | Factor | Cost |
     |---|---|---|
@@ -75,6 +85,9 @@ def sample_mvn(
     | `gaussx_linalg.BlockTriDiag` | block-banded Cholesky | O(B d³) |
     | `gaussx_linalg.Toeplitz` | FFT circulant embedding | O(D_x log D_x) |
     | `gaussx_linalg.LowRankUpdate` | L_A₀ z₁ + U D^½ z₂ | A₀'s cost + O(D_x k) |
+    | Σ₁ + Σ₂, both covariances | L₁ z₁ + L₂ z₂ | both parts' cost |
+    | `gaussx_linalg.InterpolatedOperator` W K Wᵀ | W L_K z | K's cost + O(D_x P) |
+    | matrix-free, D_x > 1000 | Σ^½ z by m Lanczos steps | m products, O(D_x m) memory |
     | anything else | dense symmetric square root Σ^½ | O(D_x³) |
 
     Here a diagonal is Σ = diag(σ²); a Kronecker product A_1 ⊗ … ⊗ A_D has
@@ -93,15 +106,24 @@ def sample_mvn(
     only semi-definite. The dense fallback is the symmetric square root for
     the same reason: a Cholesky factor of a singular covariance is ``NaN``.
 
-    A `gaussx_linalg.SumOfKroneckers` takes the dense fallback: its matrix-free
-    square root, `gaussx_linalg.sum_of_kroneckers_sample`, is a truncated Lanczos
-    approximation, so it stays an explicit opt-in rather than a default.
+    The matrix-free branch is for an operator that holds no D_x × D_x array,
+    where a dense root would be the only thing that does not fit. It is an
+    approximation, Σ^½ z ≈ ‖z‖ Q T^½ e₁ (Chow and Saad, 2014,
+    https://doi.org/10.1137/130920587), and raises when the last fifth of
+    the steps still changed a draw by more than 1 %. When so many draws are
+    asked for that one dense root is cheaper (25 D_x / m of them) and
+    D_x ≤ 10,000, the dense root is used. The same rule holds wherever this
+    function falls back to the whole Σ, a `gaussx_linalg.SumOfKroneckers`
+    included.
 
     Some structured routes hold only for some values, and each takes the
-    dense square root otherwise, so every covariance the operator can
+    square root of the whole Σ otherwise, so every covariance the operator can
     represent is sampled exactly and pathwise gradients stay finite:
 
     - a scalar multiple c Σ needs c > 0;
+    - a sum needs both parts to be covariances themselves (tagged positive
+      semi-definite, or strictly positive diagonals), and an interpolated
+      covariance needs that of K;
     - a `gaussx_linalg.Toeplitz` needs a circulant embedding (2, 4, 8 or 16 times
       D_x) whose spectrum is strictly positive: a zero eigenvalue there
       would put √0 in the pathwise derivative;
@@ -121,6 +143,7 @@ def sample_mvn(
         covariance: Positive-definite covariance Σ, D_x × D_x.
         key: PRNG key.
         num_samples: Number of independent draws.
+        lanczos_order: Number of Lanczos steps m of the matrix-free branch.
 
     Returns:
         Samples x of shape ``(num_samples, *batch, N)``.
@@ -184,7 +207,7 @@ def sample_mvn(
         dtype = jnp.result_type(mean, matrix_dtype)
         return jnp.zeros((num_samples, *mean.shape), dtype=dtype)
     # L z, one row per draw
-    draws = _zero_mean_draws(covariance, key, num_draws)
+    draws = _zero_mean_draws(covariance, key, num_draws, lanczos_order)
 
     batch_axes = [f"b{index}" for index in range(len(batch_shape))]
     batch_pattern = " ".join(batch_axes)
@@ -201,6 +224,7 @@ def _zero_mean_draws(
     covariance: lx.AbstractLinearOperator,
     key: jax.Array,
     num_draws: int,
+    lanczos_order: int,
 ) -> Float[Array, "S N"]:
     """Exact zero-mean draws L z from 𝒩(0, Σ), stacked row-wise.
 
@@ -211,24 +235,25 @@ def _zero_mean_draws(
            when c > 0, and Σ = Σ₀ / c as L₀ z / √c.
         2. Dispatch on the operator class to its structured factor (the
            table in `sample_mvn`).
-        3. Fall back to the dense symmetric square root Σ^½.
+        3. Fall back to the square root Σ^½ of the whole Σ.
 
     Args:
         covariance: Covariance Σ.
         key: PRNG key.
         num_draws: Number of draws.
+        lanczos_order: Lanczos steps of the matrix-free branch.
 
     Returns:
         The draws L z, one row per draw.
     """
     if isinstance(covariance, lx.TaggedLinearOperator):
-        return _zero_mean_draws(covariance.operator, key, num_draws)
+        return _zero_mean_draws(covariance.operator, key, num_draws, lanczos_order)
     if isinstance(covariance, lx.MulLinearOperator | lx.DivLinearOperator):
         scalar = covariance.scalar
 
         def scaled() -> Float[Array, "S N"]:
             # L₀ z with L₀ L₀ᵀ = Σ₀
-            inner = _zero_mean_draws(covariance.operator, key, num_draws)
+            inner = _zero_mean_draws(covariance.operator, key, num_draws, lanczos_order)
             # √c
             root_scalar = jnp.sqrt(scalar)
             if isinstance(covariance, lx.MulLinearOperator):
@@ -238,7 +263,9 @@ def _zero_mean_draws(
             return inner / root_scalar
 
         # cK is only sampleable through K when c > 0; (-1)(-I) = I is not.
-        return _structured_or_dense(scalar > 0, scaled, covariance, key, num_draws)
+        return _structured_or_dense(
+            scalar > 0, scaled, covariance, key, num_draws, lanczos_order
+        )
     if isinstance(covariance, lx.IdentityLinearOperator | lx.DiagonalLinearOperator):
         # L = diag(σ)
         return diagonal_draws(covariance, key, num_draws)
@@ -246,7 +273,7 @@ def _zero_mean_draws(
         keys = jr.split(key, len(covariance.operators))
         # L_b z_b, one block at a time
         block_draws = [
-            _zero_mean_draws(block, block_key, num_draws)
+            _zero_mean_draws(block, block_key, num_draws, lanczos_order)
             for block, block_key in zip(covariance.operators, keys, strict=True)
         ]
         # jnp, not einx: a block may be empty, and einx rejects a zero axis.
@@ -257,19 +284,53 @@ def _zero_mean_draws(
     if isinstance(covariance, KroneckerSum):
         return _kronecker_sum_draws(covariance, key, num_draws)
     if isinstance(covariance, BlockTriDiag):
-        return _block_tridiag_draws(covariance, key, num_draws)
+        return _block_tridiag_draws(covariance, key, num_draws, lanczos_order)
     if isinstance(covariance, Toeplitz):
-        return _toeplitz_draws(covariance, key, num_draws)
+        return _toeplitz_draws(covariance, key, num_draws, lanczos_order)
     if isinstance(covariance, LowRankUpdate) and covariance.symmetric_factors:
         return _structured_or_dense(
             _low_rank_is_sampleable(covariance),
-            lambda: _low_rank_draws(covariance, key, num_draws),
+            lambda: _low_rank_draws(covariance, key, num_draws, lanczos_order),
             covariance,
             key,
             num_draws,
+            lanczos_order,
         )
 
-    return _dense_draws(covariance, key, num_draws)
+    if isinstance(covariance, lx.AddLinearOperator):
+        return _structured_or_dense(
+            is_covariance(covariance),
+            lambda: sum_draws(covariance, key, num_draws, _with_order(lanczos_order)),
+            covariance,
+            key,
+            num_draws,
+            lanczos_order,
+        )
+    if isinstance(covariance, InterpolatedOperator):
+        return _structured_or_dense(
+            is_covariance(covariance.base_operator),
+            lambda: interpolated_draws(
+                covariance, key, num_draws, _with_order(lanczos_order)
+            ),
+            covariance,
+            key,
+            num_draws,
+            lanczos_order,
+        )
+
+    return _whole_draws(covariance, key, num_draws, lanczos_order)
+
+
+def _with_order(lanczos_order: int) -> BaseDraws:
+    """`_zero_mean_draws` with its last argument fixed.
+
+    Args:
+        lanczos_order: Lanczos steps of the matrix-free branch.
+
+    Returns:
+        The sampler ``(Σ, key, num_draws) -> draws``.
+    """
+    return ft.partial(_zero_mean_draws, lanczos_order=lanczos_order)
 
 
 def _structured_or_dense(
@@ -278,8 +339,9 @@ def _structured_or_dense(
     covariance: lx.AbstractLinearOperator,
     key: jax.Array,
     num_draws: int,
+    lanczos_order: int,
 ) -> Float[Array, "S N"]:
-    """``structured()`` when ``valid`` holds, else the dense square root.
+    """``structured()`` when ``valid`` holds, else the root of the whole Σ.
 
     ``valid`` may be a Python bool or a JAX boolean. Concrete, only one route
     is traced; traced, the choice is a ``lax.cond``.
@@ -290,6 +352,7 @@ def _structured_or_dense(
         covariance: Covariance Σ, for the dense fallback.
         key: PRNG key, for the dense fallback.
         num_draws: Number of draws.
+        lanczos_order: Lanczos steps of the matrix-free branch.
 
     Returns:
         The draws L z, one row per draw.
@@ -298,9 +361,40 @@ def _structured_or_dense(
         known = bool(valid)
     except jax.errors.TracerBoolConversionError:
         return jax.lax.cond(
-            valid, structured, lambda: _dense_draws(covariance, key, num_draws)
+            valid,
+            structured,
+            lambda: _whole_draws(covariance, key, num_draws, lanczos_order, ~valid),
         )
-    return structured() if known else _dense_draws(covariance, key, num_draws)
+    return (
+        structured()
+        if known
+        else _whole_draws(covariance, key, num_draws, lanczos_order)
+    )
+
+
+def _whole_draws(
+    covariance: lx.AbstractLinearOperator,
+    key: jax.Array,
+    num_draws: int,
+    lanczos_order: int,
+    used: Bool[Array, ""] | bool = True,
+) -> Float[Array, "S N"]:
+    """Draws Σ^½ z for an unstructured Σ: by Lanczos or by a dense root.
+
+    Args:
+        covariance: Covariance Σ.
+        key: PRNG key.
+        num_draws: Number of draws.
+        lanczos_order: Lanczos steps of the matrix-free branch.
+        used: Whether the draws are used: a branch of a ``lax.cond`` that is
+            not taken still runs under ``vmap``, and must not raise.
+
+    Returns:
+        The draws Σ^½ z, one row per draw.
+    """
+    if takes_krylov_draws(covariance, num_draws, lanczos_order):
+        return krylov_draws(covariance, key, num_draws, lanczos_order, used)
+    return _dense_draws(covariance, key, num_draws)
 
 
 def _dense_draws(
@@ -516,6 +610,7 @@ def _block_tridiag_draws(
     covariance: BlockTriDiag,
     key: jax.Array,
     num_draws: int,
+    lanczos_order: int,
 ) -> Float[Array, "S N"]:
     """Banded-Cholesky draws, or the dense root when the covariance is singular.
 
@@ -528,6 +623,7 @@ def _block_tridiag_draws(
         covariance: Block-tridiagonal covariance Σ.
         key: PRNG key.
         num_draws: Number of draws.
+        lanczos_order: Lanczos steps of the matrix-free branch.
 
     Returns:
         The draws L z, one row per draw.
@@ -541,7 +637,7 @@ def _block_tridiag_draws(
     return jax.lax.cond(
         all_finite,
         lambda: draws,
-        lambda: _dense_draws(covariance, key, num_draws),
+        lambda: _whole_draws(covariance, key, num_draws, lanczos_order, ~all_finite),
     )
 
 
@@ -553,6 +649,7 @@ def _toeplitz_draws(
     covariance: Toeplitz,
     key: jax.Array,
     num_draws: int,
+    lanczos_order: int,
 ) -> Float[Array, "S N"]:
     """Circulant-embedding draws, or the dense root when no embedding works.
 
@@ -566,6 +663,7 @@ def _toeplitz_draws(
         covariance: Toeplitz covariance Σ = toeplitz(t).
         key: PRNG key.
         num_draws: Number of draws.
+        lanczos_order: Lanczos steps of the matrix-free branch.
 
     Returns:
         The draws L z, one row per draw.
@@ -601,8 +699,10 @@ def _toeplitz_draws(
             if bool(positive):
                 return circulant()
         except jax.errors.TracerBoolConversionError:
-            return _structured_or_dense(positive, circulant, covariance, key, num_draws)
-    return _dense_draws(covariance, key, num_draws)
+            return _structured_or_dense(
+                positive, circulant, covariance, key, num_draws, lanczos_order
+            )
+    return _whole_draws(covariance, key, num_draws, lanczos_order)
 
 
 def _low_rank_is_sampleable(covariance: LowRankUpdate):
@@ -650,6 +750,7 @@ def _low_rank_draws(
     covariance: LowRankUpdate,
     key: jax.Array,
     num_draws: int,
+    lanczos_order: int,
 ) -> Float[Array, "S N"]:
     """Sample Σ = A₀ + U D Uᵀ as a sum of two independent draws.
 
@@ -663,11 +764,12 @@ def _low_rank_draws(
         covariance: Low-rank update Σ = A₀ + U D Uᵀ.
         key: PRNG key.
         num_draws: Number of draws.
+        lanczos_order: Lanczos steps of the matrix-free branch.
 
     Returns:
         The draws, one row per draw.
     """
-    return low_rank_update_draws(covariance, key, num_draws, _zero_mean_draws)
+    return low_rank_update_draws(covariance, key, num_draws, _with_order(lanczos_order))
 
 
 def sample_joint_conditional(

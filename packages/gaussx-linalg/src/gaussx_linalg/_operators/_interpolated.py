@@ -152,13 +152,25 @@ class InterpolatedOperator(lx.AbstractLinearOperator):
         k_wt_v = self.base_operator.mv(wt_v)
 
         # --- gather ---
-        # [K_ℐℐ W_interpᵀ x]_j_n,p
-        gathered = k_wt_v[self.interp_indices]
-        # w_n,p [K_ℐℐ W_interpᵀ x]_j_n,p
-        weighted_gathered = self.interp_values * gathered
-        # ∑_p w_n,p [K_ℐℐ W_interpᵀ x]_j_n,p
+        return self.interpolate(k_wt_v)
+
+    def interpolate(self, grid_values: Float[Array, " m"]) -> Float[Array, " n"]:
+        """Interpolate a field on the grid to the targets, W_interp u.
+
+            [W_interp u]_n = ∑_p w_n,p u_j_n,p
+
+        With u ~ 𝒩(0, K_ℐℐ) this is a draw from 𝒩(0, A).
+
+        Args:
+            grid_values: The values u at the N_ℐ grid points.
+
+        Returns:
+            The values at the N targets.
+        """
+        # w_n,p u_j_n,p
+        weighted = self.interp_values * grid_values[self.interp_indices]
         # jnp, not einx: N = 0 targets or P = 0 weights leave an empty axis
-        return jnp.sum(weighted_gathered, axis=-1)
+        return jnp.sum(weighted, axis=-1)
 
     def as_matrix(self) -> Float[Array, "n n"]:
         """Dense A = W_interp K_ℐℐ W_interpᵀ, N × N.

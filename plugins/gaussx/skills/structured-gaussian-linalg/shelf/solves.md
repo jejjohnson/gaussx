@@ -16,8 +16,10 @@ Each verb takes any `lineax` operator and picks a rule from its structure, so bu
 | `cholesky(op)` | An operator `L` with `A = L Lᵀ`; a `SparseOperator` gives a `SparseCholeskyFactor`. |
 | `cholesky_logdet(L)` | `log|A|` from a dense factor array `L`. |
 | `sqrt(op, *, lanczos_order=None)` | An operator `S` with `S S = A`, for PSD `A`. |
-| `matrix_function(fn, op, *, lanczos_order=None)` | A lazy `f(A)` for symmetric `A`: by structure where `A` has one, else a Lanczos `KrylovFunction`. |
-| `sqrt_matmul(op, rhs)`, `sqrt_inv_matmul(op, rhs)` | `A^{1/2} B` and `A^{-1/2} B` for a `(N, C)` matrix `B`, by contour quadrature with shifted solves. |
+| `matrix_function(fn, op, *, lanczos_order=None, dense_fn=None)` | A lazy `f(A)`: by structure where `A` has one, else a Lanczos `KrylovFunction`. A nonsymmetric `A` needs `dense_fn`, `f` of a small matrix. |
+| `matrix_function_with_info(fn, op, b, *, rtol=None, ...)` | `f(A) b` and a `MatrixFunctionInfo` (estimated error, converged). Use it when 50 steps may not be enough. |
+| `expm_multiply(G, c, *, t=1.0, lanczos_order=20, num_steps=1)` | `exp(t G) c` for any real `G`: one exact step of a linear model, per axis for a `KroneckerSum`. |
+| `sqrt_matmul(op, rhs)`, `sqrt_inv_matmul(op, rhs)` | `A^{1/2} B` and `A^{-1/2} B` for a `(N, C)` matrix `B`, by contour quadrature with shifted solves, or with `method="lanczos"` by one Krylov space per column (`rtol=` raises when that was not enough). |
 | `SumOfKroneckersSqrt` | The lazy Lanczos root that `sqrt` returns for a `SumOfKroneckers`. |
 | `inv(op, *, solver=None)` | A lazy inverse operator that applies `solve`; a `Kronecker` keeps its structure. |
 | `inv_quad_logdet(op, rhs, *, strategy=None)` | The pair `tr(Rᵀ A⁻¹ R)` and `log|A|` in one call. |
@@ -25,7 +27,7 @@ Each verb takes any `lineax` operator and picks a rule from its structure, so bu
 | `trace(op, *, stochastic=False, algorithm=...)`, `trace_and_diag(op, ...)` | The trace, exact or by Hutchinson, Hutch++ or XTrace; the second estimates trace and diagonal from one probe pass. |
 | `trace_with_info(op, ..., rtol=None)`, `diag_with_info(op, ..., rtol=None)` | The same value and an `EstimateInfo` (standard error, probes used, converged); `rtol` draws probes until the error is small enough. |
 | `frobenius_norm(op, *, stochastic=False)` | `‖A‖_F` without densifying a diagonal, block-diagonal or Kronecker operator. |
-| `eig(op, *, rank=None, which="largest", deflate=None, rtol=None, ...)`, `eigvals(...)` | Eigenpairs or eigenvalues; with `rank=` the top, or with `which="smallest"` the bottom, of the spectrum, without forming the operator. |
+| `eig(op, *, rank=None, which="largest", deflate=None, rtol=None, ...)`, `eigvals(...)` | Eigenpairs or eigenvalues; with `rank=` the top, or with `which="smallest"` the bottom, of the spectrum, without forming the operator. A nonsymmetric `A` gives complex values, largest magnitude first. |
 | `eig_with_info(op, *, rank, ...)` | The same pairs and an `EigInfo` (depth, residual norms, converged); never raises. |
 | `svd_with_info(op, *, rank, ...)` | The top K triplets and an `SVDInfo`, likewise. |
 | `eigh_generalized(A, B, *, rank=None, which="smallest")` | Solves `A v = λ B v` with `B`-orthonormal eigenvectors. |

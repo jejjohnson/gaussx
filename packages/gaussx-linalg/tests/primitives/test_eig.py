@@ -267,18 +267,17 @@ def test_eig_rank_dense_full_rank_is_exact():
     assert tree_allclose(einsum(vecs * vals, vecs, "i k, j k -> i j"), mat)
 
 
-# rank= on an operator that is not known to be symmetric (gh-1031)
+# what Arnoldi cannot do for an operator that is not known to be symmetric
 @pytest.mark.parametrize(
     "call",
     [
-        lambda A: gaussx_linalg.eigvals(A, rank=1),
-        lambda A: gaussx_linalg.eig(A, rank=1),
+        lambda A: gaussx_linalg.eigvals(A, rank=1, which="smallest"),
         lambda A: gaussx_linalg.eig(A, rank=1, method="randomized"),
-        lambda A: gaussx_linalg.eig_with_info(A, rank=1),
+        lambda A: gaussx_linalg.eig_with_info(A, rank=1, which="smallest"),
+        lambda A: gaussx_linalg.eig(A, rank=1, deflate=jnp.ones((2, 1))),
     ],
 )
-def test_partial_eig_refuses_a_rotation(call):
-    # eigenvalues ±i, which no symmetric method can return
+def test_partial_eig_refuses_what_needs_symmetry(call):
     rotation = jnp.array([[0.0, -1.0], [1.0, 0.0]])
     with pytest.raises(ValueError, match="symmetric_tag"):
         call(lx.MatrixLinearOperator(rotation))

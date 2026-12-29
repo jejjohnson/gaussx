@@ -25,6 +25,7 @@ from gaussx_linalg._operators._hadamard_product import HadamardProduct
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._low_rank_update import LowRankUpdate
 from gaussx_linalg._operators._permutation import Permutation
+from gaussx_linalg._operators._toeplitz import Toeplitz
 
 
 @ft.singledispatch
@@ -49,8 +50,9 @@ def submatrix(
            a Kronecker product multiplies its factors' blocks entrywise.
         3. An empty I or J gives an empty block. Otherwise a square low-rank
            update adds U[I] D V[J]ᵀ to A₀[I, J], the identity marks matching
-           pairs, and tagged, scaled, negated and summed operators recurse
-           into their parts.
+           pairs, a Toeplitz matrix reads t_|i − j| from its column, and
+           tagged, scaled, negated and summed operators recurse into their
+           parts.
         4. Otherwise materialise A and index it.
 
     A library with a matrix-free operator of its own registers a rule, which
@@ -122,6 +124,10 @@ def submatrix(
         # P[I, J]_rc = 1[i_{I_r} = J_c]
         match = einx.equal("row, col -> row col", operator.index[row_idx], col_idx)
         return match.astype(dtype)
+    if isinstance(operator, Toeplitz):
+        # T[I, J]_rc = t_|i_r − j_c|
+        lags = einx.subtract("row, col -> row col", row_idx, col_idx)
+        return operator.column[jnp.abs(lags)].astype(dtype)
     if isinstance(operator, HadamardProduct) and _is_square(operator):
         inner_block = submatrix(operator.operator, row_idx, col_idx)
         # B[I, J] = R[I] S[J]ᵀ
@@ -199,7 +205,8 @@ def has_submatrix_rule(operator: lx.AbstractLinearOperator) -> bool:
         lx.MatrixLinearOperator
         | lx.DiagonalLinearOperator
         | lx.IdentityLinearOperator
-        | Permutation,
+        | Permutation
+        | Toeplitz,
     )
 
 

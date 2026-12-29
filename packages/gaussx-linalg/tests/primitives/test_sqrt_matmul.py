@@ -19,7 +19,8 @@ from gaussx_linalg import (
 )
 
 # Private helpers whose own behaviour these tests check.
-from gaussx_linalg._primitives._sqrt_matmul import _ellipj, _ellipk, _shift_operator
+from gaussx_linalg._primitives._elliptic import ellipj, ellipk
+from gaussx_linalg._primitives._sqrt_matmul import _shift_operator
 from gaussx_linalg._testing import random_pd_operator, random_spd_block_tridiag
 
 
@@ -37,13 +38,13 @@ def _dense_power(operator: lx.AbstractLinearOperator, power: float):
 @pytest.mark.parametrize("modulus", [0.0, 0.3, 0.9, 0.999, 1.0 - 1e-6])
 @pytest.mark.x64_only(reason="float64 scipy reference near modulus 1")
 def test_ellipk_matches_scipy(modulus: float) -> None:
-    assert jnp.allclose(_ellipk(jnp.asarray(modulus)), scipy_ellipk(modulus))
+    assert jnp.allclose(ellipk(jnp.asarray(modulus)), scipy_ellipk(modulus))
 
 
 def test_ellipk_uses_the_complement_in_float32() -> None:
     # 1 - 1e-8 rounds to exactly 1 in float32; the complement keeps K finite.
     complement = 1e-8
-    value = _ellipk(jnp.float32(1.0 - complement), complement=jnp.float32(complement))
+    value = ellipk(jnp.float32(1.0 - complement), complement=jnp.float32(complement))
 
     assert value.dtype == jnp.float32
     assert jnp.allclose(value, scipy_ellipk(1.0 - complement), rtol=1e-5)
@@ -65,7 +66,7 @@ def test_float32_roots_survive_a_large_condition_number() -> None:
 @pytest.mark.x64_only(reason="float64 scipy reference")
 def test_ellipj_matches_scipy(modulus: float) -> None:
     argument = np.linspace(0.0, 0.999 * scipy_ellipk(modulus), 11)
-    sn, cn, dn = _ellipj(jnp.asarray(argument), jnp.asarray(modulus))
+    sn, cn, dn = ellipj(jnp.asarray(argument), jnp.asarray(modulus))
     sn_ref, cn_ref, dn_ref, _ = scipy_ellipj(argument, modulus)
 
     assert jnp.allclose(sn, sn_ref, atol=1e-10)

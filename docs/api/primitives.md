@@ -101,11 +101,13 @@ The Lanczos path of `eig` and `eigvals` returns the K largest or, with `which="s
 
 `matrix_function(fn, A)` is $f(\mathbf{A}) = \mathbf{Q}\,\mathrm{diag}(f(\boldsymbol{\gamma}))\,\mathbf{Q}^\top$ for a symmetric $\mathbf{A}$, applied lazily: a diagonal $\mathbf{A}$ stays diagonal, a `BlockDiag` goes block by block, an operator with a factored eigenbasis (`KroneckerSum`, a symmetric `Kronecker`, `DiagonalizedOperator`) becomes a `SpectralFunction`, and anything else symmetric becomes a `KrylovFunction`, which applies $f(\mathbf{A})\mathbf{v} \approx \lVert\mathbf{v}\rVert_2 \mathbf{V}_m f(\mathbf{T}_m) \mathbf{e}_1$ with $m$ Lanczos steps. The heat kernel $\exp(-t\mathbf{L})$ and the Matérn kernel $(2\nu/\ell^2\,\mathbf{I} + \mathbf{L})^{-\nu}$ of a graph Laplacian are two such functions.
 
+A nonsymmetric $\mathbf{A}$ needs $f$ on small dense matrices, `dense_fn`, and goes through Arnoldi. `expm_multiply(G, c, t=t)` is $\exp(t\mathbf{G})\,\mathbf{c}$ for any real $\mathbf{G}$, and `matrix_function_with_info` returns $f(\mathbf{A})\mathbf{b}$ with an estimate of its error.
+
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [matrix_function]
+      members: [matrix_function, matrix_function_with_info, MatrixFunctionInfo, expm_multiply]
 
 ## Generalised eigenproblems
 

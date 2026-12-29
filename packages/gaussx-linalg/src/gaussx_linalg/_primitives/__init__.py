@@ -25,7 +25,12 @@ from gaussx_linalg._primitives._frobenius import frobenius_norm
 from gaussx_linalg._primitives._inv import InverseOperator, inv
 from gaussx_linalg._primitives._inv_quad_logdet import inv_quad_logdet
 from gaussx_linalg._primitives._logdet import cholesky_logdet, logdet, pseudo_logdet
-from gaussx_linalg._primitives._matrix_function import matrix_function
+from gaussx_linalg._primitives._matrix_function import (
+    MatrixFunctionInfo,
+    expm_multiply,
+    matrix_function,
+    matrix_function_with_info,
+)
 from gaussx_linalg._primitives._root import (
     RootDecomposition,
     root_decomposition,
@@ -52,6 +57,7 @@ __all__ = [
     "EigInfo",
     "EstimateInfo",
     "InverseOperator",
+    "MatrixFunctionInfo",
     "RootDecomposition",
     "SVDInfo",
     "SqrtOperator",
@@ -65,6 +71,7 @@ __all__ = [
     "eigh_generalized",
     "eigvals",
     "estimate_spectral_bounds",
+    "expm_multiply",
     "frobenius_norm",
     "ggn_diagonal",
     "hutchinson_hessian_diag",
@@ -72,6 +79,7 @@ __all__ = [
     "inv_quad_logdet",
     "logdet",
     "matrix_function",
+    "matrix_function_with_info",
     "pseudo_logdet",
     "root_decomposition",
     "root_inv_decomposition",
