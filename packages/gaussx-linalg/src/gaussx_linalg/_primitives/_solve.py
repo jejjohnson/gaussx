@@ -51,6 +51,7 @@ from gaussx_linalg._operators._sum_kronecker import (
     _sum_of_kroneckers_solve,
 )
 from gaussx_linalg._operators._sum_rules import fold_diagonal
+from gaussx_linalg._operators._toeplitz import Toeplitz
 from gaussx_linalg._primitives._cholesky import (
     cholesky,
     is_tridiagonal,
@@ -58,6 +59,7 @@ from gaussx_linalg._primitives._cholesky import (
     warn_dense_fallback,
 )
 from gaussx_linalg._primitives._inv import InverseOperator
+from gaussx_linalg._primitives._levinson import definite_toeplitz, solve_toeplitz
 from gaussx_linalg._tags import is_orthogonal
 
 
@@ -96,8 +98,9 @@ def solve(
            divides, a Kronecker product solves per factor, a low-rank
            update applies the Woodbury identity, a symmetric
            Kronecker sum rotates into its factors' eigenbases, a
-           block-tridiagonal operator runs a banded Cholesky, and scalar,
-           tagged and composed wrappers recurse into their parts.
+           block-tridiagonal operator runs a banded Cholesky, a positive
+           definite Toeplitz matrix Levinson's recursion, and scalar, tagged
+           and composed wrappers recurse into their parts.
         3. Fall back to a dense direct solve (or the given lineax solver).
 
     Args:
@@ -158,6 +161,13 @@ def solve(
             "or a gaussx_linalg.AbstractSolveStrategy (e.g. gaussx_linalg.CGSolver()); "
             f"got {type(solver).__name__}."
         )
+    if solver is None and isinstance(
+        operator, Toeplitz | lx.TaggedLinearOperator | lx.AddLinearOperator
+    ):
+        # before the tag comes off: the recursion needs to know A is definite
+        toeplitz = definite_toeplitz(operator)
+        if toeplitz is not None:
+            return solve_toeplitz(toeplitz.column, vector)
     if isinstance(operator, lx.IdentityLinearOperator):
         # x = I⁻¹ b = b
         return vector
