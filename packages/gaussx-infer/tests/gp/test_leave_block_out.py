@@ -3,6 +3,7 @@
 import jax
 import jax.numpy as jnp
 import jax.random as jr
+import lineax as lx
 import pytest
 from jax.scipy.stats import multivariate_normal
 
@@ -105,3 +106,20 @@ def test_integer_targets_and_a_sum_operator():
     summed = psd_operator(K - jnp.eye(8)) + psd_operator(jnp.eye(8))
     again = leave_block_out_cv(summed, y, BLOCKS)
     assert jnp.allclose(again.means, result.means, atol=1e-3)
+
+
+def test_iterative_route_never_holds_an_n_by_n_array():
+    n = 2000
+    op = lx.TaggedLinearOperator(
+        lx.DiagonalLinearOperator(jnp.linspace(1.0, 2.0, n)),
+        lx.positive_semidefinite_tag,
+    )
+
+    def run(y):
+        return leave_block_out_cv(
+            op, y, jnp.arange(n), num_blocks=n, max_block_size=1, solver=CGSolver()
+        ).means
+
+    compiled = jax.jit(run).lower(jnp.ones(n)).compile()
+    entry = jnp.zeros(()).dtype.itemsize
+    assert compiled.memory_analysis().temp_size_in_bytes < n * n * entry / 10

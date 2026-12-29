@@ -281,7 +281,6 @@ def leave_block_out_cv(
 
     cache = build_prediction_cache(operator, y, solver=solver)
     dtype = cache.alpha.dtype
-    identity = jnp.eye(size, dtype=dtype)
     factor = cache.factor
     if (
         factor is None
@@ -292,7 +291,9 @@ def leave_block_out_cv(
         # a sum or a tagged wrapper: factor once here, not once per block
         factor = cholesky(operator)
     # L_y⁻¹, whose columns b give [Σ_y⁻¹]_bb = Wᵀ W
-    inverse_factor = None if factor is None else solve_columns(factor, identity)
+    inverse_factor = (
+        None if factor is None else solve_columns(factor, jnp.eye(size, dtype=dtype))
+    )
 
     def _one_block(label):
         # The targets of the block, padded with the index N
@@ -307,7 +308,9 @@ def leave_block_out_cv(
             inverse_block = einsum(columns, columns, "n i, n j -> i j")
         else:
             # Σ_y⁻¹ E_b, then its rows b
-            columns = solve_columns(operator, identity[:, safe], solver=solver)
+            selected = jnp.zeros((size, max_block_size), dtype=dtype)
+            selected = selected.at[safe, jnp.arange(max_block_size)].set(1.0)
+            columns = solve_columns(operator, selected, solver=solver)
             inverse_block = columns[safe]
         # The unused rows and columns are those of the identity
         inverse_block = jnp.where(
