@@ -1,0 +1,107 @@
+"""Tests for leave_block_out_cv, against refits without the block."""
+
+import jax
+import jax.numpy as jnp
+import jax.random as jr
+import pytest
+from jax.scipy.stats import multivariate_normal
+
+from gaussx_infer import leave_block_out_cv, leave_one_out_cv
+from gaussx_linalg import CGSolver
+from gaussx_linalg._testing import psd_operator, random_kronecker_pd, random_pd_matrix
+
+
+# Scattered blocks of 4, 1 and 3 targets.
+BLOCKS = jnp.array([0, 2, 0, 1, 2, 0, 2, 0])
+
+
+def _refit(K, y, left_out):
+    """Mean, covariance and log-density of the block from the other targets."""
+    b, r = jnp.nonzero(left_out)[0], jnp.nonzero(~left_out)[0]
+    gain = jnp.linalg.solve(K[jnp.ix_(r, r)], K[jnp.ix_(r, b)]).T
+    mean = gain @ y[r]
+    cov = K[jnp.ix_(b, b)] - gain @ K[jnp.ix_(r, b)]
+    return b, mean, cov, multivariate_normal.logpdf(y[b], mean, cov)
+
+
+def _problem():
+    K = random_pd_matrix(jr.key(0), 8, jitter=1.0)
+    return K, jr.normal(jr.key(1), (8,), K.dtype)
+
+
+# Tolerance: cond(K) ~ 1e2 leaves about 1e-4 in float32.
+@pytest.mark.parametrize("solver", [None, CGSolver()])
+def test_matches_a_refit(solver):
+    K, y = _problem()
+    result = leave_block_out_cv(psd_operator(K), y, BLOCKS, solver=solver)
+    for block in range(3):
+        b, mean, cov, logpdf = _refit(K, y, block == BLOCKS)
+        assert jnp.allclose(result.means[b], mean, atol=1e-3)
+        assert jnp.allclose(result.variances[b], jnp.diag(cov), rtol=1e-3)
+        assert jnp.allclose(result.log_likelihoods[block], logpdf, atol=1e-3)
+    assert result.means.dtype == y.dtype
+
+
+def test_blocks_of_one_are_leave_one_out():
+    K, y = _problem()
+    result = leave_block_out_cv(psd_operator(K), y, jnp.arange(8))
+    single = leave_one_out_cv(psd_operator(K), y)
+    assert jnp.allclose(result.means, single.loo_means, atol=1e-4)
+    assert jnp.allclose(result.variances, single.loo_variances, rtol=1e-4)
+    assert jnp.allclose(
+        jnp.sum(result.log_likelihoods), single.loo_log_likelihood, atol=1e-3
+    )
+
+
+def test_structured_operator():
+    operator = random_kronecker_pd(jr.key(3), (4, 2))
+    y = jr.normal(jr.key(4), (8,))
+    result = leave_block_out_cv(operator, y, BLOCKS)
+    b, mean, _, _ = _refit(operator.as_matrix(), y, BLOCKS == 2)
+    assert jnp.allclose(result.means[b], mean, atol=1e-3)
+
+
+def test_jit_needs_sizes_and_pads():
+    K, y = _problem()
+
+    def total(K, blocks, **sizes):
+        result = leave_block_out_cv(psd_operator(K), y, blocks, **sizes)
+        return jnp.sum(result.log_likelihoods)
+
+    with pytest.raises(ValueError, match="num_blocks and max_block_size"):
+        jax.jit(total)(K, BLOCKS)
+    # an empty block and a larger pad change nothing
+    padded = jax.jit(lambda K, b: total(K, b, num_blocks=4, max_block_size=6))
+    assert jnp.allclose(padded(K, BLOCKS), total(K, BLOCKS), atol=1e-4)
+
+
+def test_gradient_matches_refits():
+    K, y = _problem()
+
+    def ours(s):
+        operator = psd_operator(K + s * jnp.eye(8))
+        return jnp.sum(leave_block_out_cv(operator, y, BLOCKS).log_likelihoods)
+
+    def refits(s):
+        return sum(_refit(K + s * jnp.eye(8), y, b == BLOCKS)[-1] for b in range(3))
+
+    assert jnp.allclose(jax.grad(ours)(0.5), jax.grad(refits)(0.5), rtol=1e-3)
+
+
+@pytest.mark.parametrize("sizes", [(3, 3), (2, 4)])
+def test_wrong_sizes_raise(sizes):
+    K, y = _problem()
+    with pytest.raises(Exception, match="max_block_size targets"):
+        leave_block_out_cv(
+            psd_operator(K), y, BLOCKS, num_blocks=sizes[0], max_block_size=sizes[1]
+        )
+
+
+def test_integer_targets_and_a_sum_operator():
+    K, _ = _problem()
+    y = jnp.arange(8)
+    result = leave_block_out_cv(psd_operator(K), y, BLOCKS)
+    assert jnp.issubdtype(result.means.dtype, jnp.floating)
+    summed = psd_operator(K - jnp.eye(8)) + psd_operator(jnp.eye(8))
+    again = leave_block_out_cv(summed, y, BLOCKS)
+    assert jnp.allclose(again.means, result.means, atol=1e-3)

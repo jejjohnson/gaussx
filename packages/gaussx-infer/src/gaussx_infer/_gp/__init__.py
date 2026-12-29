@@ -28,7 +28,12 @@ from gaussx_infer._gp._kronecker_gp import (
     kronecker_mll,
     kronecker_posterior_predictive,
 )
-from gaussx_infer._gp._loo import LOOResult, leave_one_out_cv
+from gaussx_infer._gp._loo import (
+    BlockLOOResult,
+    LOOResult,
+    leave_block_out_cv,
+    leave_one_out_cv,
+)
 from gaussx_infer._gp._love import (
     LOVECache,
     love_cache,
@@ -46,6 +51,8 @@ from gaussx_infer._gp._partial_inverse import (
 from gaussx_infer._gp._prediction_cache import (
     PredictionCache,
     build_prediction_cache,
+    extend_prediction_cache,
+    predict_covariance,
     predict_mean,
     predict_variance,
 )
@@ -60,6 +67,7 @@ from gaussx_infer._gp._vif import vif_predict
 
 
 __all__ = [
+    "BlockLOOResult",
     "LOOResult",
     "LOVECache",
     "PartialInverse",
@@ -68,9 +76,11 @@ __all__ = [
     "collapsed_elbo",
     "combine_experts",
     "extend_partial_inverse",
+    "extend_prediction_cache",
     "gauss_kl",
     "kronecker_mll",
     "kronecker_posterior_predictive",
+    "leave_block_out_cv",
     "leave_one_out_cv",
     "love_cache",
     "love_residual",
@@ -81,6 +91,7 @@ __all__ = [
     "oilmm_back_project",
     "oilmm_project",
     "partial_inverse",
+    "predict_covariance",
     "predict_mean",
     "predict_variance",
     "predictive_variance_sbpv",

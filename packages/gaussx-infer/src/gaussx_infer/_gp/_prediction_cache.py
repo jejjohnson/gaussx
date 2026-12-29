@@ -11,15 +11,18 @@ training inputs, and K_** the prior kernel matrix at the test inputs.
 from __future__ import annotations
 
 import equinox as eqx
+import jax.numpy as jnp
 import lineax as lx
 from jaxtyping import Array, Float
 
-from gaussx_infer._einx import rearrange, reduce
+from gaussx_infer._einx import einsum, rearrange, reduce
 from gaussx_infer._gp._partial_inverse import PartialInverse
+from gaussx_linalg._linalg._cholesky_append import cholesky_append
 from gaussx_linalg._linalg._linalg import solve_columns, solve_rows
+from gaussx_linalg._linalg._symmetrize import symmetrize
 from gaussx_linalg._operators._block_diag import BlockDiag
 from gaussx_linalg._operators._kronecker import Kronecker
-from gaussx_linalg._primitives._cholesky import cholesky
+from gaussx_linalg._primitives._cholesky import cholesky, warn_dense_fallback
 from gaussx_linalg._primitives._solve import solve
 from gaussx_linalg._strategies._base import AbstractSolveStrategy
 from gaussx_linalg._strategies._dense import DenseSolver
@@ -34,6 +37,12 @@ _FACTORABLE = (
     lx.DiagonalLinearOperator,
     Kronecker,
     BlockDiag,
+)
+
+
+_ONLY_ALPHA = (
+    "This PredictionCache holds only alpha; build it with "
+    "build_prediction_cache(operator, y) to predict variances."
 )
 
 
@@ -168,6 +177,16 @@ def predict_mean(
     return K_cross @ cache.alpha
 
 
+def _whitened_cross(
+    factor: lx.AbstractLinearOperator, K_cross: Float[Array, "Nt N"]
+) -> Float[Array, "N Nt"]:
+    """V = L_y⁻¹ K_X*, one column per test input."""
+    # K_X* = K_*Xᵀ
+    cross_covariance_t = rearrange(K_cross, "test sample -> sample test")
+    # V = L_y⁻¹ K_X*
+    return solve_columns(factor, cross_covariance_t)
+
+
 def predict_variance(
     cache: PredictionCache | PartialInverse,
     K_cross: Float[Array, "Nt N"],
@@ -257,10 +276,7 @@ def predict_variance(
         explained = reduce(seen**2, "test kept -> test", "sum")
         return prior_variance - explained
     if cache.factor is not None:
-        # K_X* = K_*Xᵀ
-        cross_covariance_t = rearrange(cross_covariance, "test sample -> sample test")
-        # V = L_y⁻¹ K_X*
-        whitened_cross = solve_columns(cache.factor, cross_covariance_t)
+        whitened_cross = _whitened_cross(cache.factor, cross_covariance)
         # V²
         whitened_cross_squared = whitened_cross**2
         # [K_*X Σ_y⁻¹ K_X*]_mm = ∑_n [V]_nm²
@@ -268,11 +284,7 @@ def predict_variance(
         # σ²_m = [K_**]_mm − ∑_n [V]_nm²
         return prior_variance - explained
     if cache.operator is None:
-        msg = (
-            "This PredictionCache holds only alpha; build it with "
-            "build_prediction_cache(operator, y) to predict variances."
-        )
-        raise ValueError(msg)
+        raise ValueError(_ONLY_ALPHA)
     # K_*X Σ_y⁻¹, one solve per test row
     solved_cross = solve_rows(cache.operator, cross_covariance, solver=solver)
     # k_mX ⊙ Σ_y⁻¹ k_mX
@@ -281,3 +293,168 @@ def predict_variance(
     explained = reduce(products, "test sample -> test", "sum")
     # σ²_m = [K_**]_mm − [K_*X Σ_y⁻¹ K_X*]_mm
     return prior_variance - explained
+
+
+def predict_covariance(
+    cache: PredictionCache | PartialInverse,
+    K_cross: Float[Array, "Nt N"],
+    K_test: Float[Array, "Nt Nt"],
+    *,
+    solver: AbstractSolveStrategy | None = None,
+) -> Float[Array, "Nt Nt"]:
+    """Predictive covariance of a GP between the test inputs.
+
+        Σ_* = K_** − K_*X Σ_y⁻¹ K_X*
+            = K_** − Vᵀ V,   V = L_y⁻¹ K_X*
+
+    Its diagonal is `predict_variance`. The other entries say how the errors
+    at two test inputs move together, which the error of a regional average,
+    of a gradient or of a joint draw depends on. It holds Nt² numbers, so for
+    many test inputs use `predict_variance` or pathwise draws
+    (`matheron_update`).
+
+    Algorithm:
+        1. With a cached factor, whiten ``V = L_y⁻¹ K_X*`` and subtract VᵀV.
+        2. Without one, solve Σ_y⁻¹ k_mX row by row with ``solver``, and take
+           the symmetric part, which an unfinished solve would break.
+        3. With a `PartialInverse` S Sᵀ in place of Σ_y⁻¹, subtract
+           (K_*X S)(K_*X S)ᵀ.
+
+    Args:
+        cache: Prediction cache from `build_prediction_cache`, or a
+            `PartialInverse` from `partial_inverse`.
+        K_cross: Cross-covariance ``K_*X`` between the test inputs and the
+            training inputs.
+        K_test: Prior covariance ``K_**`` between the test inputs.
+        solver: Optional solve strategy for the no-factor path. When
+            ``None``, falls back to structural-dispatch `gaussx_linalg.solve`.
+
+    Returns:
+        The symmetric predictive covariance Σ_*.
+
+    Raises:
+        ValueError: If the cache holds neither a factor nor an operator.
+
+    References:
+        Rasmussen & Williams (2006), *Gaussian Processes for Machine
+        Learning*, eq. 2.24.
+
+    Examples:
+        Two test inputs that both see the first training input:
+
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
+        >>> import gaussx_infer
+        >>> covariance = lx.MatrixLinearOperator(
+        ...     2.0 * jnp.eye(2), lx.positive_semidefinite_tag
+        ... )
+        >>> cache = gaussx_infer.build_prediction_cache(covariance, jnp.ones(2))
+        >>> K_cross = jnp.array([[1.0, 0.0], [1.0, 0.0]])
+        >>> K_test = jnp.array([[1.0, 0.8], [0.8, 1.0]])
+        >>> gaussx_infer.predict_covariance(cache, K_cross, K_test).round(3).tolist()
+        ... # doctest: +ELLIPSIS
+        [[0.5, 0.3...], [0.3..., 0.5]]
+    """
+    if isinstance(cache, PartialInverse):
+        # K_*X S
+        seen = K_cross @ cache.directions
+        # K_** − K_*X S Sᵀ K_X*
+        return K_test - einsum(seen, seen, "i kept, j kept -> i j")
+    if cache.factor is not None:
+        whitened_cross = _whitened_cross(cache.factor, K_cross)
+        # Σ_* = K_** − Vᵀ V
+        return K_test - einsum(
+            whitened_cross, whitened_cross, "sample i, sample j -> i j"
+        )
+    if cache.operator is None:
+        raise ValueError(_ONLY_ALPHA)
+    # K_*X Σ_y⁻¹, one solve per test row
+    solved_cross = solve_rows(cache.operator, K_cross, solver=solver)
+    # K_*X Σ_y⁻¹ K_X*
+    explained = einsum(solved_cross, K_cross, "i sample, j sample -> i j")
+    # Σ_* = K_** − K_*X Σ_y⁻¹ K_X*
+    return K_test - symmetrize(explained)
+
+
+def extend_prediction_cache(
+    cache: PredictionCache,
+    K_cross: Float[Array, "n N"],
+    K_new: Float[Array, "n n"],
+    y_new: Float[Array, " n"],
+) -> PredictionCache:
+    """Add n readings to a prediction cache without factoring again.
+
+        L′ = [L_y 0; B G],   B = K_nX L_y⁻ᵀ,   G Gᵀ = Σ_n − B Bᵀ
+        w₂ = G⁻¹ (y_n − B w),   w = L_yᵀ α,   α′ = L′⁻ᵀ [w; w₂]
+
+    The new factor comes from `cholesky_append` in O(N² n). Every weight in α
+    changes, not only the last n, and one triangular solve gives them. The
+    result equals `build_prediction_cache` on all the readings.
+
+    The arrays grow, so under ``jit`` each new size compiles again. For a
+    loop with a fixed size see `PaddedCholesky`.
+
+    Args:
+        cache: A cache with a factor, from `build_prediction_cache`. Its
+            factor and operator become dense.
+        K_cross: Covariance ``K_nX`` between the new readings (rows) and the
+            old ones.
+        K_new: Covariance Σ_n of the new readings, noise included.
+        y_new: The new targets, less the prior mean if the old ones were.
+
+    Returns:
+        A `PredictionCache` for all N + n readings.
+
+    Raises:
+        ValueError: If the cache has no factor, as after an iterative solve.
+
+    Examples:
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
+        >>> import gaussx_infer
+        >>> A = jnp.array([[4.0, 2.0, 1.0], [2.0, 3.0, 0.5], [1.0, 0.5, 2.0]])
+        >>> y = jnp.array([1.0, -1.0, 2.0])
+        >>> def cache_of(A, y):
+        ...     operator = lx.MatrixLinearOperator(A, lx.positive_semidefinite_tag)
+        ...     return gaussx_infer.build_prediction_cache(operator, y)
+        >>> grown = gaussx_infer.extend_prediction_cache(
+        ...     cache_of(A[:2, :2], y[:2]), A[2:, :2], A[2:, 2:], y[2:]
+        ... )
+        >>> bool(jnp.allclose(grown.alpha, cache_of(A, y).alpha, atol=1e-5))
+        True
+    """
+    if cache.factor is None:
+        msg = (
+            "Only a PredictionCache with a Cholesky factor can be extended; this "
+            "one has none (an iterative solver, or built from alpha alone)."
+        )
+        raise ValueError(msg)
+    if not isinstance(cache.factor, lx.MatrixLinearOperator):
+        warn_dense_fallback(
+            f"extend_prediction_cache forms the dense {type(cache.factor).__name__} "
+            "factor, since a grown one has no such structure. To keep it, call "
+            "build_prediction_cache on the grown operator."
+        )
+    size = cache.alpha.shape[0]
+    # w = L_yᵀ α = L_y⁻¹ y
+    whitened = cache.factor.transpose().mv(cache.alpha)
+    # L′ = [L_y 0; B G]
+    factor = cholesky_append(cache.factor.as_matrix(), K_cross, K_new)
+    rows, corner = factor[size:, :size], factor[size:, size:]
+    # w₂ = G⁻¹ (y_n − B w)
+    corner_operator = lx.MatrixLinearOperator(corner, lx.lower_triangular_tag)
+    whitened_new = solve(corner_operator, y_new - rows @ whitened)
+    factor_operator = lx.MatrixLinearOperator(factor, lx.lower_triangular_tag)
+    # α′ = L′⁻ᵀ [w; w₂]
+    alpha = solve(
+        factor_operator.transpose(), jnp.concatenate([whitened, whitened_new])
+    )
+    operator = None
+    if cache.operator is not None:
+        old = cache.operator.as_matrix()
+        cross_t = rearrange(K_cross, "new old -> old new")
+        operator = lx.MatrixLinearOperator(
+            jnp.block([[old, cross_t], [K_cross, K_new]]),
+            lx.positive_semidefinite_tag,
+        )
+    return PredictionCache(alpha=alpha, operator=operator, factor=factor_operator)

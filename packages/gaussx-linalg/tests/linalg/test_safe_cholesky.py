@@ -1,14 +1,15 @@
 """Tests for safe_cholesky."""
 
+import einx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
 import pytest
 
-from gaussx_linalg import BlockTriDiag, safe_cholesky
+from gaussx_linalg import BlockTriDiag, safe_cholesky, safe_cholesky_with_info
 from gaussx_linalg._einx import einsum
-from gaussx_linalg._testing import random_spd_block_tridiag
+from gaussx_linalg._testing import psd_operator, random_spd_block_tridiag
 
 
 class TestSafeCholesky:
@@ -129,3 +130,95 @@ def test_happy_path_does_not_materialise_structured_operator(monkeypatch):
     monkeypatch.undo()
     assert executed == []
     assert jnp.allclose(einsum(L, L, "i k, j k -> i j"), op.as_matrix(), atol=1e-5)
+
+
+def _smooth(n=200):
+    """A squared-exponential covariance, singular to working precision."""
+    x = jnp.linspace(0.0, 1.0, n)
+    difference = einx.subtract("i, j -> i j", x, x)
+    return jnp.exp(-(difference**2) / 0.02)
+
+
+@pytest.mark.parametrize("scale", [1e-8, 1e-4, 1e4, 1e8])
+def test_jitter_follows_the_scale(scale):
+    """The factor of c A is √c times that of A, whatever the units."""
+    K = _smooth()
+    base, info = safe_cholesky_with_info(psd_operator(K))
+    scaled, scaled_info = safe_cholesky_with_info(psd_operator(scale * K))
+    assert bool(info.converged) and bool(scaled_info.converged)
+    assert info.jitter > 0
+    # Rounding may ask for one more retry at another scale, a factor of 10.
+    ratio = scaled_info.jitter / (scale * info.jitter)
+    assert 0.09 < ratio < 11
+    K_back = einsum(scaled, scaled, "i k, j k -> i j") / scale
+    assert jnp.allclose(
+        K_back, K, atol=2 * max(info.jitter, scaled_info.jitter / scale)
+    )
+    assert base.dtype == K.dtype
+
+
+def test_explicit_jitter_is_absolute():
+    singular = psd_operator(1e3 * (jnp.ones((3, 3)) - 1e-3 * jnp.eye(3)))
+    _, info = safe_cholesky_with_info(
+        singular, initial_jitter=5.0, max_jitter=5.0, max_retries=1
+    )
+    assert jnp.allclose(info.jitter, 5.0)
+    assert bool(info.converged)
+
+
+def test_no_jitter_when_none_is_needed_and_zero_matrix():
+    _, info = safe_cholesky_with_info(psd_operator(jnp.eye(3)))
+    assert info.jitter == 0 and bool(info.converged)
+    L, info = safe_cholesky_with_info(psd_operator(jnp.zeros((3, 3))))
+    assert bool(info.converged) == bool(jnp.all(jnp.isfinite(L)))
+    assert not jnp.isnan(info.jitter)
+
+
+def test_gradient_is_finite_and_right_when_jitter_was_added():
+    """The failed attempts must not leak NaN, and β counts as a constant."""
+    # Fails without jitter, and works with one of the first few.
+    K = jnp.ones((3, 3)) - 3e-6 * jnp.eye(3)
+    weights = jnp.arange(9.0).reshape(3, 3)
+
+    def loss(K):
+        return jnp.sum(weights * safe_cholesky(psd_operator(K)))
+
+    _, info = safe_cholesky_with_info(psd_operator(K))
+    assert info.jitter > 0
+
+    def reference(K):
+        return jnp.sum(weights * jnp.linalg.cholesky(K + info.jitter * jnp.eye(3)))
+
+    got, expected = jax.grad(loss)(K), jax.grad(reference)(K)
+    assert jnp.allclose(got + got.T, expected + expected.T, rtol=1e-2)
+    # and with several failed attempts before the good one
+    retried = jax.grad(
+        lambda K: jnp.sum(safe_cholesky(psd_operator(K), initial_jitter=1e-6))
+    )(K)
+    assert jnp.all(jnp.isfinite(retried))
+
+
+def test_batched_gradient_is_finite_with_one_failing_matrix():
+    """Under vmap a ``cond`` runs both branches, and NaN must not leak."""
+    bad = jnp.ones((3, 3)) - 3e-6 * jnp.eye(3)
+    good = 2 * jnp.eye(3) + 0.1
+
+    def loss(K):
+        return jnp.sum(safe_cholesky(psd_operator(K)))
+
+    batched = jax.grad(lambda Ks: jnp.sum(jax.vmap(loss)(Ks)))(jnp.stack([bad, good]))
+    assert jnp.all(jnp.isfinite(batched))
+    assert jnp.allclose(batched[0], jax.grad(loss)(bad), rtol=1e-3)
+    assert jnp.allclose(batched[1], jax.grad(loss)(good), rtol=1e-3)
+
+
+def test_explicit_first_jitter_beats_the_relative_bound():
+    K = 1e-3 * jnp.array([[1.0, 2.0], [2.0, 1.0]])
+    _, info = safe_cholesky_with_info(psd_operator(K), initial_jitter=2e-3)
+    assert bool(info.converged)
+    assert jnp.allclose(info.jitter, 2e-3)
+
+
+def test_infinite_factor_has_not_converged():
+    _, info = safe_cholesky_with_info(psd_operator(jnp.diag(jnp.array([jnp.inf, 1.0]))))
+    assert not bool(info.converged)

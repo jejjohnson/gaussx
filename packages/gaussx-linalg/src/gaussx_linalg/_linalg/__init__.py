@@ -8,6 +8,7 @@ U and V low-rank factors, and Σ a covariance; each module says which letters
 it uses.
 """
 
+from gaussx_linalg._linalg._cholesky_append import PaddedCholesky, cholesky_append
 from gaussx_linalg._linalg._diag_inv import (
     diag_inv,
     diag_inv_structured,
@@ -35,7 +36,11 @@ from gaussx_linalg._linalg._lyapunov import discrete_lyapunov_solve
 from gaussx_linalg._linalg._mixed_precision import stable_squared_distances
 from gaussx_linalg._linalg._project import project
 from gaussx_linalg._linalg._quadratic import add_jitter, quadratic_form
-from gaussx_linalg._linalg._safe_cholesky import safe_cholesky
+from gaussx_linalg._linalg._safe_cholesky import (
+    SafeCholeskyInfo,
+    safe_cholesky,
+    safe_cholesky_with_info,
+)
 from gaussx_linalg._linalg._schur import conditional_variance, schur_complement
 from gaussx_linalg._linalg._selected_inverse import selected_inverse
 from gaussx_linalg._linalg._symmetrize import symmetrize
@@ -49,8 +54,11 @@ from gaussx_linalg._linalg._woodbury import woodbury_solve
 
 __all__ = [
     "EigenDecomposition",
+    "PaddedCholesky",
+    "SafeCholeskyInfo",
     "UDLDecomposition",
     "add_jitter",
+    "cholesky_append",
     "conditional_variance",
     "cov_transform",
     "diag_conditional_variance",
@@ -65,6 +73,7 @@ __all__ = [
     "project",
     "quadratic_form",
     "safe_cholesky",
+    "safe_cholesky_with_info",
     "sandwich",
     "schur_complement",
     "selected_inverse",
