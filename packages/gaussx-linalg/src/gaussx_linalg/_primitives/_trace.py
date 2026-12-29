@@ -187,8 +187,8 @@ def trace(
     if isinstance(operator, lx.IdentityLinearOperator):
         # tr(I) = N
         return jnp.asarray(operator.in_size(), dtype=operator.in_structure().dtype)
-    if isinstance(operator, lx.DiagonalLinearOperator):
-        # tr(diag(a)) = ∑_i a_i
+    if isinstance(operator, lx.DiagonalLinearOperator | lx.TridiagonalLinearOperator):
+        # tr(A) = ∑_n A_nn
         return jnp.sum(lx.diagonal(operator))
     if isinstance(operator, DiagonalizedOperator):
         # tr(W⁻¹ diag(γ) W) = ∑_i γ_i

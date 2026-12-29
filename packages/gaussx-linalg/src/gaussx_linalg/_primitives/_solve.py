@@ -48,7 +48,12 @@ from gaussx_linalg._operators._sum_kronecker import (
     SumOfKroneckers,
     _sum_of_kroneckers_solve,
 )
-from gaussx_linalg._primitives._cholesky import cholesky, warn_dense_fallback
+from gaussx_linalg._primitives._cholesky import (
+    cholesky,
+    is_tridiagonal,
+    tridiagonal_parts,
+    warn_dense_fallback,
+)
 from gaussx_linalg._primitives._inv import InverseOperator
 
 
@@ -156,6 +161,8 @@ def solve(
         return operator.original.mv(vector)
     if isinstance(operator, lx.DiagonalLinearOperator):
         return _solve_diagonal(operator, vector)
+    if isinstance(operator, lx.TridiagonalLinearOperator) and solver is None:
+        return _solve_tridiagonal(operator, vector)
     if isinstance(operator, DiagonalizedOperator):
         return _solve_diagonalised(operator, vector)
     if isinstance(operator, MaskedOperator) and operator.capacitance is not None:
@@ -951,6 +958,37 @@ def _has_tag(predicate, operator: lx.AbstractLinearOperator) -> bool:
         return False
 
 
+def _solve_tridiagonal(
+    operator: lx.AbstractLinearOperator,
+    vector: Float[Array, " n"],
+) -> Float[Array, " n"]:
+    """Solve A x = b for a tridiagonal A in O(N).
+
+        A_n,n−1 x_n−1 + A_nn x_n + A_n,n+1 x_n+1 = b_n
+
+    JAX's solver picks the elimination: LAPACK's ``gtsv`` with partial
+    pivoting on a CPU. It has numpy semantics for a singular A, where
+    `gaussx_linalg.tridiagonal_solve` raises.
+
+    Args:
+        operator: Operator A that lineax knows to be tridiagonal.
+        vector: Right-hand side b.
+
+    Returns:
+        The solution x, non-finite when A is singular.
+    """
+    diagonal, lower, upper = tridiagonal_parts(operator)
+    dtype = jnp.result_type(diagonal, vector)
+    # the off-diagonals, padded to length N as LAPACK wants them
+    padded_lower = jnp.zeros_like(diagonal, dtype).at[1:].set(lower)
+    padded_upper = jnp.zeros_like(diagonal, dtype).at[:-1].set(upper)
+    column = rearrange(vector.astype(dtype), "n -> n 1")
+    solution = jax.lax.linalg.tridiagonal_solve(
+        padded_lower, diagonal.astype(dtype), padded_upper, column
+    )
+    return rearrange(solution, "n 1 -> n")
+
+
 def _dense_direct_solve(
     operator: lx.AbstractLinearOperator,
     vector: Float[Array, " n"],
@@ -958,6 +996,9 @@ def _dense_direct_solve(
     """Dense direct solve of A x = b with numpy semantics (gh-302).
 
         x = A⁻¹ b,   by A = L Lᵀ (PSD), a triangular solve, or LU
+
+    A tridiagonal operator is never materialised: its three diagonals take
+    an O(N) elimination (gh-1034).
 
     Picks the factorisation `lineax.AutoLinearSolver(well_posed=True)` would,
     but through ``jnp`` / ``jax.scipy``, which return ``nan``/``inf`` for a
@@ -975,12 +1016,15 @@ def _dense_direct_solve(
     Raises:
         ValueError: If A is not square.
     """
-    matrix = operator.as_matrix()
-    if matrix.shape[0] != matrix.shape[1]:
+    shape = operator.out_size(), operator.in_size()
+    if shape[0] != shape[1]:
         raise ValueError(
-            f"solve needs a square operator without a solver, got {matrix.shape}; "
+            f"solve needs a square operator without a solver, got {shape}; "
             "pass e.g. solver=lineax.AutoLinearSolver(well_posed=False)."
         )
+    if is_tridiagonal(operator):
+        return _solve_tridiagonal(operator, vector)
+    matrix = operator.as_matrix()
     if _has_tag(lx.is_diagonal, operator):
         # x_i = b_i / A_ii
         return vector / jnp.diagonal(matrix)

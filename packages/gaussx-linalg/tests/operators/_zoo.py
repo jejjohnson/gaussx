@@ -120,6 +120,13 @@ ZOO: dict[str, Callable[[jax.Array], lx.AbstractLinearOperator]] = {
     "sum_of_kroneckers": lambda k: random_sum_of_kroneckers_pd(k, (2, 3)),
     "sum_kronecker_sqrt": _sum_kronecker_sqrt,
     "toeplitz": lambda k: gaussx_linalg.Toeplitz(_toeplitz_column(5)),
+    # lineax's own, which the primitives eliminate in O(N) (gh-1034)
+    "tridiagonal": lambda k: lx.TaggedLinearOperator(
+        lx.TridiagonalLinearOperator(
+            3.0 + jr.uniform(k, (5,), dtype=_float()), *(-jnp.ones((2, 4), _float()))
+        ),
+        lx.positive_semidefinite_tag,
+    ),
     "toeplitz_cholesky": lambda k: gaussx_linalg.ToeplitzCholesky(_toeplitz_column(4)),
 }
 

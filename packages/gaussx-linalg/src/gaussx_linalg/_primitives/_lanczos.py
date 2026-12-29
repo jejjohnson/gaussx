@@ -239,15 +239,51 @@ def partial_eigh(
         eigenvectors = einsum(basis, small_vectors[:, :count], "n m, m k -> n k")
         # A U, one product per pair
         applied = jax.vmap(matvec, in_axes=1, out_axes=1)(eigenvectors)
-        # A u_j − θ_j u_j
-        residual = applied - einx.multiply("n k, k -> n k", eigenvectors, eigenvalues)
-        residual_norms = jnp.sqrt(reduce(residual**2, "n k -> k", "sum"))
+        residual_norms = pair_residuals(applied, eigenvectors, eigenvalues)
         # ‖A‖₂ ≈ max |θ|
         scale = jnp.max(jnp.abs(ritz_values))
         converged = jnp.all(residual_norms <= rtol * scale)
         depth_used = jnp.asarray(depth, dtype=jnp.int32)
         return eigenvalues, eigenvectors, depth_used, residual_norms, converged
 
+    return with_restarts(attempt, depths)
+
+
+def pair_residuals(
+    applied: Float[Array, "N K"],
+    vectors: Float[Array, "N K"],
+    values: Float[Array, " K"],
+) -> Float[Array, " K"]:
+    """Residual norms ‖y_j − θ_j x_j‖₂ of K computed pairs.
+
+    Args:
+        applied: The products y_j, one per column.
+        vectors: The vectors x_j they should be multiples of.
+        values: The multiples θ_j.
+
+    Returns:
+        The K norms.
+    """
+    # y_j − θ_j x_j
+    residual = applied - einx.multiply("n k, k -> n k", vectors, values)
+    return jnp.sqrt(reduce(residual**2, "n k -> k", "sum"))
+
+
+def with_restarts(attempt: Callable[[int], tuple], depths: tuple[int, ...]) -> tuple:
+    """Run ``attempt`` at the first depth, and deeper while it has not converged.
+
+    With one depth there is no loop, so reverse-mode gradients flow; with
+    several, the restarts run in a ``while_loop``, which supports
+    forward-mode only.
+
+    Args:
+        attempt: Takes a depth and returns a tuple of arrays, whose last
+            entry says whether the run converged.
+        depths: Increasing depths, from `oversampled_depths`.
+
+    Returns:
+        The tuple of the first run that converged, or of the last one.
+    """
     if len(depths) == 1:
         return attempt(depths[0])
     branches = [ft.partial(attempt, depth) for depth in depths]

@@ -158,11 +158,12 @@ branch, fails the test suite.
 | `InterpolatedOperator` | dense | dense | dense | dense | dense | lazy |
 | `KrylovFunction` (from `matrix_function`) | dense | dense | dense | dense | dense | lazy |
 | `InverseOperator` (from `inv`) | one matvec with $\mathbf{A}$ | dense | dense | dense | dense | returns $\mathbf{A}$ |
-| `Tagged` | unwrap + recurse | unwrap + recurse | unwrap + recurse | unwrap + recurse | unwrap + recurse | lazy |
+| `Tridiagonal` (or `lx.tridiagonal_tag`) | O(n) elimination | O(n) elimination | O(n), bidiagonal factor | O(n) | dense | lazy |
+| `Tagged` | unwrap + recurse; no rule inside: dense by the tags | unwrap + recurse; no rule inside: dense by the tags | unwrap + recurse | unwrap + recurse | unwrap + recurse | lazy |
 | `Mul` / `Div` / `Neg` | unwrap + recurse, fix up the scalar | unwrap + recurse, add $\pm n \log\lvert c\rvert$ | $\sqrt{c}$ folded into the factor; `-A` raises | unwrap + recurse, scale | $\sqrt{c}$ folded into the root; `-A` raises | unwrap + recurse, scale by $1/c$ |
 | `Composed` | $\mathbf{B}^{-1}(\mathbf{A}^{-1} \mathbf{b})$ | square factors: sum of logdets; else dense | dense | dense | dense | square factors: $\mathbf{B}^{-1} \mathbf{A}^{-1}$; else lazy |
 | `Add` | two Kronecker terms: eigen reduction; else dense | two Kronecker terms: eigenvalue sum; else dense | dense | sum of the two parts | dense | lazy |
-| Everything else | lineax solver chosen from the tags | `slogdet` | `jax.scipy` Cholesky | dense | dense eigh | lazy `InverseOperator` |
+| Everything else | dense, by the tags: triangular, Cholesky (PSD), else LU | dense, by the tags: triangular $\sum_n \log\lvert A_{nn}\rvert$, Cholesky (PSD), else `slogdet` | `jax.scipy` Cholesky | dense | dense eigh | lazy `InverseOperator` |
 
 Several of the dense cells have an opt-in matrix-free escape hatch backed by
 [matfree](https://github.com/pnkraemer/matfree):

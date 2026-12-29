@@ -27,6 +27,7 @@ Each verb takes any `lineax` operator and picks a rule from its structure, so bu
 | `frobenius_norm(op, *, stochastic=False)` | `‖A‖_F` without densifying a diagonal, block-diagonal or Kronecker operator. |
 | `eig(op, *, rank=None, which="largest", deflate=None, rtol=None, ...)`, `eigvals(...)` | Eigenpairs or eigenvalues; with `rank=` the top, or with `which="smallest"` the bottom, of the spectrum, without forming the operator. |
 | `eig_with_info(op, *, rank, ...)` | The same pairs and an `EigInfo` (depth, residual norms, converged); never raises. |
+| `svd_with_info(op, *, rank, ...)` | The top K triplets and an `SVDInfo`, likewise. |
 | `eigh_generalized(A, B, *, rank=None, which="smallest")` | Solves `A v = λ B v` with `B`-orthonormal eigenvectors. |
 | `svd(op, *, rank=None, method="lanczos")` | `(U, s, Vt)`, truncated to `rank` when given. |
 | `estimate_spectral_bounds(op)` | An estimate of `(λ_min, λ_max)` of a symmetric operator. |
@@ -85,6 +86,7 @@ assert jnp.allclose(R @ R.T, dense, atol=1e-3)
 - For a singular precision, such as a random-walk structure matrix, use `pseudo_logdet`, which takes the log of the non-zero eigenvalues only.
 - Choose an iterative method with `solver=`; the strategies are in the skill `gaussx:solvers-and-preconditioners`.
 - Pass `rank=` to `eig`, `eigvals` and `svd` on a large operator; `svd` without `rank=` computes the full decomposition and needs the dense matrix.
+- `eig(op, rank=K)` and `eigvals(op, rank=K)` raise for an operator that is not tagged symmetric or semidefinite.
 - The bottom of a graph Laplacian's spectrum is clustered: pass `deflate=` with the constant vector and raise `oversample=` (or `max_oversample=` with `rtol=`) until `EigInfo.converged` holds.
 
 ## Goes wrong

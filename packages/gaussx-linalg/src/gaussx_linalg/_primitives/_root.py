@@ -381,7 +381,8 @@ def _eig_root(
         The factor, N × K.
     """
     # A Q_K = Q_K diag(γ_K)
-    eigenvalues, eigenvectors = eig(operator, rank=rank, key=key)
+    symmetric = lx.TaggedLinearOperator(operator, lx.symmetric_tag)
+    eigenvalues, eigenvectors = eig(symmetric, rank=rank, key=key)
     eigenvalues, eigenvectors = _top_real_eigenpairs(eigenvalues, eigenvectors, rank)
     # √γ_K or γ_K^−½
     scales = _root_scales(eigenvalues, inverse=inverse)

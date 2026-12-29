@@ -55,6 +55,8 @@ them.
 | `EigInfo` | `gaussx-linalg` | class | How a partial eigendecomposition ended, from `eig_with_info`. |
 | `eigvals` | `gaussx-linalg` | function | Eigenvalues of A only, with structural dispatch. |
 | `svd` | `gaussx-linalg` | function | Singular value decomposition of A, with structural dispatch. |
+| `svd_with_info` | `gaussx-linalg` | function | The K triplets of `svd`, and how the iteration ended; never raises. |
+| `SVDInfo` | `gaussx-linalg` | class | How a partial SVD ended, from `svd_with_info`. |
 | `frobenius_norm` | `gaussx-linalg` | function | Frobenius norm ‖A‖_F of an operator, with structural dispatch. |
 | `submatrix` | `gaussx-linalg` | function | Sub-matrix A[I, J] of an operator, without forming the full matrix. |
 | `matrix_function` | `gaussx-linalg` | function | Lazy f(A) of a symmetric operator, applied to vectors. |
