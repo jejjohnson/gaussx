@@ -55,7 +55,11 @@ from gaussx_linalg._strategies._base import (
     _lineax_stats,
     _SolveStats,
 )
-from gaussx_linalg._strategies._tolerances import operator_dtype, resolve_tolerance
+from gaussx_linalg._strategies._tolerances import (
+    max_scale,
+    operator_dtype,
+    resolve_tolerance,
+)
 
 
 # Batches whose largest eigenvalue sets the step length
@@ -206,8 +210,7 @@ def stochastic_dual_descent(
             "gaussx_linalg.CGSolver."
         )
     # s = maxₙ |b_n|, so that the squared misses stay in float32's range
-    scale = jax.lax.stop_gradient(jnp.max(jnp.abs(vector)))
-    scale = jnp.where(jnp.isfinite(scale) & (scale > 0.0), scale, 1.0)
+    scale = max_scale(vector)
     target = vector / scale
     columns = jnp.arange(size)
 
@@ -482,17 +485,20 @@ class StochasticDualDescentSolver(AbstractSolveStrategy):
         self,
         operator: lx.AbstractLinearOperator,
         vector: Float[Array, " N"],
+        initial_guess: Float[Array, " N"] | None = None,
     ) -> _SolveStats:
         """`solve`, with the passes made and the verdict.
 
         Args:
             operator: Symmetric positive definite A, N × N.
             vector: Right-hand side b, of length N.
+            initial_guess: First guess x₀, of length N, or ``None`` for zero.
 
         Returns:
             The solution and how the solve ended.
         """
         dtype = operator_dtype(operator, vector)
+        self._refuse_guess(initial_guess)
         rtol = resolve_tolerance(self.rtol, dtype, 1e-2)
         atol = 0.0 if self.atol is None else self.atol
         solver = _DualDescent(

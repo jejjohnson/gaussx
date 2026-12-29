@@ -1,5 +1,6 @@
 """Tests for predict_covariance and extend_prediction_cache."""
 
+import einx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
@@ -121,3 +122,20 @@ class TestExtendPredictionCache:
             predict_variance(full, K_cross, kd),
             atol=1e-4,
         )
+
+
+def test_prediction_cache_takes_a_first_guess():
+    x = jnp.linspace(0.0, 1.0, 40)
+    matrix = jnp.exp(
+        -(einx.subtract("i, j -> i j", x, x) ** 2) / 0.08
+    ) + 0.05 * jnp.eye(40)
+    op = lx.MatrixLinearOperator(matrix, lx.positive_semidefinite_tag)
+    y = jnp.sin(7.0 * x)
+    cold = build_prediction_cache(op, y)
+    # one step is enough only from the solution itself
+    solver = CGSolver(max_steps=2)
+    warm = build_prediction_cache(op, y, solver=solver, initial_guess=cold.alpha)
+    assert jnp.allclose(warm.alpha, cold.alpha, rtol=1e-2, atol=1e-2)
+    # the direct route ignores it
+    direct = build_prediction_cache(op, y, initial_guess=y)
+    assert jnp.allclose(direct.alpha, cold.alpha)

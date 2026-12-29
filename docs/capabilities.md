@@ -1089,7 +1089,7 @@ added here, not inline in one caller.
 | `gaussx_linalg._deprecation` | gaussx's own deprecation warning category and helper (gh-332). | `GaussxDeprecationWarning`, `warn_deprecated` |
 | `gaussx_linalg._operators._utils` | Lineax structure functions shared by every gaussx operator A. | `_ShapedDiagonal`, `diagonal_like`, `lineax_diagonal`, `_square_components`, `lineax_conj`, `register_lineax_structure_functions`, `_identity` |
 | `gaussx_linalg._strategies._dispatch` | Route x = A⁻¹ b and log \|det A\| through a strategy, or structural dispatch. | `dispatch_solve`, `dispatch_logdet` |
-| `gaussx_linalg._strategies._tolerances` | Dtype-aware default tolerances for the iterative strategies (gh-327). | `operator_dtype`, `resolve_tolerance`, `rhs_scaling` |
+| `gaussx_linalg._strategies._tolerances` | Dtype-aware default tolerances for the iterative strategies (gh-327). | `operator_dtype`, `resolve_tolerance`, `max_scale`, `rhs_scaling` |
 | `gaussx_linalg._strategies._lineax` | Adapter from a lineax solver to a gaussx solve strategy (gh-376). | `LineaxSolver`, `as_solve_strategy` |
 | `gaussx_infer._gaussians._utils` | Reshaping helpers that unflatten the batch and sample axes of distributions. | `_axis_names`, `_reshape_batch`, `_reshape_series`, `_reshape_samples`, `_unflatten_sample_axis` |
 | `gaussx_infer._ssm._utils` | Shared helpers for the SSM recipes. | `_materialise`, `_matvec`, `_as_operator`, `_right_matmul_transpose`, `_left_matmul`, `_innovation_covariance`, `_masked_obs_inputs`, `_is_operator_input`, `_normalise_tv_inputs`, `_transition_stack` |

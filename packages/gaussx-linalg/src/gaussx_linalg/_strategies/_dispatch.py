@@ -24,6 +24,8 @@ def dispatch_solve(
     operator: lx.AbstractLinearOperator,
     vector: Float[Array, " n"],
     solver: AbstractSolveStrategy | lx.AbstractLinearSolver | None = None,
+    *,
+    initial_guess: Float[Array, " n"] | None = None,
 ) -> Float[Array, " n"]:
     """Solve A x = b with ``solver``, or with structural dispatch.
 
@@ -34,12 +36,15 @@ def dispatch_solve(
         vector: Right-hand side b, of length N.
         solver: Solve strategy, or a lineax solver (wrapped in
             `gaussx_linalg.LineaxSolver`). ``None`` uses `gaussx_linalg.solve`.
+        initial_guess: First guess x₀ for an iterative ``solver``. Structural
+            dispatch ignores it.
 
     Returns:
         Solution x, of length N.
 
     Raises:
         TypeError: If ``solver`` is neither a strategy nor a lineax solver.
+        ValueError: If ``solver`` cannot use ``initial_guess``.
 
     Examples:
         Structural dispatch, a strategy and a lineax solver agree:
@@ -61,6 +66,8 @@ def dispatch_solve(
     """
     solver = as_solve_strategy(solver)
     if solver is not None:
+        if initial_guess is not None:
+            return solver._solve_with_stats(operator, vector, initial_guess).value
         return solver.solve(operator, vector)
 
     return solve(operator, vector)

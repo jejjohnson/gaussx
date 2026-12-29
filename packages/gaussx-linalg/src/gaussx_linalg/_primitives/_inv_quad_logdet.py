@@ -13,6 +13,7 @@ P ≈ A is an optional log-determinant preconditioner.
 
 from __future__ import annotations
 
+import dataclasses
 import functools as ft
 
 import einx
@@ -53,6 +54,7 @@ def inv_quad_logdet(
     reduce_inv_quad: bool = True,
     logdet_preconditioner: lx.AbstractLinearOperator | None = None,
     key: jax.Array | None = None,
+    probe_rtol: float | None = None,
 ) -> tuple[Float[Array, " *C"], Float[Array, ""]]:
     """Joint inverse-quadratic and log-determinant via shared BBMM CG.
 
@@ -78,9 +80,14 @@ def inv_quad_logdet(
     `gaussx_linalg.KeyedSolver` around a `gaussx_linalg.BBMMSolver` takes the shared
     pass too, with its key.
 
-    The right-hand-side columns run to the strategy's ``rtol`` and the
-    probe columns to numerical breakdown, so ``rtol`` controls the accuracy
-    of the quadratic form only.
+    The right-hand-side columns run to the strategy's ``rtol``. The probe
+    columns run to numerical breakdown, or to ``probe_rtol`` when it is set.
+    The probes only feed a random estimate, so digits far below its spread
+    are wasted: ``probe_rtol=1e-3`` typically needs a third of the products
+    for the same log-determinant. The value converges about twice as fast
+    as the probes' residual, but the gradient reads their solves and
+    converges only as fast as the residual, so stay at 1e-3 or below when
+    you differentiate.
 
     Algorithm:
         1. If ``strategy`` is ``None`` and A has an exact structural
@@ -123,6 +130,9 @@ def inv_quad_logdet(
             `gaussx_linalg.KeyedSolver`'s key when there is one, else
             ``PRNGKey(strategy.seed)``. Ignored by the other paths, whose
             strategies take their own key.
+        probe_rtol: Relative residual at which the probe columns of the
+            shared pass stop, instead of ``strategy.probe_rtol``. ``None``
+            uses the strategy's. Ignored by the other paths.
 
     Returns:
         Tuple ``(inv_quad, logdet)``. ``inv_quad`` is a scalar when
@@ -210,6 +220,8 @@ def inv_quad_logdet(
         strategy = strategy.strategy
 
     if isinstance(strategy, BBMMSolver):
+        if probe_rtol is not None:
+            strategy = dataclasses.replace(strategy, probe_rtol=probe_rtol)
         preconditioner = _shared_preconditioner(strategy, logdet_preconditioner)
         # The pass holds P fixed, including the copy the strategy carries:
         # only its first argument may carry a tangent.
@@ -518,7 +530,7 @@ def _shared_work_core(
            strategy's preconditioner, z^(i) ~ 𝒩(0, P) from its ``sample``
            and w_i = z^(i)ᵀ P⁻¹ z^(i) from the pass's first step).
         2. Run mBCG on [B ∣ z^(1) … z^(N_probe)], the B columns to CG's
-           tolerance and the probes to numerical breakdown.
+           tolerance and the probes to ``probe_rtol``.
         3. Score b_cᵀ A⁻¹ b_c; raise if a B column used the whole budget.
         4. Turn each probe's CG coefficients into its Lanczos tridiagonal
            T^(i) and average the Gauss quadratures of log.
@@ -557,16 +569,18 @@ def _shared_work_core(
         apply_inverse = _preconditioner_inverse(preconditioner)
 
     # The right-hand sides only need CG's own tolerance; the probes carry the
-    # log-determinant, so they run until numerical breakdown to keep as much
-    # of the Lanczos tridiagonal as the arithmetic supports.
+    # log-determinant, so unless `probe_rtol` stops them earlier they run
+    # until numerical breakdown to keep as much of the Lanczos tridiagonal as
+    # the arithmetic supports (gh-1036).
     # The mBCG floors are relative, so they take BBMM's dtype-aware relative
     # tolerance (gh-327): 1e-4 in float64, as before, and 1e-3 in float32.
     eps = jnp.finfo(dtype).eps
     rhs_tol = resolve_tolerance(strategy.rtol, dtype, 1e-4)
+    probe_tol = eps if strategy.probe_rtol is None else max(strategy.probe_rtol, eps)
     floors = jnp.concatenate(
         [
             jnp.full((num_rhs,), rhs_tol**2, dtype=dtype),
-            jnp.full((strategy.num_probes,), eps**2, dtype=dtype),
+            jnp.full((strategy.num_probes,), probe_tol**2, dtype=dtype),
         ]
     )
 
