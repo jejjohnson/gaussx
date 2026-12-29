@@ -8,6 +8,7 @@ import jax.random as jr
 import lineax as lx
 import pytest
 
+import gaussx_linalg
 from gaussx_linalg import BlockDiag, Kronecker, eig, eigvals
 from gaussx_linalg._einx import einsum
 from gaussx_linalg._testing import random_pd_matrix, tree_allclose
@@ -264,3 +265,30 @@ def test_eig_rank_dense_full_rank_is_exact():
     vals, vecs = eig(op, rank=6)
     assert tree_allclose(jnp.sort(vals), jnp.linalg.eigvalsh(mat))
     assert tree_allclose(einsum(vecs * vals, vecs, "i k, j k -> i j"), mat)
+
+
+# rank= on an operator that is not known to be symmetric (gh-1031)
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda A: gaussx_linalg.eigvals(A, rank=1),
+        lambda A: gaussx_linalg.eig(A, rank=1),
+        lambda A: gaussx_linalg.eig(A, rank=1, method="randomized"),
+        lambda A: gaussx_linalg.eig_with_info(A, rank=1),
+    ],
+)
+def test_partial_eig_refuses_a_rotation(call):
+    # eigenvalues ±i, which no symmetric method can return
+    rotation = jnp.array([[0.0, -1.0], [1.0, 0.0]])
+    with pytest.raises(ValueError, match="symmetric_tag"):
+        call(lx.MatrixLinearOperator(rotation))
+    call(lx.MatrixLinearOperator(jnp.eye(2), lx.symmetric_tag))
+
+
+def test_lanczos_root_needs_no_symmetric_tag():
+    """`root_decomposition` already asks for an SPD operator."""
+    M = jnp.diag(jnp.arange(1.0, 7.0))
+    root = gaussx_linalg.root_decomposition(
+        lx.MatrixLinearOperator(M), rank=6, method="lanczos"
+    )
+    assert jnp.allclose(root.root @ root.root.T, M, atol=1e-3)

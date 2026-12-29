@@ -20,11 +20,14 @@ import jax
 import jax.numpy as jnp
 import jax.scipy.linalg
 import lineax as lx
+from jaxtyping import Array, Float
 
+from gaussx_linalg._einx import rearrange
 from gaussx_linalg._operators._block_diag import BlockDiag
 from gaussx_linalg._operators._block_tridiag import BlockTriDiag, LowerBlockTriDiag
 from gaussx_linalg._operators._diagonalised import DiagonalizedOperator
 from gaussx_linalg._operators._kronecker import Kronecker
+from gaussx_linalg._operators._low_rank_update import _safe_query
 from gaussx_linalg._operators._sparse import SparseOperator
 from gaussx_linalg._operators._sum_kronecker import SumOfKroneckers
 from gaussx_linalg._operators._utils import diagonal_like
@@ -184,14 +187,81 @@ def cholesky(
             "with S S^T = A in O(n log n), which is enough for sampling."
         )
         return _cholesky_dense(operator)
+    if isinstance(operator, lx.TridiagonalLinearOperator):
+        return _cholesky_tridiagonal(operator)
     if isinstance(operator, lx.TaggedLinearOperator):
+        if is_tridiagonal(operator):
+            return _cholesky_tridiagonal(operator)
         return cholesky(operator.operator)
     if isinstance(
         operator, lx.MulLinearOperator | lx.DivLinearOperator | lx.NegLinearOperator
     ):
         # chol(c A) = √c chol(A)
         return scaled_root(operator, cholesky, _cholesky_dense, "cholesky")
+    if is_tridiagonal(operator):
+        return _cholesky_tridiagonal(operator)
     return _cholesky_dense(operator)
+
+
+def is_tridiagonal(operator: lx.AbstractLinearOperator) -> bool:
+    """Whether A can be handed to an O(N) tridiagonal elimination.
+
+    lineax has to know both that A is tridiagonal and how to read its
+    diagonals; a gaussx operator with a tridiagonal tag fails the second.
+
+    Args:
+        operator: The operator A.
+
+    Returns:
+        ``True`` for a non-empty tridiagonal A that is not merely diagonal.
+    """
+    if not _safe_query(lx.is_tridiagonal, operator) or operator.in_size() == 0:
+        return False
+    if _safe_query(lx.is_diagonal, operator):
+        return False
+    try:
+        jax.eval_shape(lambda: lx.tridiagonal(operator))
+    except NotImplementedError:
+        return False
+    return True
+
+
+def tridiagonal_parts(
+    operator: lx.AbstractLinearOperator,
+) -> tuple[Float[Array, " N"], Float[Array, " N-1"], Float[Array, " N-1"]]:
+    """The three diagonals of a tridiagonal A, in A's own dtype.
+
+    `lineax.tridiagonal` fills the diagonals it knows to be zero or one in
+    JAX's default dtype, which would promote a float32 sum such as T + c I.
+
+    Args:
+        operator: Operator A for which `is_tridiagonal` holds.
+
+    Returns:
+        Tuple ``(diagonal, lower, upper)`` of A_nn, A_n+1,n and A_n,n+1.
+    """
+    dtype = jnp.result_type(*jax.tree.leaves(operator.out_structure()))
+    diagonal, lower, upper = lx.tridiagonal(operator)
+    return diagonal.astype(dtype), lower.astype(dtype), upper.astype(dtype)
+
+
+def _cholesky_tridiagonal(operator: lx.AbstractLinearOperator) -> LowerBlockTriDiag:
+    """Bidiagonal Cholesky factor of a tridiagonal A in O(N) (gh-1034).
+
+        L_nn² = A_nn − L_n,n−1²,   L_n,n−1 = A_n,n−1 / L_n−1,n−1
+
+    Args:
+        operator: Positive-definite operator A that lineax knows to be
+            tridiagonal; its lower triangle is read.
+
+    Returns:
+        The factor L, as a `LowerBlockTriDiag` with 1 × 1 blocks.
+    """
+    diagonal, lower, _ = tridiagonal_parts(operator)
+    blocks = BlockTriDiag(
+        rearrange(diagonal, "n -> n 1 1"), rearrange(lower, "n -> n 1 1")
+    )
+    return _cholesky_block_tridiag(blocks)
 
 
 def _cholesky_diagonal(
