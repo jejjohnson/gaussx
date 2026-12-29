@@ -954,8 +954,11 @@ def test_a_step_that_is_not_positive_moves_nothing(noise_kind, mode, step_size):
             particles, obs_members, observation, obs_noise, dt=step_size, **kwargs
         )
 
-    assert jnp.array_equal(update(obs_particles), particles)
-    gradient = jax.grad(lambda obs_members: jnp.sum(update(obs_members)))(obs_particles)
+    # jitted: op by op this compiles for longer than a unit test may take
+    assert jnp.array_equal(jax.jit(update)(obs_particles), particles)
+    gradient = jax.jit(jax.grad(lambda members: jnp.sum(update(members))))(
+        obs_particles
+    )
     assert jnp.array_equal(gradient, jnp.zeros_like(gradient))
 
 
