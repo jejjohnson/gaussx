@@ -48,8 +48,13 @@ from gaussx_linalg._operators._sum_kronecker import (
     SumOfKroneckers,
     _sum_of_kroneckers_eigen,
 )
-from gaussx_linalg._primitives._cholesky import cholesky, warn_dense_fallback
-from gaussx_linalg._primitives._solve import _low_rank_capacitance
+from gaussx_linalg._primitives._cholesky import (
+    cholesky,
+    is_tridiagonal,
+    tridiagonal_parts,
+    warn_dense_fallback,
+)
+from gaussx_linalg._primitives._solve import _has_tag, _low_rank_capacitance
 
 
 if TYPE_CHECKING:
@@ -143,6 +148,8 @@ def logdet(operator: lx.AbstractLinearOperator) -> Float[Array, ""]:
         return jnp.zeros((), dtype=operator.in_structure().dtype)
     if isinstance(operator, lx.DiagonalLinearOperator):
         return _logdet_diagonal(operator)
+    if isinstance(operator, lx.TridiagonalLinearOperator):
+        return _logdet_tridiagonal(operator)
     if isinstance(operator, DiagonalizedOperator):
         return _logdet_diagonalised(operator)
     if isinstance(operator, BlockDiag):
@@ -171,7 +178,7 @@ def logdet(operator: lx.AbstractLinearOperator) -> Float[Array, ""]:
     if isinstance(operator, SparseOperator):
         return _logdet_sparse(operator)
     if isinstance(operator, lx.TaggedLinearOperator):
-        return logdet(operator.operator)
+        return _logdet_tagged(operator)
     if isinstance(operator, lx.MulLinearOperator):
         size = operator.out_size()
         # log ∣det(c A)∣ = N log ∣c∣ + log ∣det A∣
@@ -241,7 +248,7 @@ def _has_structural_logdet(operator: lx.AbstractLinearOperator) -> bool:
         | lx.DivLinearOperator
         | lx.NegLinearOperator,
     ):
-        return _has_structural_logdet(operator.operator)
+        return is_tridiagonal(operator) or _has_structural_logdet(operator.operator)
     if isinstance(operator, lx.ComposedLinearOperator):
         first, second = operator.operator1, operator.operator2
         return (
@@ -250,17 +257,130 @@ def _has_structural_logdet(operator: lx.AbstractLinearOperator) -> bool:
             and _has_structural_logdet(first)
             and _has_structural_logdet(second)
         )
-    return False
+    return is_tridiagonal(operator)
 
 
-def _logdet_sparse(operator: SparseOperator) -> Float[Array, ""]:
+def _logdet_tagged(operator: lx.TaggedLinearOperator) -> Float[Array, ""]:
+    """Log-determinant of a tagged operator, without losing its tags (gh-1033).
+
+    The wrapped operator's own rule comes first. Without one the dense
+    fallback gets the wrapper, whose positive semidefinite tag makes it a
+    Cholesky: the factorisation `solve` uses, which XLA then runs once.
+
+    Args:
+        operator: Tagged operator around A.
+
+    Returns:
+        The scalar log ∣det A∣.
+    """
+    inner = operator.operator
+    if _has_structural_logdet(inner) or _is_square_product(inner):
+        # Forming A B for a Cholesky would square the condition number of B Bᵀ.
+        return logdet(inner)
+    if isinstance(inner, SparseOperator) and _has_tag(
+        lx.is_positive_semidefinite, inner
+    ):
+        return _logdet_sparse(inner)
+    tags_help = (
+        _has_tag(lx.is_positive_semidefinite, operator)
+        or _has_tag(lx.is_lower_triangular, operator)
+        or _has_tag(lx.is_upper_triangular, operator)
+        or is_tridiagonal(operator)
+    )
+    if tags_help:
+        if isinstance(inner, SumOfKroneckers):
+            _warn_sum_of_kroneckers_logdet()
+        return _logdet_dense(operator)
+    return logdet(inner)
+
+
+def _is_square_product(operator: lx.AbstractLinearOperator) -> bool:
+    """Whether A is a product of square factors, up to tags and scalars.
+
+    Args:
+        operator: The operator A.
+
+    Returns:
+        ``True`` when `logdet` adds the log-determinants of A's factors.
+    """
+    while isinstance(
+        operator,
+        lx.TaggedLinearOperator
+        | lx.MulLinearOperator
+        | lx.DivLinearOperator
+        | lx.NegLinearOperator,
+    ):
+        operator = operator.operator
+    return isinstance(operator, lx.ComposedLinearOperator) and (
+        operator.operator1.in_size() == operator.operator1.out_size()
+    )
+
+
+def _warn_sum_of_kroneckers_logdet() -> None:
+    """Warn that log ∣det A∣ of a sum of Kronecker products is dense."""
+    warn_dense_fallback(
+        "logdet(SumOfKroneckers) has no closed form here (three or more "
+        "terms, or no positive-definite anchor) and materialises the "
+        "operator; SLQLogdet estimates it matrix-free."
+    )
+
+
+def _logdet_tridiagonal(operator: lx.AbstractLinearOperator) -> Float[Array, ""]:
+    """Log-determinant of a tridiagonal A by elimination, in O(N) (gh-1034).
+
+        log ∣det A∣ = ∑_n log ∣d_n∣,   d_n+1 = A_n+1,n+1 − (A_n+1,n / d_n) A_n,n+1
+
+    Rows n and n + 1 are swapped when ∣A_n+1,n∣ > ∣d_n∣ (partial pivoting, as
+    in LAPACK's ``gttrf``), which fills in one more entry. A is divided by
+    its largest entry c first, log ∣det A∣ = N log c + log ∣det(A / c)∣: the
+    derivative of a / d holds d⁻², which overflows for a tiny A.
+
+    Args:
+        operator: Operator A that lineax knows to be tridiagonal.
+
+    Returns:
+        The scalar log ∣det A∣, −∞ when A is singular.
+    """
+    diagonal, lower, upper = tridiagonal_parts(operator)
+    dtype = diagonal.dtype
+    size = diagonal.shape[0]
+    # c = max ∣A_ij∣, or 1 for A = 0
+    entries = jax.lax.stop_gradient(jnp.concatenate([diagonal, lower, upper]))
+    largest = jnp.max(jnp.abs(entries))
+    largest = jnp.where(largest == 0, 1, largest)
+    diagonal, lower, upper = diagonal / largest, lower / largest, upper / largest
+    # A_n,n+1, with a zero after the last column
+    padded_upper = jnp.zeros(size, dtype).at[:-1].set(upper)
+
+    def step(row, inputs):
+        # ``row``: columns n and n + 1 of the row being eliminated
+        below = jnp.stack(inputs)
+        above = jnp.append(row, jnp.zeros((), dtype))
+        swap = jnp.abs(below[0]) > jnp.abs(above[0])
+        pivot_row = jnp.where(swap, below, above)
+        other_row = jnp.where(swap, above, below)
+        pivot = pivot_row[0]
+        # a zero pivot has nothing below it: the matrix is singular
+        safe_pivot = jnp.where(pivot == 0, 1.0, pivot)
+        next_row = other_row[1:] - other_row[0] / safe_pivot * pivot_row[1:]
+        return next_row, pivot
+
+    first = jnp.stack([diagonal[0], padded_upper[0]])
+    rows = (lower, diagonal[1:], padded_upper[1:])
+    last, pivots = jax.lax.scan(step, first, rows)
+    # ∑_n log ∣d_n∣
+    scaled = jnp.sum(jnp.log(jnp.abs(pivots))) + jnp.log(jnp.abs(last[0]))
+    return size * jnp.log(largest) + scaled
+
+
+def _logdet_sparse(operator: lx.AbstractLinearOperator) -> Float[Array, ""]:
     """`SLQLogdet` when large and PSD (`AutoSolver` threshold), dense otherwise.
 
     The SLQ estimate uses the strategy's default fixed key. The exact sparse
     Cholesky path is the `SparseCholeskySolver` strategy, passed explicitly.
 
     Args:
-        operator: Sparse operator A.
+        operator: `SparseOperator` A, or a tagged wrapper of one.
 
     Returns:
         The scalar log ∣det A∣, estimated when A is large and PSD.
@@ -399,11 +519,7 @@ def _logdet_sum_of_kroneckers(operator: SumOfKroneckers) -> Float[Array, ""]:
     """
     factorization = _sum_of_kroneckers_eigen(operator)
     if factorization is None:
-        warn_dense_fallback(
-            "logdet(SumOfKroneckers) has no closed form here (three or more "
-            "terms, or no positive-definite anchor) and materialises the "
-            "operator; SLQLogdet estimates it matrix-free."
-        )
+        _warn_sum_of_kroneckers_logdet()
         return _logdet_dense(operator)
     return factorization.logdet()
 
@@ -515,39 +631,33 @@ def _logdet_block_bidiagonal(
 
 
 def _logdet_dense(operator: lx.AbstractLinearOperator) -> Float[Array, ""]:
-    """Dense log-determinant: Cholesky for a PSD operator, else ``slogdet``.
+    """Log-determinant from the tags of an operator with no rule of its own.
 
-        log det A = 2 ∑_i log L_ii (PSD),   log ∣det A∣ by LU otherwise
+        ∑_n log ∣A_nn∣ (triangular),   2 ∑_i log L_ii (PSD),   else by LU
+
+    A tridiagonal A is eliminated in O(N) without materialising it.
 
     Args:
-        operator: The operator A, materialised here.
+        operator: The operator A, materialised unless it is tridiagonal.
 
     Returns:
         The scalar log ∣det A∣, non-finite when A is singular.
     """
+    if is_tridiagonal(operator):
+        return _logdet_tridiagonal(operator)
     matrix = operator.as_matrix()
-    if _is_psd(operator):
+    if _has_tag(lx.is_lower_triangular, operator) or _has_tag(
+        lx.is_upper_triangular, operator
+    ):
+        # ∑_n log ∣A_nn∣, which is 0 for a unit diagonal
+        return jnp.sum(jnp.log(jnp.abs(jnp.diagonal(matrix))))
+    if _has_tag(lx.is_positive_semidefinite, operator):
         # A Cholesky is half an LU. A singular PSD matrix gives nan here (as
         # numpyro does), not slogdet's -inf: non-finite either way (gh-329).
         return _cholesky_logdet(jnp.linalg.cholesky(matrix))
     # log ∣det A∣ by LU
     _, log_abs_det = jnp.linalg.slogdet(matrix)
     return log_abs_det
-
-
-def _is_psd(operator: lx.AbstractLinearOperator) -> bool:
-    """``lx.is_positive_semidefinite``, False where lineax does not know.
-
-    Args:
-        operator: The operator to test.
-
-    Returns:
-        Whether A is known to be positive semi-definite.
-    """
-    try:
-        return bool(lx.is_positive_semidefinite(operator))
-    except NotImplementedError:
-        return False
 
 
 def _cholesky_logdet(factor: Float[Array, "N N"]) -> Float[Array, ""]:
@@ -580,7 +690,9 @@ def _dense_psd_matrix(
     inner = operator
     while isinstance(inner, lx.TaggedLinearOperator):
         inner = inner.operator
-    if not isinstance(inner, lx.MatrixLinearOperator) or not _is_psd(operator):
+    if not isinstance(inner, lx.MatrixLinearOperator) or not _has_tag(
+        lx.is_positive_semidefinite, operator
+    ):
         return None
     return inner.matrix
 

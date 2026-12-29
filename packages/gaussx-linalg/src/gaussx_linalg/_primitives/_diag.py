@@ -151,7 +151,7 @@ def diag(
     if isinstance(operator, lx.IdentityLinearOperator):
         # diag(I) = 1
         return jnp.ones(operator.in_size(), dtype=operator.in_structure().dtype)
-    if isinstance(operator, lx.DiagonalLinearOperator):
+    if isinstance(operator, lx.DiagonalLinearOperator | lx.TridiagonalLinearOperator):
         return lx.diagonal(operator)
     if isinstance(operator, BlockDiag):
         # diag(blockdiag(A_1, …, A_D)) = [diag(A_1); …; diag(A_D)]

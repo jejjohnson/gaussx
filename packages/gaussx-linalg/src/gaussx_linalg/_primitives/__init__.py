@@ -43,7 +43,7 @@ from gaussx_linalg._primitives._sqrt_matmul import (
     sqrt_matmul,
 )
 from gaussx_linalg._primitives._submatrix import submatrix
-from gaussx_linalg._primitives._svd import svd
+from gaussx_linalg._primitives._svd import SVDInfo, svd, svd_with_info
 from gaussx_linalg._primitives._trace import trace, trace_and_diag, trace_with_info
 
 
@@ -53,6 +53,7 @@ __all__ = [
     "EstimateInfo",
     "InverseOperator",
     "RootDecomposition",
+    "SVDInfo",
     "SqrtOperator",
     "SumOfKroneckersSqrt",
     "cholesky",
@@ -80,6 +81,7 @@ __all__ = [
     "sqrt_matmul",
     "submatrix",
     "svd",
+    "svd_with_info",
     "trace",
     "trace_and_diag",
     "trace_with_info",

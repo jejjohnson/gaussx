@@ -157,7 +157,9 @@ def eig(
     Raises:
         ValueError: If ``method`` or ``which`` is invalid, ``"randomized"``
             is used without ``rank``, with ``which="smallest"`` or with
-            ``deflate``, or ``deflate`` is given without ``rank``.
+            ``deflate``, ``deflate`` is given without ``rank``, or ``rank``
+            is given for an unstructured A that is not tagged symmetric or
+            semidefinite.
 
     Examples:
         A Kronecker product of diagonals, from its factors' spectra:
@@ -257,7 +259,8 @@ def eig_with_info(
         (N × K) and an `EigInfo`.
 
     Raises:
-        ValueError: If ``which`` is invalid.
+        ValueError: If ``which`` is invalid, or an unstructured A is not
+            tagged symmetric or semidefinite.
 
     Examples:
         >>> import jax.numpy as jnp
@@ -383,6 +386,7 @@ def _eig(
         eigenvalues, eigenvectors = eigenvalues[indices], eigenvectors[:, indices]
         return eigenvalues, eigenvectors, _exact_info(eigenvalues)
     if rank is not None:
+        _require_symmetric(operator, symmetric)
         if method == "randomized":
             eigenvalues, eigenvectors = randomized_eigh(operator, rank, key=key)
             return eigenvalues, eigenvectors, None
@@ -500,7 +504,9 @@ def eigvals(
         The eigenvalues γ, of length K.
 
     Raises:
-        ValueError: If ``which`` is invalid or ``deflate`` has no ``rank``.
+        ValueError: If ``which`` is invalid, ``deflate`` has no ``rank``, or
+            ``rank`` is given for an unstructured A that is not tagged
+            symmetric or semidefinite.
 
     Examples:
         A Kronecker sum has the pairwise sums of its factors' eigenvalues:
@@ -570,6 +576,7 @@ def _eigvals(
         indices = _order(structured, rank, options.which)
         return structured[indices], None
     if rank is not None:
+        _require_symmetric(operator, symmetric)
         eigenvalues, _, info = _eig_partial(operator, rank, key, options)
         return eigenvalues, info
     return _eigvals_dense(operator, symmetric=symmetric), None
@@ -850,6 +857,29 @@ def _is_real_symmetric(operator: lx.AbstractLinearOperator) -> bool:
         jnp.issubdtype(leaf.dtype, jnp.complexfloating)
         for leaf in jax.tree_util.tree_leaves(structures)
     )
+
+
+def _require_symmetric(operator: lx.AbstractLinearOperator, symmetric: bool) -> None:
+    """Refuse a partial eigendecomposition of an A not known to be symmetric.
+
+    Lanczos and `randomized_eigh` project onto a symmetric matrix, so on any
+    other A they return real numbers that are not eigenvalues (gh-1031).
+
+    Args:
+        operator: The square operator A.
+        symmetric: Whether an enclosing tag marked A as real symmetric.
+
+    Raises:
+        ValueError: If A is not known to be symmetric.
+    """
+    if not (symmetric or _is_real_symmetric(operator)):
+        raise ValueError(
+            "eig and eigvals with rank= need a symmetric operator, and this "
+            f"{type(operator).__name__} is not tagged symmetric. If it is, say so: "
+            "lx.TaggedLinearOperator(operator, lx.symmetric_tag), or "
+            "lx.MatrixLinearOperator(matrix, lx.symmetric_tag). Otherwise leave "
+            "rank out, which decomposes the whole matrix."
+        )
 
 
 def _eig_dense(

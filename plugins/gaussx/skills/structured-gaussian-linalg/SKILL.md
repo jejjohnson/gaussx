@@ -105,7 +105,7 @@ Open the one the task needs; do not read them all.
 | ⓪ structure | [GMRF precisions](shelf/gmrf.md) | SPDE, random-walk, AR1, Besag and BYM2 precision builders | 10 |
 | ⓪ structure | [Vecchia approximation](shelf/vecchia.md) | each point conditioned on a few earlier ones: order, neighbours, factors, sparse precision | 7 |
 | ⓪ structure | [Inducing points plus neighbours](shelf/vif.md) | a low rank for the large scale and a few neighbours for what it leaves (VIF, full-scale) | 5 |
-| ① primitive | [Solves and factorisations](shelf/solves.md) | `solve`, `logdet`, `cholesky`, `sqrt`, `inv`, `diag`, `trace`, `eig`, `svd` and the root decompositions | 33 |
+| ① primitive | [Solves and factorisations](shelf/solves.md) | `solve`, `logdet`, `cholesky`, `sqrt`, `inv`, `diag`, `trace`, `eig`, `svd` and the root decompositions | 35 |
 | ① primitive | [Linear-algebra identities](shelf/identities.md) | Woodbury, Schur complements, Lyapunov, tridiagonal solves, selected inverse | 26 |
 <!-- shelf:end -->
 
