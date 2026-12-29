@@ -132,19 +132,21 @@ class KeyedSolver(AbstractSolverStrategy):
         self,
         operator: lx.AbstractLinearOperator,
         vector: Float[Array, " n"],
+        initial_guess: Float[Array, " n"] | None = None,
     ) -> _SolveStats:
         """`solve`, with the stats of the wrapped strategy.
 
         Args:
             operator: Linear operator A, N × N.
             vector: Right-hand side b, of length N.
+            initial_guess: First guess x₀, of length N, or ``None`` for zero.
 
         Returns:
             The solution and how the solve ended.
         """
         if not isinstance(self.strategy, AbstractSolveStrategy):
-            return super()._solve_with_stats(operator, vector)
-        return self.strategy._solve_with_stats(operator, vector)
+            return super()._solve_with_stats(operator, vector, initial_guess)
+        return self.strategy._solve_with_stats(operator, vector, initial_guess)
 
     def logdet(
         self,

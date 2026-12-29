@@ -149,6 +149,7 @@ class AbstractSolveStrategy(eqx.Module):
         self,
         operator: lx.AbstractLinearOperator,
         vector: Float[Array, " n"],
+        initial_guess: Float[Array, " n"] | None = None,
     ) -> _SolveStats:
         """`solve`, with its step count, verdict and tolerances.
 
@@ -158,10 +159,12 @@ class AbstractSolveStrategy(eqx.Module):
         Args:
             operator: Linear operator A, N × N.
             vector: Right-hand side b, of length N.
+            initial_guess: First guess x₀, of length N, or ``None`` for zero.
 
         Returns:
             The solution and how the solve ended.
         """
+        self._refuse_guess(initial_guess)
         rtol, atol = _default_tolerances(operator, vector)
         return _SolveStats(
             self.solve(operator, vector),
@@ -170,6 +173,21 @@ class AbstractSolveStrategy(eqx.Module):
             rtol,
             atol,
         )
+
+    def _refuse_guess(self, initial_guess: Float[Array, " n"] | None) -> None:
+        """Raise when a strategy that cannot use a first guess gets one.
+
+        Args:
+            initial_guess: The first guess x₀, or ``None``.
+
+        Raises:
+            ValueError: If x₀ is given.
+        """
+        if initial_guess is not None:
+            raise ValueError(
+                f"{type(self).__name__} cannot start from an `initial_guess`; "
+                "use CGSolver, PreconditionedCGSolver, BBMMSolver or MINRESSolver."
+            )
 
     def with_preconditioner(
         self, preconditioner: AbstractPreconditioner

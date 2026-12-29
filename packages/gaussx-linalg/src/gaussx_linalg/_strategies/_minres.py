@@ -34,9 +34,15 @@ from gaussx_linalg._strategies._base import (
     AbstractSolverStrategy,
     _lineax_stats,
     _SolveStats,
+    stop_gradient,
 )
+from gaussx_linalg._strategies._rescaled_cg import first_guess, usable_guess
 from gaussx_linalg._strategies._slq_logdet import IndefiniteSLQLogdet
-from gaussx_linalg._strategies._tolerances import operator_dtype, resolve_tolerance
+from gaussx_linalg._strategies._tolerances import (
+    max_scale,
+    operator_dtype,
+    resolve_tolerance,
+)
 
 
 def _minres_solve(
@@ -44,8 +50,9 @@ def _minres_solve(
     vector: Float[Array, " N"],
     *,
     rtol: float = 1e-5,
-    atol: float = 1e-5,
+    atol: float | Float[Array, ""] = 1e-5,
     max_steps: int = 1000,
+    reference_norm: Float[Array, ""] | None = None,
 ) -> tuple[Float[Array, " N"], Int[Array, ""], Bool[Array, ""]]:
     """Solve A x = b by MINRES for a symmetric A.
 
@@ -74,6 +81,9 @@ def _minres_solve(
         rtol: Relative tolerance tol_rel on the residual norm.
         atol: Absolute tolerance tol_abs on the residual norm.
         max_steps: Maximum number of steps j.
+        reference_norm: The norm that ``rtol`` multiplies; ``None`` uses
+            ‖b‖₂. A solve for a correction passes the norm of the original
+            right-hand side.
 
     Returns:
         Tuple ``(solution, num_steps, converged)`` holding x_j, the number
@@ -106,8 +116,10 @@ def _minres_solve(
     zeros = jnp.zeros(size, dtype=dtype)
     one = jnp.ones((), dtype=dtype)
     zero = jnp.zeros((), dtype=dtype)
+    if reference_norm is None:
+        reference_norm = rhs_norm
     # tol = tol_abs + tol_rel ‖b‖₂
-    tolerance = jnp.asarray(atol + rtol * rhs_norm, dtype=dtype)
+    tolerance = jnp.asarray(atol + rtol * reference_norm, dtype=dtype)
 
     # (x_j−1, v_j−1, v_j, w_j−2, w_j−1, c_j−1, s_j−1, c_j, s_j, φ̄_j, β_j, j − 1)
     init_state = (
@@ -265,25 +277,47 @@ class _MINRES(lx.AbstractLinearSolver):
     ) -> tuple[Float[Array, " n"], lx.RESULTS, dict[str, Any]]:
         """Solve A x = b by MINRES and report convergence to lineax.
 
-            x = A⁻¹ b
+            x = x₀ + A⁻¹ (b − A x₀)
+
+        The tolerance stays relative to ‖b‖₂, not to ‖b − A x₀‖₂.
 
         Args:
             state: The linearised operator A from `init`.
             vector: Right-hand side b, of length N.
-            options: Unused lineax options.
+            options: lineax options, with the first guess x₀ under ``"y0"``
+                (zero without one, or when zero is the better start).
 
         Returns:
             Tuple ``(solution, result, stats)``: x, lineax's success or
             ``max_steps_reached`` flag, and the steps taken and allowed.
         """
-        del options
+        # MINRES is linear in b, so s only keeps ‖b / s‖₂ away from underflow
+        # and overflow, for a b (or a cotangent) of any size.
+        scale = max_scale(vector) if vector.size else jnp.ones((), vector.dtype)
+        # b / s
+        vector = vector / scale
+        guess = options.get("y0")
+        residual = vector
+        if guess is not None:
+            # x₀ / s
+            guess = guess / scale
+            guess = usable_guess(guess, vector - state.mv(guess), vector)
+            # b − A x₀
+            residual = vector - state.mv(guess)
+        # δ = A⁻¹ (b − A x₀)
         solution, num_steps, converged = _minres_solve(
             state.mv,
-            vector,
+            residual,
             rtol=self.rtol,
-            atol=self.atol,
+            atol=self.atol / scale,
             max_steps=self.max_steps,
+            reference_norm=jnp.linalg.norm(vector),
         )
+        if guess is not None:
+            # x = x₀ + δ
+            solution = guess + solution
+        # x = s y
+        solution = scale * solution
         result = lx.RESULTS.where(
             converged, lx.RESULTS.successful, lx.RESULTS.max_steps_reached
         )
@@ -294,12 +328,14 @@ class _MINRES(lx.AbstractLinearSolver):
 
         Args:
             state: The linearised operator A.
-            options: lineax options, passed through.
+            options: lineax options, dropped: a first guess for A x = b
+                means nothing to the transposed solve.
 
         Returns:
             Tuple ``(state, options)`` for Aᵀ.
         """
-        return state.transpose(), options
+        del options
+        return state.transpose(), {}
 
     def conj(self, state: lx.AbstractLinearOperator, options: dict[str, Any]):
         """The state for solving with the complex conjugate of A.
@@ -342,7 +378,8 @@ class MINRESSolver(AbstractSolverStrategy):
     Attributes:
         rtol: Relative tolerance tol_rel. ``None``: 1e-5 in float64, 1e-3 in
             float32 (gh-327).
-        atol: Absolute tolerance tol_abs. ``None``: 1e-5 in every dtype.
+        atol: Absolute tolerance tol_abs. ``None``: 0, so the test is
+            relative to ‖b‖₂ whatever the size of b (gh-1030).
         max_steps: Maximum number of MINRES steps j.
         shift: Diagonal shift σ, so the system is (A + σ I) x = b.
         num_probes: Number of SLQ probe vectors N_probe.
@@ -402,7 +439,7 @@ class MINRESSolver(AbstractSolverStrategy):
             x = (A + σ I)⁻¹ b
 
         Algorithm:
-            1. Resolve tol_rel for the dtype; tol_abs defaults to 1e-5.
+            1. Resolve tol_rel for the dtype; tol_abs defaults to 0.
             2. Shift A by σ I when σ ≠ 0, keeping its symmetric tag.
             3. Run `_minres_solve` through `lineax.linear_solve`, raising at
                ``max_steps`` when ``throw`` is set.
@@ -424,19 +461,21 @@ class MINRESSolver(AbstractSolverStrategy):
         self,
         operator: lx.AbstractLinearOperator,
         vector: Float[Array, " n"],
+        initial_guess: Float[Array, " n"] | None = None,
     ) -> _SolveStats:
         """`solve`, with lineax's step count and verdict.
 
         Args:
             operator: Symmetric, possibly indefinite, operator A, N × N.
             vector: Right-hand side b, of length N.
+            initial_guess: First guess x₀, of length N, or ``None`` for zero.
 
         Returns:
             The solution and how the solve ended.
         """
         dtype = operator_dtype(operator, vector)
         rtol = resolve_tolerance(self.rtol, dtype, 1e-5)
-        atol = 1e-5 if self.atol is None else self.atol
+        atol = 0.0 if self.atol is None else self.atol
         solver = _MINRES(
             rtol=rtol,
             atol=atol,
@@ -449,8 +488,22 @@ class MINRESSolver(AbstractSolverStrategy):
             if lx.is_symmetric(operator):
                 shifted = lx.TaggedLinearOperator(shifted, lx.symmetric_tag)
             operator = shifted
-        solution = lx.linear_solve(operator, vector, solver, throw=self.throw)
-        return _lineax_stats(solution, solution.value, rtol, atol, None)
+        options = {}
+        if initial_guess is not None:
+            # x does not depend on x₀, only the iteration count does
+            options["y0"] = first_guess(initial_guess, vector)
+        solution = lx.linear_solve(
+            operator, vector, solver, options=options, throw=self.throw
+        )
+        stats = _lineax_stats(solution, solution.value, rtol, atol, None)
+        # `SolveInfo` checks maxₙ |r_n| ≤ tol_abs + tol_rel maxₙ |b_n|, but MINRES
+        # stops on ‖r‖₂ ≤ tol_abs + tol_rel ‖b‖₂: report that bound.
+        # jnp, not einx: a zero-length b has no maximum
+        scale = max_scale(vector) if vector.size else 1.0
+        # ‖b‖₂ − maxₙ |b_n|, on b / s so that the squares stay in range
+        scaled = vector / scale
+        excess = jnp.linalg.norm(scaled) - jnp.max(jnp.abs(scaled), initial=0.0)
+        return stats._replace(atol=atol + stop_gradient(rtol * scale * excess))
 
     def logdet(
         self,

@@ -59,7 +59,8 @@ def _lanczos(
     steps are padded with β = 0 and α = 1, a decoupled identity block that
     carries no quadrature weight. Every division and square root is
     double-``where`` guarded, so reverse mode through the breakdown is
-    finite instead of 0 · ∞ = NaN.
+    finite instead of 0 · ∞ = NaN. The product is checkpointed, so the
+    backward pass keeps O(N k) numbers and no table of the entries of A.
 
     Algorithm:
         1. Store v_j as row j of the basis V and form
@@ -87,12 +88,19 @@ def _lanczos(
     sqrt_eps = jnp.sqrt(jnp.finfo(dtype).eps)
     zero = jnp.zeros((), dtype=dtype)
 
+    # A matrix-free operator recomputes its N × N entries in every step, and
+    # reverse mode through the scan would store them all: checkpoint the
+    # product, for one more per step on the way back (gh-1018).
+    @jax.checkpoint
+    def product(vector, *parameters):
+        return matvec(vector, *parameters)
+
     def step(carry, j):
         basis, lanczos_vector, previous_vector, beta, broken, scale = carry
         # row j of V is v_j
         basis = basis.at[j].set(lanczos_vector)
         # A v_j
-        operator_vector = matvec(lanczos_vector, *parameters)
+        operator_vector = product(lanczos_vector, *parameters)
         # w = A v_j − β_j v_j−1
         krylov_residual = operator_vector - beta * previous_vector
         # α_j = v_jᵀ w

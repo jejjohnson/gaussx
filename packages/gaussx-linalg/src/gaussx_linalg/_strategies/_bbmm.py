@@ -26,6 +26,7 @@ from gaussx_linalg._strategies._base import (
     raise_two_preconditioners,
 )
 from gaussx_linalg._strategies._cg import preconditioner_options
+from gaussx_linalg._strategies._rescaled_cg import RescaledCG, first_guess
 from gaussx_linalg._strategies._slq_logdet import SLQLogdet
 from gaussx_linalg._strategies._tolerances import (
     operator_dtype,
@@ -80,9 +81,9 @@ class BBMMSolver(AbstractSolverStrategy):
     Attributes:
         rtol: Relative tolerance tol_rel. ``None``: 1e-4 in float64, 1e-3
             in float32 (gh-327).
-        atol: Absolute tolerance tol_abs. ``None``: 1e-4 in float64; in
-            float32, √eps maxₙ |b_n|, relative to the right-hand side (the
-            solve runs on b / maxₙ |b_n|; gh-639).
+        atol: Absolute tolerance tol_abs. ``None``: relative to the right-hand side,
+            1e-4 maxₙ |b_n| in float64 and √eps maxₙ |b_n| in float32 (the
+            solve runs on b / maxₙ |b_n|; gh-639, gh-1030).
         max_steps: Maximum number of CG steps j.
         lanczos_order: Number of Lanczos steps, the order of T^(i).
         num_probes: Number of probe vectors N_probe.
@@ -93,6 +94,13 @@ class BBMMSolver(AbstractSolverStrategy):
         preconditioner: Optional preconditioner, used by the solve and by
             the shared pass (see **Preconditioner**). Its gradient is
             stopped.
+        probe_rtol: Relative residual at which the probes z^(i) stop in the
+            shared pass of `gaussx_linalg.inv_quad_logdet`. ``None`` runs them
+            to numerical breakdown; 1e-3 saves about two thirds of the
+            products on a kernel matrix.
+
+    Raises:
+        ValueError: If ``probe_rtol`` is not in [0, 1).
 
     Examples:
         A solve, and an SLQ estimate that is exact on a diagonal:
@@ -137,6 +145,7 @@ class BBMMSolver(AbstractSolverStrategy):
     seed: int = eqx.field(static=True, default=0)
     throw: bool = eqx.field(static=True, default=True)
     preconditioner: AbstractPreconditioner | None = None
+    probe_rtol: float | None = eqx.field(static=True, default=None)
 
     def __init__(
         self,
@@ -149,7 +158,13 @@ class BBMMSolver(AbstractSolverStrategy):
         seed: int = 0,
         throw: bool = True,
         preconditioner: AbstractPreconditioner | None = None,
+        probe_rtol: float | None = None,
     ) -> None:
+        if probe_rtol is not None and not 0.0 <= probe_rtol < 1.0:
+            raise ValueError(
+                f"BBMMSolver needs 0 <= probe_rtol < 1, got {probe_rtol}: the "
+                "probes start at a relative residual of 1."
+            )
         self.rtol = rtol
         self.atol = atol
         self.max_steps = max_steps
@@ -158,6 +173,7 @@ class BBMMSolver(AbstractSolverStrategy):
         self.seed = seed
         self.throw = throw
         self.preconditioner = preconditioner
+        self.probe_rtol = probe_rtol
 
     def solve(
         self,
@@ -169,9 +185,8 @@ class BBMMSolver(AbstractSolverStrategy):
             x = A⁻¹ b
 
         Algorithm:
-            1. Resolve tol_rel and tol_abs for the dtype; below float64 with
-               the default ``atol``, rescale to A y = b / s with
-               s = maxₙ |b_n|.
+            1. Resolve tol_rel and tol_abs for the dtype; with the default
+               ``atol``, rescale to A y = b / s with s = maxₙ |b_n|.
             2. Build M⁻¹ from ``preconditioner``, with its gradient stopped.
             3. Run lineax CG to |r_j,n| ≤ tol_abs + tol_rel |b_n|, raising
                at ``max_steps`` when ``throw`` is set.
@@ -194,12 +209,14 @@ class BBMMSolver(AbstractSolverStrategy):
         self,
         operator: lx.AbstractLinearOperator,
         vector: Float[Array, " n"],
+        initial_guess: Float[Array, " n"] | None = None,
     ) -> _SolveStats:
         """`solve`, with lineax's step count and verdict.
 
         Args:
             operator: Symmetric positive-definite operator A, N × N.
             vector: Right-hand side b, of length N.
+            initial_guess: First guess x₀, of length N, or ``None`` for zero.
 
         Returns:
             The solution and how the solve ended.
@@ -207,22 +224,21 @@ class BBMMSolver(AbstractSolverStrategy):
         dtype = operator_dtype(operator, vector)
         # tol_abs and s = maxₙ |b_n| (s is None: no rescaling)
         atol, scale = rhs_scaling(self.atol, dtype, 1e-4, vector)
-        # b / s
-        rhs = vector if scale is None else vector / scale
         rtol = resolve_tolerance(self.rtol, dtype, 1e-4)
-        solver = lx.CG(
-            rtol=rtol,
-            atol=atol,
-            max_steps=self.max_steps,
-        )
+        cg = lx.CG(rtol=rtol, atol=atol, max_steps=self.max_steps)
         options = preconditioner_options(self.preconditioner, operator)
-        # y = A⁻¹ (b / s)
+        if initial_guess is not None:
+            # x does not depend on x₀, only the iteration count does
+            options["y0"] = first_guess(initial_guess, vector)
+        # x = s A⁻¹ (b / s)
         solution = lx.linear_solve(
-            operator, rhs, solver, options=options, throw=self.throw
+            operator,
+            vector,
+            RescaledCG(cg, rescale=scale is not None),
+            options=options,
+            throw=self.throw,
         )
-        # x = s y
-        value = solution.value if scale is None else solution.value * scale
-        return _lineax_stats(solution, value, rtol, atol, scale)
+        return _lineax_stats(solution, solution.value, rtol, atol, scale)
 
     def with_preconditioner(self, preconditioner: AbstractPreconditioner) -> BBMMSolver:
         """A copy whose solve uses ``preconditioner``.

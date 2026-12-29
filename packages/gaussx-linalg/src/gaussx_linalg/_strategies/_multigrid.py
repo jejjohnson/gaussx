@@ -469,12 +469,14 @@ class MultigridSolver(AbstractSolveStrategy):
         self,
         operator: lx.AbstractLinearOperator,
         vector: Float[Array, " n"],
+        initial_guess: Float[Array, " n"] | None = None,
     ) -> _SolveStats:
         """`solve`, with the step count and verdict of its CG.
 
         Args:
             operator: The symmetric (positive or negative) definite A.
             vector: Right-hand side b, of length N.
+            initial_guess: First guess x₀, of length N, or ``None`` for zero.
 
         Returns:
             The solution and how the solve ended.
@@ -486,7 +488,7 @@ class MultigridSolver(AbstractSolveStrategy):
             preconditioner=self.as_preconditioner(),
             throw=self.throw,
         )
-        stats = cg._solve_with_stats(operator, vector)
+        stats = cg._solve_with_stats(operator, vector, initial_guess)
         return stats._replace(value=_project_out(stats.value, self.null_space))
 
     def cycles(self, vector: Float[Array, " n"], n_cycles: int) -> Float[Array, " n"]:

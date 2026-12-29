@@ -146,6 +146,7 @@ def linear_solve(
     *,
     solver: AbstractSolveStrategy | lx.AbstractLinearSolver | None = None,
     preconditioner: PreconditionerLike | None = None,
+    initial_guess: Float[Array, " n"] | None = None,
 ) -> Float[Array, " n"]:
     """Solve A x = b through the unified front door.
 
@@ -190,6 +191,15 @@ def linear_solve(
             ignores it). Other strategies raise ``ValueError``, and so
             does a strategy that already carries a preconditioner: before
             gh-881 the new one silently replaced it.
+        initial_guess: First guess x₀, of length N, such as the solution of
+            the previous step of a fit. `CGSolver`, `PreconditionedCGSolver`,
+            `BBMMSolver`, `MINRESSolver` and the strategies that wrap them
+            then solve A δ = b − A x₀ and return x₀ + δ, stopping relative to
+            b as before. It saves an additive number of steps, about
+            log(‖b‖ / ‖b − A x₀‖) of them, so it helps most at loose
+            tolerances (Lin et al., 2024). A guess worse than zero is
+            dropped, a direct solve picked by `AutoSolver` ignores it, and it
+            carries no gradient.
 
     Returns:
         The solution x, of length N.
@@ -198,11 +208,12 @@ def linear_solve(
         TypeError: If ``operator`` or ``preconditioner`` has an unsupported
             type.
         ValueError: If no default solver fits A, or ``solver`` cannot take
-            a preconditioner.
+            a preconditioner or a first guess.
 
     Examples:
         A PSD system with the default solver and with a preconditioned CG:
 
+        >>> import jax
         >>> import jax.numpy as jnp
         >>> import lineax as lx
         >>> import gaussx_linalg
@@ -221,6 +232,20 @@ def linear_solve(
         >>> bool(jnp.allclose(x_cg, x, atol=1e-3))
         True
 
+        A fitting loop that starts each solve from the last solution:
+
+        >>> def step(x, noise):
+        ...     noisy = lx.MatrixLinearOperator(
+        ...         matrix + noise * jnp.eye(2), lx.positive_semidefinite_tag
+        ...     )
+        ...     x = gaussx_linalg.linear_solve(
+        ...         noisy, b, solver=gaussx_linalg.CGSolver(), initial_guess=x
+        ...     )
+        ...     return x, b @ x
+        >>> _, quadratics = jax.lax.scan(step, x, jnp.array([0.1, 0.11, 0.12]))
+        >>> quadratics.shape
+        (3,)
+
         A non-symmetric operator needs an explicit solver:
 
         >>> gaussx_linalg.linear_solve(
@@ -229,8 +254,16 @@ def linear_solve(
         Traceback (most recent call last):
         ...
         ValueError: Could not infer a default solver for a non-symmetric operator.
+
+    References:
+        Lin, J. A., Padhy, S., Mlodozeniec, B., Antorán, J., &
+        Hernández-Lobato, J. M. (2024). Improving linear system solvers for
+        hyperparameter optimisation in iterative Gaussian processes.
+        *Proc. NeurIPS*. https://arxiv.org/abs/2405.18457
     """
     op, rhs, strategy = _prepare(operator, vector, solver, preconditioner)
+    if initial_guess is not None:
+        return strategy._solve_with_stats(op, rhs, initial_guess).value
     return strategy.solve(op, rhs)
 
 
@@ -261,6 +294,7 @@ def linear_solve_with_info(
     *,
     solver: AbstractSolveStrategy | lx.AbstractLinearSolver | None = None,
     preconditioner: PreconditionerLike | None = None,
+    initial_guess: Float[Array, " n"] | None = None,
 ) -> tuple[Float[Array, " n"], SolveInfo]:
     """Solve A x = b as `linear_solve` does, and report how the solve ended.
 
@@ -286,6 +320,7 @@ def linear_solve_with_info(
         vector: Right-hand side b, of length N.
         solver: Solve strategy, or a lineax solver, as in `linear_solve`.
         preconditioner: Optional preconditioner, as in `linear_solve`.
+        initial_guess: First guess x₀, as in `linear_solve`.
 
     Returns:
         The solution x, of length N, and its `SolveInfo`.
@@ -294,7 +329,7 @@ def linear_solve_with_info(
         TypeError: If ``operator`` or ``preconditioner`` has an unsupported
             type.
         ValueError: If no default solver fits A, or ``solver`` cannot take
-            a preconditioner.
+            a preconditioner or a first guess.
 
     Examples:
         Too few CG steps are reported instead of raised:
@@ -317,7 +352,7 @@ def linear_solve_with_info(
         (True, True)
     """
     op, rhs, strategy = _prepare(operator, vector, solver, preconditioner)
-    stats = _without_throw(strategy)._solve_with_stats(op, rhs)
+    stats = _without_throw(strategy)._solve_with_stats(op, rhs, initial_guess)
     # r = b − A x
     residual = rhs - op.mv(stats.value)
     bound = stats.atol + stats.rtol * jnp.max(jnp.abs(rhs))
