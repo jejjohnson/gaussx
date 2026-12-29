@@ -7,27 +7,28 @@ r_j = b − A x_j is within tolerance. lineax's CG checks every entry,
 
 with the absolute and relative tolerances tol_abs (``atol``) and tol_rel
 (``rtol``). The iterative strategies leave both as ``None`` by default and
-resolve them here, at solve time, from the operator's dtype. Float64 keeps
-the historical constants. In float32, tol_rel = 1e-5 is out of reach once
-the condition number κ passes about 1e3: CG then runs out of steps, or
-breaks down, and returns an iterate worse than zero. On a κ = 1e4 system
-float32 CG converges at 1e-3 (432 steps) but not at √eps ≈ 3.5e-4, with eps the
-machine epsilon, so 1e-3 is the float32 default.
+resolve them here, at solve time, from the operator's dtype. In float32,
+tol_rel = 1e-5 is out of reach once the condition number κ passes about 1e3: CG
+then runs out of steps, or breaks down, and returns an iterate worse than zero.
+On a κ = 1e4 system float32 CG converges at 1e-3 (432 steps) but not at √eps ≈
+3.5e-4, with eps the machine epsilon, so 1e-3 is the float32 default.
 
 Absolute tolerances are not relaxed to a constant: that would declare the
 zero iterate converged for any right-hand side smaller than it (e.g.
-‖b‖ = 1e-4 with tol_abs = 1e-3). But an entry with b_n ≈ 0 must reach
-tol_abs itself, and a fixed 1e-5 sits at float32's rounding floor for a
-right-hand side of order one: whether CG converges then depends on the CPU's
-instruction set (gh-639). So below float64, with the default ``atol``, the
-CG strategies solve the rescaled system A y = b / s with s = maxₙ |b_n| and
-tol_abs = √eps, and return x = s y (`rhs_scaling`). The effective absolute
-tolerance is √eps maxₙ |b_n|: relative to b, so the zero iterate is never
-accepted for a nonzero b however small. The solver's own tolerances stay
-constants, so no tangent reaches the lineax solver and its implicit
-derivative solves use the same fixed tol_abs. s carries no gradient (it only
-changes the iteration count); a zero or non-finite b uses s = 1, the
-unscaled solve.
+‖b‖ = 1e-4 with tol_abs = 1e-3). A fixed small constant has the same fault
+for a smaller b, in float64 too: data in small units, or the cotangent of a
+small loss, got a poor solve reported as converged (gh-1030). And in float32
+1e-5 sits at the rounding floor for a right-hand side of order one: whether
+CG converges then depends on the CPU's instruction set (gh-639). So with the
+default ``atol`` the CG strategies solve the rescaled system A y = b / s with
+s = maxₙ |b_n| and tol_abs = √eps (each strategy's own constant in float64),
+and return x = s y (`rhs_scaling`). The effective absolute tolerance is
+tol_abs maxₙ |b_n|: relative to b, so the zero iterate is never accepted for
+a nonzero b however small. The rescaling happens inside the lineax solver
+(`RescaledCG` in ``_rescaled_cg.py``), so the implicit derivative solves are
+rescaled by their own right-hand side; the tolerances stay constants, so no
+tangent reaches the solver. A zero or non-finite b uses s = 1, the unscaled
+solve.
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ from jax.typing import DTypeLike
 
 
 # Default tolerance by the component width of the dtype, in bytes. Float64
-# uses each strategy's own historical default.
+# uses each strategy's own default.
 _LOW_PRECISION_TOLERANCE = {4: 1e-3, 2: 1e-2}
 
 
@@ -129,6 +130,30 @@ def resolve_tolerance(
     return max(float64_default, low_precision_tolerance)
 
 
+def max_scale(vector: jax.Array) -> jax.Array:
+    """The scale s of a right-hand side, with its gradient stopped.
+
+        s = maxₙ |b_n|
+
+    Args:
+        vector: The right-hand side b, not empty.
+
+    Returns:
+        s, or 1 for a zero or non-finite b.
+
+    Examples:
+        >>> import jax.numpy as jnp
+        >>> from gaussx_linalg._strategies._tolerances import max_scale
+        >>> float(max_scale(jnp.array([0.5, -2.0]))), float(max_scale(jnp.zeros(2)))
+        (2.0, 1.0)
+    """
+    # s only changes the iteration count, so it carries no gradient
+    scale = jax.lax.stop_gradient(jnp.max(jnp.abs(vector)))
+    is_usable = jnp.isfinite(scale) & (scale > 0)
+    # s = 1 for a zero or non-finite b
+    return jnp.where(is_usable, scale, jnp.ones_like(scale))
+
+
 def rhs_scaling(
     value: float | None,
     dtype: DTypeLike,
@@ -137,7 +162,7 @@ def rhs_scaling(
 ) -> tuple[float, jax.Array | None]:
     """The absolute tolerance, and the right-hand-side scale to solve with.
 
-        s = maxₙ |b_n|,   A y = b / s,   x = s y,   tol_abs = √eps
+        s = maxₙ |b_n|,   A y = b / s,   x = s y
 
     Args:
         value: An absolute tolerance tol_abs the user set, or ``None`` for
@@ -147,10 +172,10 @@ def rhs_scaling(
         vector: The right-hand side b.
 
     Returns:
-        ``(atol, None)`` when ``value`` is set, the solve runs in float64 or
-        b is empty: solve A x = b with that tol_abs. Otherwise
-        ``(√eps, s)`` with s = maxₙ |b_n| (gradient stopped; 1 for a zero
-        or non-finite b): solve A y = b / s and return x = s y (gh-639).
+        ``(atol, None)`` when ``value`` is set or b is empty: solve A x = b
+        with that tol_abs. Otherwise ``(tol_abs, s)`` with s = maxₙ |b_n|
+        (`max_scale`) and tol_abs the default in float64 and √eps below it:
+        solve A y = b / s and return x = s y (gh-639, gh-1030).
 
     Examples:
         A float32 right-hand side is scaled by its largest entry:
@@ -172,19 +197,10 @@ def rhs_scaling(
     """
     if value is not None:
         return value, None
-    leaves = jax.tree.leaves(vector)
-    if jnp.finfo(dtype).bits >= 64 or any(leaf.size == 0 for leaf in leaves):
+    if vector.size == 0:
         return float64_default, None
-    # maxₙ |b_n| per leaf
-    leaf_maxima = [jnp.max(jnp.abs(leaf)) for leaf in leaves]
-    # s = maxₙ |b_n|
-    scale = max(leaf_maxima)
-    # s only changes the iteration count, so it carries no gradient
-    scale = jax.lax.stop_gradient(scale)
-    is_usable = jnp.isfinite(scale) & (scale > 0)
-    # s = 1 for a zero or non-finite b
-    scale = jnp.where(is_usable, scale, jnp.ones_like(scale))
-    machine_epsilon = float(jnp.finfo(dtype).eps)
+    scale = max_scale(vector)
+    if jnp.finfo(dtype).bits >= 64:
+        return float64_default, scale
     # tol_abs = √eps
-    scaled_atol = math.sqrt(machine_epsilon)
-    return scaled_atol, scale
+    return math.sqrt(float(jnp.finfo(dtype).eps)), scale

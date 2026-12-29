@@ -89,13 +89,15 @@ part, $\mathrm{tr}(\mathbf{A}) = \mathrm{tr}(\mathbf{Q}^\top \mathbf{A} \mathbf{
 structured solves / Lanczos; `eig`, `eigvals`, and `svd` take an optional `rank`
 for partial (Krylov) decompositions.
 
-The Lanczos path of `eig` and `eigvals` returns the K largest or, with `which="smallest"`, the K smallest eigenpairs of a symmetric operator from a Krylov depth of K plus `oversample`. A breakdown, where the Krylov space becomes invariant, restarts from a fresh orthogonal vector, so a depth of N is exact. `deflate` excludes known eigenvectors (the constant vector of a connected graph Laplacian), `rtol` makes a run whose residuals $\Vert \mathbf{A} \mathbf{u}_j - \theta_j \mathbf{u}_j \Vert_2$ exceed $\mathrm{rtol} \cdot \Vert \mathbf{A} \Vert_2$ raise, and `max_oversample` doubles the extra depth until they pass. `eig_with_info` returns the same pairs with an `EigInfo` (the depth used, the residuals, whether they passed) and never raises.
+The Lanczos path of `eig` and `eigvals` returns the K largest or, with `which="smallest"`, the K smallest eigenpairs of a symmetric operator from a Krylov depth of K plus `oversample`. A breakdown, where the Krylov space becomes invariant, restarts from a fresh orthogonal vector, so a depth of N is exact. `deflate` excludes known eigenvectors (the constant vector of a connected graph Laplacian), `rtol` makes a run whose residuals $\Vert \mathbf{A} \mathbf{u}_j - \theta_j \mathbf{u}_j \Vert_2$ exceed $\mathrm{rtol} \cdot \Vert \mathbf{A} \Vert_2$ raise, and `max_oversample` doubles the extra depth until they pass. `eig_with_info` returns the same pairs with an `EigInfo` (the depth used, the residuals, whether they passed) and never raises. An operator without structure must be tagged symmetric or semidefinite to use `rank`; anything else raises.
+
+`svd` with `rank` works the same way on any operator: `oversample`, `max_oversample` and `rtol` set the depth and the check, and `svd_with_info` returns the triplets with an `SVDInfo`.
 
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [inv, sqrt, eig, eig_with_info, EigInfo, eigvals, svd, frobenius_norm, submatrix]
+      members: [inv, sqrt, eig, eig_with_info, EigInfo, eigvals, svd, svd_with_info, SVDInfo, frobenius_norm, submatrix]
 
 `matrix_function(fn, A)` is $f(\mathbf{A}) = \mathbf{Q}\,\mathrm{diag}(f(\boldsymbol{\gamma}))\,\mathbf{Q}^\top$ for a symmetric $\mathbf{A}$, applied lazily: a diagonal $\mathbf{A}$ stays diagonal, a `BlockDiag` goes block by block, an operator with a factored eigenbasis (`KroneckerSum`, a symmetric `Kronecker`, `DiagonalizedOperator`) becomes a `SpectralFunction`, and anything else symmetric becomes a `KrylovFunction`, which applies $f(\mathbf{A})\mathbf{v} \approx \lVert\mathbf{v}\rVert_2 \mathbf{V}_m f(\mathbf{T}_m) \mathbf{e}_1$ with $m$ Lanczos steps. The heat kernel $\exp(-t\mathbf{L})$ and the Matérn kernel $(2\nu/\ell^2\,\mathbf{I} + \mathbf{L})^{-\nu}$ of a graph Laplacian are two such functions.
 

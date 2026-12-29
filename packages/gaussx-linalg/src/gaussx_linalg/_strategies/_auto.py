@@ -100,17 +100,23 @@ class AutoSolver(AbstractSolverStrategy):
         self,
         operator: lx.AbstractLinearOperator,
         vector: Float[Array, " n"],
+        initial_guess: Float[Array, " n"] | None = None,
     ) -> _SolveStats:
         """`solve`, with the stats of the strategy it selects.
 
         Args:
             operator: Linear operator A, N × N.
             vector: Right-hand side b, of length N.
+            initial_guess: First guess x₀, of length N, or ``None`` for zero.
 
         Returns:
             The solution and how the solve ended.
         """
-        return self._get_strategy(operator)._solve_with_stats(operator, vector)
+        strategy = self._get_strategy(operator)
+        if isinstance(strategy, DenseSolver):
+            # a direct solve has no first guess to start from
+            initial_guess = None
+        return strategy._solve_with_stats(operator, vector, initial_guess)
 
     def with_preconditioner(self, preconditioner: AbstractPreconditioner) -> AutoSolver:
         """A copy whose solve uses ``preconditioner``.

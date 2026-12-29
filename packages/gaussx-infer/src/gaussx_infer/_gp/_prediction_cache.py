@@ -72,6 +72,7 @@ def build_prediction_cache(
     y: Float[Array, " N"],
     *,
     solver: AbstractSolveStrategy | None = None,
+    initial_guess: Float[Array, " N"] | None = None,
 ) -> PredictionCache:
     """Solve Σ_y α = y and cache the result.
 
@@ -95,6 +96,9 @@ def build_prediction_cache(
         y: Training targets y.
         solver: Optional solve strategy. When ``None``, falls back
             to structural-dispatch `gaussx_linalg.solve`.
+        initial_guess: First guess for α, such as ``alpha`` of the cache of
+            the previous fit step, for an iterative ``solver`` (see
+            `gaussx_linalg.linear_solve`). The direct routes ignore it.
 
     Returns:
         A `PredictionCache` holding α, Σ_y and, where available, its
@@ -140,7 +144,7 @@ def build_prediction_cache(
         alpha = solve(factor_t, forward)
         return PredictionCache(alpha=alpha, operator=operator, factor=factor)
     # α = Σ_y⁻¹ y
-    alpha = dispatch_solve(operator, y, solver)
+    alpha = dispatch_solve(operator, y, solver, initial_guess=initial_guess)
     return PredictionCache(alpha=alpha, operator=operator)
 
 

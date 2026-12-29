@@ -47,7 +47,7 @@ def test_solution_and_steps_are_linear_solves(sign):
     if b.dtype == jnp.float64:
         # CGSolver's float64 defaults: rtol = atol = 1e-5, no rescaling
         cg = lx.CG(rtol=1e-5, atol=1e-5, max_steps=1000)
-        lineax = lx.linear_solve(positive, sign * b, cg)
+        lineax = lx.linear_solve(positive, sign * b / jnp.max(jnp.abs(b)), cg)
         assert int(info.iterations) == int(lineax.stats["num_steps"])
     assert bool(info.converged)
     residual = np.linalg.norm(np.asarray(b) - matrix @ np.asarray(x))

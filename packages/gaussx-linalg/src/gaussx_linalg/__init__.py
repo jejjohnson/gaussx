@@ -1,6 +1,6 @@
 """Structured linear algebra for JAX: operators, primitives and solver strategies."""
 
-__version__ = "0.11.4"  # x-release-please-version
+__version__ = "0.11.5"  # x-release-please-version
 
 # The dispatch core (_linalg, _primitives, _operators, _strategies) has import
 # cycles and loads only when _linalg is entered first, so it is imported before
@@ -137,6 +137,7 @@ from gaussx_linalg._primitives import (
     EstimateInfo as EstimateInfo,
     RootDecomposition as RootDecomposition,
     SumOfKroneckersSqrt as SumOfKroneckersSqrt,
+    SVDInfo as SVDInfo,
     cholesky as cholesky,
     cholesky_logdet as cholesky_logdet,
     diag as diag,
@@ -160,6 +161,7 @@ from gaussx_linalg._primitives import (
     sqrt_matmul as sqrt_matmul,
     submatrix as submatrix,
     svd as svd,
+    svd_with_info as svd_with_info,
     trace as trace,
     trace_and_diag as trace_and_diag,
     trace_with_info as trace_with_info,
@@ -289,6 +291,7 @@ __all__ = [
     "PreconditionedCGSolver",
     "RootDecomposition",
     "SLQLogdet",
+    "SVDInfo",
     "SafeCholeskyInfo",
     "SketchAndPrecondLSMR",
     "SolveInfo",
@@ -418,6 +421,7 @@ __all__ = [
     "sum_operator",
     "svd",
     "svd_low_rank_plus_diag",
+    "svd_with_info",
     "symbolic_cholesky",
     "symmetric_tag",
     "symmetrize",

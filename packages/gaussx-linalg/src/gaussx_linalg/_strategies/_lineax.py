@@ -71,6 +71,7 @@ class LineaxSolver(AbstractSolveStrategy):
         self,
         operator: lx.AbstractLinearOperator,
         vector: Float[Array, " n"],
+        initial_guess: Float[Array, " n"] | None = None,
     ) -> _SolveStats:
         """`solve`, with lineax's step count and verdict, never raising.
 
@@ -79,10 +80,12 @@ class LineaxSolver(AbstractSolveStrategy):
         Args:
             operator: Linear operator A, N × N.
             vector: Right-hand side b, of length N.
+            initial_guess: First guess x₀, of length N, or ``None`` for zero.
 
         Returns:
             The solution and how the solve ended.
         """
+        self._refuse_guess(initial_guess)
         solution = lx.linear_solve(operator, vector, self.solver, throw=False)
         # an iterative lineax solver's own tolerances, else the defaults
         rtol, atol = _default_tolerances(operator, vector)

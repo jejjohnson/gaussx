@@ -88,6 +88,8 @@ assert jnp.allclose(keyed.logdet(A), ref_ld, rtol=0.1)
 
 - `CGSolver` raises when it does not converge within `max_steps`; `throw=False` returns the last iterate unchecked, which can be far worse than zero.
 - Left unset, `rtol` is 1e-3 in float32 and 1e-5 in float64, because a float32 CG cannot reach 1e-5 once the condition number passes about 10³.
+- Left unset, `atol` is relative to the largest entry of the right-hand side, so data in small units and gradients of a small loss are solved as well as any other. An `atol` you set is absolute.
+- `linear_solve(..., initial_guess=x_previous)` starts the CG and MINRES solvers from the last solution of a fit. Other strategies raise.
 - `StochasticDualDescentSolver` always makes `passes` passes and raises if the last residual is above `rtol` (default 1e-2); with fewer passes than that takes, set `rtol` or `throw=False`.
 - `KeyedSolver(strategy, key).solve` raises `TypeError` when the wrapped strategy is logdet-only.
 - `SketchAndPrecondLSMR` with `damp=0` needs full column rank, otherwise `throw=True` raises.

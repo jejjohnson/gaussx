@@ -61,9 +61,9 @@ class PreconditionedCGSolver(AbstractSolverStrategy):
             can be traced. Ignored when ``preconditioner`` is given.
         rtol: Relative tolerance tol_rel. ``None``: 1e-5 in float64, 1e-3
             in float32 (see `gaussx_linalg.CGSolver`).
-        atol: Absolute tolerance tol_abs. ``None``: 1e-5 in float64; in
-            float32, √eps maxₙ |b_n|, relative to the right-hand side (the
-            solve runs on b / maxₙ |b_n|; gh-639).
+        atol: Absolute tolerance tol_abs. ``None``: relative to the right-hand side,
+            1e-5 maxₙ |b_n| in float64 and √eps maxₙ |b_n| in float32 (the
+            solve runs on b / maxₙ |b_n|; gh-639, gh-1030).
         max_steps: Maximum number of CG steps j.
         num_probes: Number of SLQ probe vectors N_probe.
         lanczos_order: Number of Lanczos steps for the SLQ log-determinant.
@@ -134,12 +134,14 @@ class PreconditionedCGSolver(AbstractSolverStrategy):
         self,
         operator: lx.AbstractLinearOperator,
         vector: Float[Array, " n"],
+        initial_guess: Float[Array, " n"] | None = None,
     ) -> _SolveStats:
         """`solve`, with the step count and verdict of its CG.
 
         Args:
             operator: Symmetric positive-definite operator A, N × N.
             vector: Right-hand side b, of length N.
+            initial_guess: First guess x₀, of length N, or ``None`` for zero.
 
         Returns:
             The solution and how the solve ended.
@@ -155,7 +157,7 @@ class PreconditionedCGSolver(AbstractSolverStrategy):
             max_steps=self.max_steps,
             preconditioner=preconditioner,
             throw=self.throw,
-        )._solve_with_stats(operator, vector)
+        )._solve_with_stats(operator, vector, initial_guess)
 
     def with_preconditioner(
         self, preconditioner: AbstractPreconditioner

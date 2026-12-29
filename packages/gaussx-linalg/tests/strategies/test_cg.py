@@ -197,11 +197,10 @@ def test_float32_default_atol_rescales_the_right_hand_side(b, scale):
     atol, s = rhs_scaling(None, jnp.float32, 1e-5, b32)
     assert atol == pytest.approx(float(jnp.sqrt(jnp.finfo(jnp.float32).eps)))
     assert float(s) == pytest.approx(scale)
-    # float64 and an explicit atol keep the unscaled solve and their constant.
-    assert rhs_scaling(None, jnp.float64, 1e-5, b32.astype(jnp.float64)) == (
-        1e-5,
-        None,
-    )
+    # float64 is rescaled too, with the strategy's own constant (gh-1030);
+    # an explicit atol keeps the unscaled solve.
+    atol, s = rhs_scaling(None, jnp.float64, 1e-5, b32)
+    assert (atol, float(s)) == (1e-5, pytest.approx(scale))
     assert rhs_scaling(2e-7, jnp.float32, 1e-5, b32) == (2e-7, None)
 
 
