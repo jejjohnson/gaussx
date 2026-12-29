@@ -168,8 +168,8 @@ def test_block_of_a_toeplitz_matrix():
     assert jnp.allclose(got, TOEPLITZ.as_matrix()[jnp.ix_(rows, columns)])
 
 
-def test_a_large_block_diagonal_keeps_its_direct_solves():
-    # 22 blocks of condition number 1e4: too much for float32 CG
+def _stored_block():
+    """A block of condition number 1e4, too much for float32 CG, and A^−½ 1."""
     basis = jnp.linalg.qr(jr.normal(jr.key(0), (50, 50)))[0]
     values = jnp.logspace(-4, 0, 50)
     block = (basis * values) @ basis.T
@@ -177,16 +177,24 @@ def test_a_large_block_diagonal_keeps_its_direct_solves():
     block = lx.MatrixLinearOperator(
         0.5 * (block + block.T), lx.positive_semidefinite_tag
     )
+    return block, jnp.sum(root, 1)
+
+
+def test_a_large_block_diagonal_keeps_its_direct_solves():
+    block, expected = _stored_block()
     A = gaussx_linalg.BlockDiag(*[block] * 22)
     assert not is_large_matrix_free(A)
     rhs = jnp.ones((1100, 1))
-    got = gaussx_linalg.sqrt_inv_matmul(A, rhs)
-    assert jnp.allclose(got[:50, 0], jnp.sum(root, 1), rtol=2e-2, atol=2e-2)
-    # next to one that is large and matrix-free, too
+    got = jax.jit(gaussx_linalg.sqrt_inv_matmul)(A, rhs)
+    assert jnp.allclose(got[:50, 0], expected, rtol=2e-2, atol=2e-2)
+
+
+def test_a_stored_block_keeps_its_direct_solve_next_to_a_matrix_free_one():
+    block, expected = _stored_block()
     mixed = gaussx_linalg.BlockDiag(block, _ring(1100))
     assert is_large_matrix_free(mixed)
     got = gaussx_linalg.sqrt_inv_matmul(mixed, jnp.ones((1150, 1)))
-    assert jnp.allclose(got[:50, 0], jnp.sum(root, 1), rtol=2e-2, atol=2e-2)
+    assert jnp.allclose(got[:50, 0], expected, rtol=2e-2, atol=2e-2)
     # the ring times a constant is 2.5 times it
     assert jnp.allclose(got[50:], 2.5**-0.5, atol=_tol())
 

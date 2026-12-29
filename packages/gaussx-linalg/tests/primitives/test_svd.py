@@ -142,7 +142,8 @@ def test_slow_decay_is_reported_and_restarts_help():
         svd(A, rank=3, rtol=1e-3)
 
 
-def test_partial_svd_of_a_low_rank_matrix():
+@pytest.mark.parametrize("part", ["value", "slope"])
+def test_partial_svd_of_a_low_rank_matrix(part):
     # depth 23 against rank 3: the Krylov space breaks down on the way
     matrix = _with_spectrum(jnp.array([3.0, 2.0, 1.0]), 30, 40)
 
@@ -150,8 +151,10 @@ def test_partial_svd_of_a_low_rank_matrix():
         U, s, Vt = svd(lx.MatrixLinearOperator(scale * matrix), rank=5)
         return (U * s) @ Vt
 
-    assert jnp.allclose(rebuilt(1.0), matrix, atol=1e-5)
-    slope = jax.grad(lambda c: jnp.sum(rebuilt(c) ** 2))(1.0)
+    if part == "value":
+        assert jnp.allclose(jax.jit(rebuilt)(1.0), matrix, atol=1e-5)
+        return
+    slope = jax.jit(jax.grad(lambda c: jnp.sum(rebuilt(c) ** 2)))(1.0)
     assert jnp.allclose(slope, 2 * jnp.sum(matrix**2), rtol=1e-4)
 
 
@@ -166,7 +169,8 @@ def test_partial_gradient_equals_the_dense_one():
         moved = matrix + t * direction
         return jnp.sum(jnp.linalg.svd(moved, compute_uv=False)[:3])
 
-    assert jnp.allclose(jax.grad(ours)(0.01), jax.grad(dense)(0.01), rtol=1e-2)
+    slope, expected = jax.jit(jax.grad(ours))(0.01), jax.jit(jax.grad(dense))(0.01)
+    assert jnp.allclose(slope, expected, rtol=1e-2)
 
 
 def test_full_rank_request_and_exact_structure():
