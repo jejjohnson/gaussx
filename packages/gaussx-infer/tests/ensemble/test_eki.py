@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import warnings
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
 import pytest
 
+import gaussx_infer
+import gaussx_linalg
 from gaussx_infer import (
     discrepancy_step_size,
     eki_step,
@@ -951,8 +954,11 @@ def test_a_step_that_is_not_positive_moves_nothing(noise_kind, mode, step_size):
             particles, obs_members, observation, obs_noise, dt=step_size, **kwargs
         )
 
-    assert jnp.array_equal(update(obs_particles), particles)
-    gradient = jax.grad(lambda obs_members: jnp.sum(update(obs_members)))(obs_particles)
+    # jitted: op by op this compiles for longer than a unit test may take
+    assert jnp.array_equal(jax.jit(update)(obs_particles), particles)
+    gradient = jax.jit(jax.grad(lambda members: jnp.sum(update(members))))(
+        obs_particles
+    )
     assert jnp.array_equal(gradient, jnp.zeros_like(gradient))
 
 
@@ -988,3 +994,30 @@ def test_discrepancy_step_size_is_zero_without_a_budget(remaining):
         remaining=jnp.asarray(remaining),
     )
     assert step_size == 0.0
+
+
+def test_deterministic_step_accepts_cg_for_a_psd_noise():
+    """gh-732: dividing the noise by a traced Δt > 0 keeps its tag."""
+    keys = jr.split(jr.key(0))
+    particles, predictions = jr.normal(keys[0], (6, 3)), jr.normal(keys[1], (6, 4))
+    noise = lx.TaggedLinearOperator(
+        lx.DiagonalLinearOperator(jnp.ones(4)), lx.positive_semidefinite_tag
+    )
+
+    @eqx.filter_jit
+    def step(solver, dt):
+        return gaussx_infer.eki_step(
+            particles,
+            predictions,
+            jnp.zeros(4),
+            noise,
+            dt=dt,
+            deterministic=True,
+            solver=solver,
+        )
+
+    with_cg = jax.tree.leaves(step(gaussx_linalg.CGSolver(), jnp.asarray(0.5)))
+    direct = jax.tree.leaves(step(None, jnp.asarray(0.5)))
+    assert all(
+        jnp.allclose(a, b, atol=1e-2) for a, b in zip(with_cg, direct, strict=True)
+    )

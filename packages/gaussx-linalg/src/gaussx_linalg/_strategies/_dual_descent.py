@@ -48,6 +48,7 @@ from jax.typing import DTypeLike
 from jaxtyping import Array, Float, Int
 
 from gaussx_linalg._einx import rearrange
+from gaussx_linalg._operators._definite import is_known_definite
 from gaussx_linalg._operators._split import split_diagonal
 from gaussx_linalg._primitives._submatrix import has_submatrix_rule, submatrix
 from gaussx_linalg._strategies._base import (
@@ -301,7 +302,7 @@ class _DualDescent(lx.AbstractLinearSolver):
             ValueError: If A is not known to be positive semidefinite.
         """
         del options
-        if not lx.is_positive_semidefinite(operator):
+        if not is_known_definite(operator):
             raise ValueError(
                 "Stochastic dual descent needs a positive definite operator; tag "
                 "it with lineax.positive_semidefinite_tag if it is one."

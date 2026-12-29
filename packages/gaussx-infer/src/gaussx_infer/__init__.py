@@ -181,6 +181,7 @@ from gaussx_infer._quadrature import (
 )
 from gaussx_infer._ssm import (
     RBFSDE as RBFSDE,
+    ChangePointSDE as ChangePointSDE,
     ConstantSDE as ConstantSDE,
     CosineSDE as CosineSDE,
     DAREResult as DAREResult,
@@ -236,6 +237,7 @@ from gaussx_infer._ssm import (
     rts_sample as rts_sample,
     rts_smoother as rts_smoother,
     sde_autocovariance as sde_autocovariance,
+    sde_forced_response as sde_forced_response,
     sde_kl_divergence as sde_kl_divergence,
     sigma_point_kalman_update as sigma_point_kalman_update,
     site_mean_var_from_natural as site_mean_var_from_natural,
@@ -269,6 +271,7 @@ __all__ = [
     "BinomialLikelihood",
     "BlockLOOResult",
     "CallableLikelihood",
+    "ChangePointSDE",
     "ConstantSDE",
     "ConstrainedGMRF",
     "CosineSDE",
@@ -446,6 +449,7 @@ __all__ = [
     "sample_joint_conditional",
     "sample_mvn",
     "sde_autocovariance",
+    "sde_forced_response",
     "sde_kl_divergence",
     "sigma_point_kalman_update",
     "sigma_points",

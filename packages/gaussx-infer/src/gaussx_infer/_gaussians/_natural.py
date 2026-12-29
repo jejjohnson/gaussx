@@ -90,7 +90,9 @@ def natural_to_mean_cov(
     # Λ = −2 (−½ Λ)
     precision = -2.0 * eta2
     # μ = Λ⁻¹ (Λ μ)
-    mean = dispatch_solve(precision, eta1, solver)
+    # η₂ is negative semidefinite by definition, which CG has to know
+    tagged = lx.TaggedLinearOperator(precision, lx.positive_semidefinite_tag)
+    mean = dispatch_solve(tagged, eta1, solver)
     # Σ = Λ⁻¹, lazy
     covariance = inv(precision)
     return mean, covariance

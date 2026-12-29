@@ -30,6 +30,7 @@ from gaussx_linalg._operators._block_tridiag import (
     LowerBlockTriDiag,
     UpperBlockTriDiag,
 )
+from gaussx_linalg._operators._definite import with_definite_tag
 from gaussx_linalg._operators._diagonalised import DiagonalizedOperator, as_diagonalized
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import (
@@ -48,6 +49,7 @@ from gaussx_linalg._operators._sum_kronecker import (
     SumOfKroneckers,
     _sum_of_kroneckers_solve,
 )
+from gaussx_linalg._operators._sum_rules import fold_diagonal
 from gaussx_linalg._primitives._cholesky import (
     cholesky,
     is_tridiagonal,
@@ -215,10 +217,35 @@ def solve(
     if isinstance(operator, lx.AddLinearOperator):
         # ``sum_operator`` builds native lineax sums rather than a
         # `SumOfKroneckers`, so the same reduction has to be reachable here.
-        solution = _sum_of_kroneckers_solve(operator, vector)
+        solution = _solve_sum(operator, vector, solver)
         if solution is not None:
             return solution
     return _solve_fallback(operator, vector, solver)
+
+
+def _solve_sum(
+    operator: lx.AbstractLinearOperator,
+    vector: Float[Array, " n"],
+    solver: lx.AbstractLinearSolver | None,
+) -> Float[Array, " n"] | None:
+    """Solve a sum, possibly tagged, that keeps a structure, or give ``None``.
+
+    Args:
+        operator: The sum A.
+        vector: Right-hand side b.
+        solver: Lineax solver threaded into the inner solve, or ``None``.
+
+    Returns:
+        The solution x = A⁻¹ b, or ``None`` when no rule applies.
+    """
+    # A ⊗ B + c I and other pairs of Kronecker products
+    solution = _sum_of_kroneckers_solve(operator, vector)
+    if solution is not None:
+        return solution
+    # K + diag(d), folded into one operator of K's type (gh-1029)
+    # An explicit lineax solver keeps the operator, and the tags, it was given.
+    folded = fold_diagonal(operator) if solver is None else None
+    return None if folded is None else solve(folded, vector, solver=solver)
 
 
 @eqx.filter_custom_jvp
@@ -854,7 +881,7 @@ def _solve_tagged(
         # ``sum_operator(..., tags=...)`` wraps the sum; unwrapping
         # unconditionally would cost the fallback its PSD tag, so only take
         # the structured path when the exact reduction actually applies.
-        solution = _sum_of_kroneckers_solve(operator.operator, vector)
+        solution = _solve_sum(operator, vector, solver)
         if solution is not None:
             return solution
         if isinstance(operator.operator, SumOfKroneckers) and solver is None:
@@ -939,7 +966,7 @@ def _solve_fallback(
         return _dense_direct_solve(operator, vector)
     # An explicit solver keeps lineax's error on a singular system or an
     # unconverged iterative solve (see the `solve` docstring).
-    return lx.linear_solve(operator, vector, solver).value
+    return lx.linear_solve(with_definite_tag(operator), vector, solver).value
 
 
 def _has_tag(predicate, operator: lx.AbstractLinearOperator) -> bool:
