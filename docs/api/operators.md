@@ -121,7 +121,7 @@ product $\mathbf{A}_1 \otimes f(\mathbf{A}_2) + c\mathbf{I}$ it keeps its eigenb
       show_root_toc_entry: false
       members: [SpectralFunction]
 
-`KrylovFunction` is $f(\mathbf{A})$ for a symmetric $\mathbf{A}$ with no structure to use, which `matrix_function` returns: each `mv` runs $m$ Lanczos steps from the vector and evaluates $f$ on the $m \times m$ tridiagonal, so $f(\mathbf{A})$ and the eigenvectors of $\mathbf{A}$ are never formed.
+`KrylovFunction` is $f(\mathbf{A})$ for a symmetric $\mathbf{A}$ with no structure to use, which `matrix_function` returns: each `mv` runs $m$ Lanczos steps from the vector and evaluates $f$ on the $m \times m$ tridiagonal, so $f(\mathbf{A})$ and the eigenvectors of $\mathbf{A}$ are never formed. With `dense_fn`, $\mathbf{A}$ need not be symmetric: the steps are Arnoldi steps and $f$ is applied to the $m \times m$ Hessenberg projection.
 
 ::: gaussx
     options:

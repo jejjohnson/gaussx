@@ -1,4 +1,4 @@
-"""Matrix-free A^½ B and A^−½ B by contour-integral quadrature.
+"""Matrix-free A^½ B and A^−½ B by contour-integral quadrature or Lanczos.
 
 A is a symmetric positive-definite N × N operator with eigenvalues in
 [γ_min, γ_max] and condition number κ = γ_max / γ_min; B is an N × C
@@ -8,10 +8,15 @@ formed, as a weighted sum ∑_j w_j (A + σ_j I)⁻¹ B of shifted solves
 dispatched through `gaussx_linalg.solve`, so the cost is J structural solves rather
 than an O(N³) factorisation. The contour is built from Jacobi's elliptic
 functions sn, cn and dn of parameter m and the complete elliptic integral
-K(m), in the ``scipy.special`` convention m = k².
+K(m), in the ``scipy.special`` convention m = k². ``method="lanczos"`` takes
+the matrix function by a Krylov space instead (`_matrix_free`).
 """
 
 from __future__ import annotations
+
+import itertools as it
+from collections.abc import Callable
+from typing import Literal
 
 import einx
 import jax
@@ -27,13 +32,14 @@ from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
 from gaussx_linalg._operators._low_rank_update import LowRankUpdate
 from gaussx_linalg._primitives._eig import eigvals
+from gaussx_linalg._primitives._elliptic import ellipj, ellipk
+from gaussx_linalg._primitives._matrix_free import (
+    is_large_matrix_free,
+    krylov_root_apply,
+)
 from gaussx_linalg._primitives._solve import solve
 from gaussx_linalg._tags import ORTHONORMAL_TAGS
 
-
-# The arithmetic-geometric mean converges quadratically, so 12 steps take a
-# float64 pair to machine precision even for a modulus within 1e-10 of 1.
-_AGM_ITERATIONS = 12
 
 _DEFAULT_NUM_QUADRATURE = 15
 _DEFAULT_MAX_LANCZOS_ITER = 20
@@ -273,6 +279,9 @@ def sqrt_inv_matmul(
     max_lanczos_iter: int = _DEFAULT_MAX_LANCZOS_ITER,
     spectral_bounds: tuple[float, float] | None = None,
     solver: lx.AbstractLinearSolver | None = None,
+    method: Literal["contour", "lanczos"] = "contour",
+    lanczos_order: int = 100,
+    rtol: float | None = None,
 ) -> Float[Array, "N C"]:
     """Inverse square root times a matrix, A^−½ B, by contour quadrature.
 
@@ -290,6 +299,11 @@ def sqrt_inv_matmul(
     The quadrature nodes and weights are treated as constants by
     `jax.grad`: they parameterise the contour, not the function value, and
     the rule is designed to be insensitive to them.
+
+    ``method="lanczos"`` computes A^−½ b ≈ ‖b‖ Q T^−½ e₁ from one Krylov
+    space per column instead of J solves, with `gaussx_linalg.matrix_function`:
+    for a large A that is only a product it is the cheaper of the two. It
+    needs about √κ steps, as CG does.
 
     Algorithm:
         1. Validate the shapes and bracket the spectrum, from
@@ -309,14 +323,21 @@ def sqrt_inv_matmul(
             (γ_min, γ_max) of the spectrum. Supplying known bounds skips the
             Lanczos estimate.
         solver: Optional lineax solver used for the shifted solves. Pass
-            ``lineax.CG(...)`` for large matrix-free operators.
+            ``lineax.CG(...)`` for large matrix-free operators; by default,
+            a matrix-free A of more than 1000 rows goes to CG.
+        method: ``"contour"`` or ``"lanczos"``. The arguments above belong
+            to the first.
+        lanczos_order: Number of Lanczos steps, for ``method="lanczos"``.
+        rtol: With ``method="lanczos"``, the largest estimated relative
+            error of a column, over which the call raises (under `jax.jit`
+            too); ``None`` checks nothing.
 
     Returns:
         The product A^−½ B, N × C.
 
     Raises:
-        ValueError: If A is not square, B is not N × C, or
-            ``num_quadrature`` is below one.
+        ValueError: If A is not square, B is not N × C,
+            ``num_quadrature`` is below one, or ``method`` is unknown.
 
     Examples:
         On a diagonal operator, A^−½ divides by the roots of its entries:
@@ -338,7 +359,15 @@ def sqrt_inv_matmul(
         >>> quadratic = b[:, 0] @ jnp.linalg.solve(matrix, b[:, 0])
         >>> bool(jnp.allclose(jnp.sum(whitened**2), quadratic, atol=1e-4))
         True
+        >>> krylov = gaussx_linalg.sqrt_inv_matmul(A, b, method="lanczos")
+        >>> bool(jnp.allclose(krylov, whitened, atol=1e-4))
+        True
     """
+    if _is_lanczos(method):
+        _check_shapes(operator, rhs)
+        return krylov_root_apply(
+            operator, rhs, inverse=True, lanczos_order=lanczos_order, rtol=rtol
+        )
     shifts, weights = _contour_rule(
         operator,
         num_quadrature=num_quadrature,
@@ -362,13 +391,17 @@ def sqrt_matmul(
     max_lanczos_iter: int = _DEFAULT_MAX_LANCZOS_ITER,
     spectral_bounds: tuple[float, float] | None = None,
     solver: lx.AbstractLinearSolver | None = None,
+    method: Literal["contour", "lanczos"] = "contour",
+    lanczos_order: int = 100,
+    rtol: float | None = None,
 ) -> Float[Array, "N C"]:
     """Square root times a matrix, A^½ B, by contour quadrature.
 
         A^½ B = A (A^−½ B)
 
     Shares the quadrature of `sqrt_inv_matmul` through the identity above,
-    which costs one extra matvec per column.
+    which costs one extra matvec per column. ``method="lanczos"`` applies
+    A^½ from one Krylov space per column.
 
     Algorithm:
         1. Whiten: A^−½ B by `sqrt_inv_matmul`.
@@ -383,13 +416,17 @@ def sqrt_matmul(
         spectral_bounds: Optional ``(lam_min, lam_max)``, a bracket
             (γ_min, γ_max) of the spectrum.
         solver: Optional lineax solver used for the shifted solves.
+        method: ``"contour"`` or ``"lanczos"``.
+        lanczos_order: Number of Lanczos steps, for ``method="lanczos"``.
+        rtol: With ``method="lanczos"``, the largest estimated relative
+            error of a column, over which the call raises.
 
     Returns:
         The product A^½ B, N × C.
 
     Raises:
-        ValueError: If A is not square, B is not N × C, or
-            ``num_quadrature`` is below one.
+        ValueError: If A is not square, B is not N × C,
+            ``num_quadrature`` is below one, or ``method`` is unknown.
 
     Examples:
         On a diagonal operator, A^½ multiplies by the roots of its entries:
@@ -411,6 +448,11 @@ def sqrt_matmul(
         >>> bool(jnp.allclose(gaussx_linalg.sqrt_matmul(A, B), dense_root, atol=1e-4))
         True
     """
+    if _is_lanczos(method):
+        _check_shapes(operator, rhs)
+        return krylov_root_apply(
+            operator, rhs, inverse=False, lanczos_order=lanczos_order, rtol=rtol
+        )
     # A^−½ B
     whitened = sqrt_inv_matmul(
         operator,
@@ -422,6 +464,45 @@ def sqrt_matmul(
     )
     # A^½ B = A (A^−½ B), column by column
     return jax.vmap(operator.mv, in_axes=1, out_axes=1)(whitened)
+
+
+def _is_lanczos(method: str) -> bool:
+    """Whether ``method`` is ``"lanczos"``; raises when it is neither.
+
+    Args:
+        method: ``"contour"`` or ``"lanczos"``.
+
+    Returns:
+        ``True`` for ``"lanczos"``.
+
+    Raises:
+        ValueError: For any other name.
+    """
+    if method not in ("contour", "lanczos"):
+        raise ValueError(f"method must be 'contour' or 'lanczos', got {method!r}.")
+    return method == "lanczos"
+
+
+def _check_shapes(operator: lx.AbstractLinearOperator, rhs: Array) -> None:
+    """Raise unless A is N × N and B is N × C.
+
+    Args:
+        operator: The operator A.
+        rhs: The right-hand side B.
+
+    Raises:
+        ValueError: If a shape does not fit.
+    """
+    if operator.in_size() != operator.out_size():
+        raise ValueError("matrix square roots require a square operator")
+    if jnp.ndim(rhs) != 2:
+        raise ValueError(
+            f"rhs must have shape (N, C); got array with {jnp.ndim(rhs)} axes"
+        )
+    if rhs.shape[0] != operator.in_size():
+        raise ValueError(
+            f"rhs has {rhs.shape[0]} rows but operator has size {operator.in_size()}"
+        )
 
 
 def _contour_rule(
@@ -447,16 +528,7 @@ def _contour_rule(
     Raises:
         ValueError: If A is not square, B is not N × C, or J < 1.
     """
-    if operator.in_size() != operator.out_size():
-        raise ValueError("contour-integral square roots require a square operator")
-    if jnp.ndim(rhs) != 2:
-        raise ValueError(
-            f"rhs must have shape (N, C); got array with {jnp.ndim(rhs)} axes"
-        )
-    if rhs.shape[0] != operator.in_size():
-        raise ValueError(
-            f"rhs has {rhs.shape[0]} rows but operator has size {operator.in_size()}"
-        )
+    _check_shapes(operator, rhs)
     if num_quadrature < 1:
         raise ValueError("num_quadrature must be at least 1")
 
@@ -511,14 +583,14 @@ def _quadrature_nodes(
     # m = 1 − γ_min / γ_max
     modulus = 1.0 - ratio
     # K(m)
-    quarter_period = _ellipk(modulus, complement=ratio)
+    quarter_period = ellipk(modulus, complement=ratio)
 
     index = jnp.arange(1, num_quadrature + 1, dtype=lam_min.dtype)
     # (j − ½) K(m)
     scaled_index = (index - 0.5) * quarter_period
     # u_j = (j − ½) K(m) / J
     nodes = scaled_index / num_quadrature
-    sn, cn, dn = _ellipj(nodes, modulus, complement=ratio)
+    sn, cn, dn = ellipj(nodes, modulus, complement=ratio)
 
     # sn / cn
     sn_over_cn = sn / cn
@@ -543,6 +615,9 @@ def _shifted_solve(
 ) -> Float[Array, "N C"]:
     """Solve (A + σ I) X = B column by column.
 
+    Without a solver, a structured A + σ I takes its structural solve and a
+    large matrix-free one CG, where the direct solver would form it.
+
     Args:
         operator: The square operator A.
         shift: The scalar shift σ.
@@ -554,9 +629,62 @@ def _shifted_solve(
     """
     # A + σ I
     shifted = _shift_operator(operator, shift)
+    if solver is None and is_large_matrix_free(operator):
+        if isinstance(shifted, BlockDiag):
+            # a small dense block keeps its direct solve
+            sizes = [block.in_size() for block in shifted.operators]
+            pieces = jnp.split(rhs, list(it.accumulate(sizes))[:-1])
+            unshifted = jnp.zeros_like(shift)
+            solutions = [
+                _shifted_solve(block, unshifted, piece, None)
+                for block, piece in zip(shifted.operators, pieces, strict=True)
+            ]
+            return jnp.concatenate(solutions)
+        return _iterative_solve(shifted, rhs)
     # X = (A + σ I)⁻¹ B, one column at a time
     return jax.vmap(
         lambda column: solve(shifted, column, solver=solver),
+        in_axes=1,
+        out_axes=1,
+    )(rhs)
+
+
+def _iterative_solve(
+    shifted: lx.AbstractLinearOperator, rhs: Float[Array, "N C"]
+) -> Float[Array, "N C"]:
+    """(A + σ I)⁻¹ B by CG, to 1e-10 in float64 and CG's default in float32.
+
+    `gaussx_linalg.solve` uses a structure of A + σ I before the solver.
+
+    Args:
+        shifted: The operator A + σ I.
+        rhs: The right-hand side B, N × C.
+
+    Returns:
+        The solution, N × C.
+    """
+    # lazy import, cycle: _strategies._cg -> _primitives._sqrt_matmul
+    from gaussx_linalg._strategies._cg import CGSolver
+
+    # lazy import, cycle: _strategies._tolerances -> _primitives._sqrt_matmul
+    from gaussx_linalg._strategies._tolerances import max_scale
+
+    double = rhs.dtype == jnp.float64
+    tolerance = 1e-10 if double else None
+    solver = CGSolver(
+        rtol=tolerance, atol=tolerance, max_steps=max(1000, 10 * rhs.shape[0])
+    )
+
+    def scaled_solve(_: Callable, column: Array) -> Array:
+        # the tolerances are absolute, so the column is brought to size one
+        scale = max_scale(column)
+        return scale * solve(shifted, column / scale, solver=solver)
+
+    # its own linear solve, so that the adjoint column is scaled as well
+    return jax.vmap(
+        lambda column: jax.lax.custom_linear_solve(
+            shifted.mv, column, scaled_solve, symmetric=True
+        ),
         in_axes=1,
         out_axes=1,
     )(rhs)
@@ -686,112 +814,3 @@ def _diagonal_of(operator: lx.AbstractLinearOperator) -> Array | None:
         # a / c
         return inner / operator.scalar
     return None
-
-
-def _ellipk(
-    modulus: Float[Array, ""],
-    *,
-    complement: Float[Array, ""] | None = None,
-) -> Float[Array, ""]:
-    """Complete elliptic integral of the first kind K(m).
-
-        K(m) = π / (2 agm(1, √(1 − m)))
-
-    The arithmetic-geometric mean makes the whole evaluation a fixed-length
-    JAX-traceable loop. ``modulus`` is the *parameter* m = k², matching the
-    ``scipy.special.ellipk`` convention. Pass ``complement`` = 1 − m when it
-    is known more accurately than ``1 - modulus`` can be rounded.
-
-    Args:
-        modulus: The parameter m.
-        complement: The complementary parameter 1 − m, or ``None`` to form
-            it from m.
-
-    Returns:
-        The scalar K(m).
-    """
-    if complement is None:
-        # 1 − m
-        complement = 1.0 - modulus
-    # a₀ = 1
-    arithmetic_mean = jnp.ones_like(modulus)
-    # b₀ = √(1 − m)
-    geometric_mean = jnp.sqrt(complement)
-    for _ in range(_AGM_ITERATIONS):
-        # a_n+1 = (a_n + b_n) / 2
-        next_arithmetic = 0.5 * (arithmetic_mean + geometric_mean)
-        # b_n+1 = √(a_n b_n)
-        next_geometric = jnp.sqrt(arithmetic_mean * geometric_mean)
-        arithmetic_mean, geometric_mean = next_arithmetic, next_geometric
-    # K(m) = π / (2 agm(1, √(1 − m)))
-    return 0.5 * jnp.pi / arithmetic_mean
-
-
-def _ellipj(
-    argument: Float[Array, " J"],
-    modulus: Float[Array, ""],
-    *,
-    complement: Float[Array, ""] | None = None,
-) -> tuple[Float[Array, " J"], Float[Array, " J"], Float[Array, " J"]]:
-    """Jacobi elliptic functions (sn, cn, dn) of u ∣ m.
-
-        sn(u) = sin φ₀,   cn(u) = cos φ₀,   dn(u) = √(1 − m sn(u)²)
-
-    Descending Landen transformation (Abramowitz and Stegun 16.4): run the
-    arithmetic-geometric mean forward to collapse the parameter to zero,
-    where the functions reduce to sin and cos, then descend the recorded
-    sequence back to the requested parameter. ``modulus`` is the parameter
-    m = k², matching ``scipy.special.ellipj``; ``complement`` is 1 − m, as
-    for `_ellipk`.
-
-    Args:
-        argument: The arguments u, one per node.
-        modulus: The parameter m.
-        complement: The complementary parameter 1 − m, or ``None`` to form
-            it from m.
-
-    Returns:
-        Tuple ``(sn, cn, dn)``, each the length of ``argument``.
-    """
-    if complement is None:
-        # 1 − m
-        complement = 1.0 - modulus
-    # a₀ = 1
-    arithmetic_mean = jnp.ones_like(modulus)
-    # b₀ = √(1 − m)
-    geometric_mean = jnp.sqrt(complement)
-    # c₀ = √m
-    half_gap = jnp.sqrt(modulus)
-    means, half_gaps = [arithmetic_mean], [half_gap]
-    for _ in range(_AGM_ITERATIONS):
-        # a_n+1 = (a_n + b_n) / 2
-        next_arithmetic = 0.5 * (arithmetic_mean + geometric_mean)
-        # b_n+1 = √(a_n b_n)
-        next_geometric = jnp.sqrt(arithmetic_mean * geometric_mean)
-        # c_n+1 = (a_n − b_n) / 2
-        half_gap = 0.5 * (arithmetic_mean - geometric_mean)
-        arithmetic_mean, geometric_mean = next_arithmetic, next_geometric
-        means.append(arithmetic_mean)
-        half_gaps.append(half_gap)
-
-    # φ_N = 2ᴺ a_N u
-    phase = (2.0**_AGM_ITERATIONS) * means[-1] * argument
-    for step in range(_AGM_ITERATIONS, 0, -1):
-        # c_n / a_n
-        ratio = half_gaps[step] / means[step]
-        # (c_n / a_n) sin φ_n
-        sine_term = ratio * jnp.sin(phase)
-        # The ratio is below one in exact arithmetic; the clip only guards the
-        # rounding boundary, where arcsin would otherwise return NaN.
-        clipped = jnp.clip(sine_term, -1.0, 1.0)
-        # φ_n−1 = (φ_n + arcsin((c_n / a_n) sin φ_n)) / 2
-        phase = 0.5 * (phase + jnp.arcsin(clipped))
-
-    # sn = sin φ₀
-    sn = jnp.sin(phase)
-    # cn = cos φ₀
-    cn = jnp.cos(phase)
-    # 1 − m sn² = cn² + (1 − m) sn², which avoids cancelling near m = 1.
-    # dn = √(cn² + (1 − m) sn²)
-    dn = jnp.sqrt(cn**2 + complement * sn**2)
-    return sn, cn, dn

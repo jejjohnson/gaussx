@@ -31,6 +31,7 @@ from gaussx_linalg._einx import einsum, rearrange
 from gaussx_linalg._operators._block_diag import BlockDiag
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
+from gaussx_linalg._primitives._eig_arnoldi import eig_arnoldi, eigvals_arnoldi
 from gaussx_linalg._primitives._lanczos import (
     lanczos_eigh,
     oversampled_depths,
@@ -94,10 +95,10 @@ def eig(
     ``rank`` follows one rule shared with `eigvals` and `gaussx_linalg.svd`: an
     operator with a structured decomposition (diagonal, `gaussx_linalg.BlockDiag`,
     `gaussx_linalg.Kronecker`, `gaussx_linalg.KroneckerSum`) is decomposed exactly and
-    truncated to its K = ``rank`` largest eigenvalues (by real part,
-    descending), or its K smallest (ascending) with ``which="smallest"``.
-    Any other operator gets a partial eigendecomposition of a symmetric
-    operator without materialising A, by ``method``:
+    truncated to its K = ``rank`` largest eigenvalues (descending), or its K
+    smallest (ascending) with ``which="smallest"``. Any other symmetric
+    operator gets a partial eigendecomposition without materialising A, by
+    ``method``:
 
     - ``"lanczos"`` (default): Lanczos with full reorthogonalisation at
       depth m = K + ``oversample``, restarted with a fresh orthogonal vector
@@ -120,13 +121,22 @@ def eig(
     in span(D)^⊥, where A acts as P A P with P = I − D Dᵀ. D is
     orthonormalised first, and a deflated call always takes the Lanczos path.
 
+    An A that is not symmetric (nor tagged so) has complex eigenvalues, and
+    with ``rank`` the K of largest *magnitude* come from m Arnoldi steps. The
+    result is complex even when every value is real, and the last value may
+    miss its conjugate partner. A small residual bounds the error of an
+    eigenvalue only for a normal A. Such a call takes
+    ``which="largest"`` and ``method="lanczos"`` only, and has no
+    derivative: `eigvals` has one. ``jnp.linalg.eig`` of the m × m projection
+    may be missing on some accelerators.
+
     Algorithm:
         1. Peel tags off A; a PSD or NSD tag marks a real symmetric A.
         2. Without ``deflate``, decompose a diagonal, block-diagonal,
            Kronecker or Kronecker-sum A exactly from its blocks or factors,
            then keep the top or bottom K.
         3. Otherwise, with ``rank`` given, run a partial Lanczos or
-           randomized eigendecomposition.
+           randomized eigendecomposition, or Arnoldi when A is not symmetric.
         4. Otherwise densify A and call ``eigh`` (symmetric) or ``eig``.
 
     Args:
@@ -157,8 +167,9 @@ def eig(
     Raises:
         ValueError: If ``method`` or ``which`` is invalid, ``"randomized"``
             is used without ``rank``, with ``which="smallest"`` or with
-            ``deflate``, ``deflate`` is given without ``rank``, or ``rank``
-            is given for an unstructured A that is not tagged symmetric or
+            ``deflate``, ``deflate`` is given without ``rank``, or any of
+            ``"randomized"``, ``"smallest"`` and ``deflate`` is given with
+            ``rank`` for an unstructured A that is not tagged symmetric or
             semidefinite.
 
     Examples:
@@ -208,6 +219,19 @@ def eig(
         [1.0, 3.0]
         >>> bool(jnp.allclose(Q @ jnp.diag(eigenvalues) @ Q.T, matrix, atol=1e-5))
         True
+
+        One step of a linear model with a slowly decaying oscillation. The
+        leading pair gives its period, 2 π / |arg γ| = 12 steps:
+
+        >>> angle = 2 * jnp.pi / 12
+        >>> M = jnp.diag(jnp.linspace(0.0, 0.5, 40))
+        >>> cos, sin = 0.95 * jnp.cos(angle), 0.95 * jnp.sin(angle)
+        >>> M = M.at[:2, :2].set(jnp.array([[cos, -sin], [sin, cos]]))
+        >>> gamma, _ = gaussx_linalg.eig(lx.MatrixLinearOperator(M), rank=2)
+        >>> [round(float(g), 2) for g in jnp.abs(gamma)]
+        [0.95, 0.95]
+        >>> round(float(2 * jnp.pi / jnp.abs(jnp.angle(gamma[0]))), 2)
+        12.0
     """
     _check_options(rank, which, method, deflate)
     options = _Partial(which, deflate, rtol, oversample, max_oversample)
@@ -241,8 +265,10 @@ def eig_with_info(
     test, and an unconverged result is returned rather than raised. Pairs
     taken exactly from A's structure report depth 0 and zero residuals.
 
+    An A that is not symmetric takes the Arnoldi route of `eig`.
+
     Args:
-        operator: The square symmetric operator A.
+        operator: The square operator A.
         rank: Number of eigenpairs K.
         which: ``"largest"`` (descending) or ``"smallest"`` (ascending).
         deflate: Basis D (N × K0) of known eigenvectors to exclude, or
@@ -259,8 +285,9 @@ def eig_with_info(
         (N × K) and an `EigInfo`.
 
     Raises:
-        ValueError: If ``which`` is invalid, or an unstructured A is not
-            tagged symmetric or semidefinite.
+        ValueError: If ``which`` is invalid, or ``"smallest"`` or ``deflate``
+            is given for an unstructured A that is not tagged symmetric or
+            semidefinite.
 
     Examples:
         >>> import jax.numpy as jnp
@@ -386,7 +413,18 @@ def _eig(
         eigenvalues, eigenvectors = eigenvalues[indices], eigenvectors[:, indices]
         return eigenvalues, eigenvectors, _exact_info(eigenvalues)
     if rank is not None:
-        _require_symmetric(operator, symmetric)
+        if not (symmetric or _is_real_symmetric(operator)):
+            _check_nonsymmetric(operator, method, options)
+            pairs = eig_arnoldi(
+                operator,
+                rank,
+                key,
+                rtol=options.rtol,
+                oversample=options.oversample,
+                max_oversample=options.max_oversample,
+            )
+            info = EigInfo(pairs.depth, pairs.residual_norms, pairs.converged)
+            return pairs.values, pairs.vectors, info
         if method == "randomized":
             eigenvalues, eigenvectors = randomized_eigh(operator, rank, key=key)
             return eigenvalues, eigenvectors, None
@@ -425,7 +463,10 @@ def _eig_structured(
 
 
 def _order(eigenvalues: Array, rank: int, which: str) -> Array:
-    """Indices of the K largest (descending) or smallest (ascending) by real part.
+    """Indices of the K largest (descending) or smallest (ascending) eigenvalues.
+
+    Real eigenvalues are compared by value, complex ones (an A that is not
+    symmetric) by magnitude, as in the partial decomposition.
 
     Args:
         eigenvalues: Eigenvalues γ.
@@ -433,10 +474,12 @@ def _order(eigenvalues: Array, rank: int, which: str) -> Array:
         which: ``"largest"`` or ``"smallest"``.
 
     Returns:
-        The K indices i that sort Re γ_i in the requested order.
+        The K indices i that sort γ_i, or |γ_i|, in the requested order.
     """
-    # Re γ, negated for "largest" so an ascending sort puts the largest first
-    keys = -jnp.real(eigenvalues) if which == "largest" else jnp.real(eigenvalues)
+    is_complex = jnp.issubdtype(eigenvalues.dtype, jnp.complexfloating)
+    keys = jnp.abs(eigenvalues) if is_complex else eigenvalues
+    # negated for "largest" so an ascending sort puts the largest first
+    keys = -keys if which == "largest" else keys
     sorted_indices = jnp.argsort(keys)
     return sorted_indices[:rank]
 
@@ -479,13 +522,18 @@ def eigvals(
     `eig`), via Lanczos without materialising A otherwise. ``deflate``,
     ``rtol``, ``oversample`` and ``max_oversample`` act as in `eig`.
 
+    For an A that is not symmetric, ``rank`` gives the K values of largest
+    magnitude by Arnoldi, as in `eig`. They are differentiable,
+    dγ = zᵀ dA u / (zᵀ u) with the left vector z from a second run on Aᵀ;
+    the derivative raises when either run has not converged.
+
     Algorithm:
         1. Peel tags off A; a PSD or NSD tag marks a real symmetric A.
         2. Without ``deflate``, take a diagonal, block-diagonal, Kronecker or
            Kronecker-sum A's eigenvalues from its blocks or factors, then
            keep the top or bottom K.
         3. Otherwise, with ``rank`` given, run a partial Lanczos
-           eigendecomposition.
+           eigendecomposition, or Arnoldi when A is not symmetric.
         4. Otherwise densify A and call ``eigvalsh`` or ``eigvals``.
 
     Args:
@@ -505,8 +553,8 @@ def eigvals(
 
     Raises:
         ValueError: If ``which`` is invalid, ``deflate`` has no ``rank``, or
-            ``rank`` is given for an unstructured A that is not tagged
-            symmetric or semidefinite.
+            ``"smallest"`` or ``deflate`` is given with ``rank`` for an
+            unstructured A that is not tagged symmetric or semidefinite.
 
     Examples:
         A Kronecker sum has the pairwise sums of its factors' eigenvalues:
@@ -576,7 +624,18 @@ def _eigvals(
         indices = _order(structured, rank, options.which)
         return structured[indices], None
     if rank is not None:
-        _require_symmetric(operator, symmetric)
+        if not (symmetric or _is_real_symmetric(operator)):
+            _check_nonsymmetric(operator, "lanczos", options)
+            pairs = eigvals_arnoldi(
+                operator,
+                rank,
+                key,
+                rtol=options.rtol,
+                oversample=options.oversample,
+                max_oversample=options.max_oversample,
+            )
+            info = EigInfo(pairs.depth, pairs.residual_norms, pairs.converged)
+            return pairs.values, info
         eigenvalues, _, info = _eig_partial(operator, rank, key, options)
         return eigenvalues, info
     return _eigvals_dense(operator, symmetric=symmetric), None
@@ -859,27 +918,33 @@ def _is_real_symmetric(operator: lx.AbstractLinearOperator) -> bool:
     )
 
 
-def _require_symmetric(operator: lx.AbstractLinearOperator, symmetric: bool) -> None:
-    """Refuse a partial eigendecomposition of an A not known to be symmetric.
-
-    Lanczos and `randomized_eigh` project onto a symmetric matrix, so on any
-    other A they return real numbers that are not eigenvalues (gh-1031).
+def _check_nonsymmetric(
+    operator: lx.AbstractLinearOperator, method: str, options: _Partial
+) -> None:
+    """Refuse what Arnoldi cannot do for an A not known to be symmetric.
 
     Args:
         operator: The square operator A.
-        symmetric: Whether an enclosing tag marked A as real symmetric.
+        method: ``"lanczos"`` or ``"randomized"``.
+        options: ``which`` and ``deflate``.
 
     Raises:
-        ValueError: If A is not known to be symmetric.
+        ValueError: For ``which="smallest"``, ``method="randomized"`` or a
+            ``deflate`` basis.
     """
-    if not (symmetric or _is_real_symmetric(operator)):
-        raise ValueError(
-            "eig and eigvals with rank= need a symmetric operator, and this "
-            f"{type(operator).__name__} is not tagged symmetric. If it is, say so: "
-            "lx.TaggedLinearOperator(operator, lx.symmetric_tag), or "
-            "lx.MatrixLinearOperator(matrix, lx.symmetric_tag). Otherwise leave "
-            "rank out, which decomposes the whole matrix."
-        )
+    refused = {
+        "which='smallest'": options.which == "smallest",
+        "method='randomized'": method == "randomized",
+        "deflate": options.deflate is not None,
+    }
+    for name, given in refused.items():
+        if given:
+            raise ValueError(
+                f"{name} needs a symmetric operator, and this "
+                f"{type(operator).__name__} is not tagged symmetric. If it is, say "
+                "so: lx.TaggedLinearOperator(operator, lx.symmetric_tag), or "
+                "lx.MatrixLinearOperator(matrix, lx.symmetric_tag)."
+            )
 
 
 def _eig_dense(

@@ -158,13 +158,13 @@ branch, fails the test suite.
 | `HadamardProduct` | dense | dense | dense | product of the diagonals, and its sum | dense | lazy |
 | `VStack` | dense | dense | dense | dense | dense | lazy |
 | `Toeplitz` | dense | dense | dense | $t_0$ (constant diagonal) | dense | lazy |
-| `InterpolatedOperator` | dense | dense | dense | dense | dense | lazy |
+| `InterpolatedOperator` | dense | dense | dense | diag: one small block of the grid matrix per row, where the grid has a `submatrix` rule; else dense; trace: dense | dense | lazy |
 | `KrylovFunction` (from `matrix_function`) | dense | dense | dense | dense | dense | lazy |
 | `InverseOperator` (from `inv`) | one matvec with $\mathbf{A}$ | dense | dense | dense | dense | returns $\mathbf{A}$ |
 | `Tridiagonal` (or `lx.tridiagonal_tag`) | O(n) elimination | O(n) elimination | O(n), bidiagonal factor | O(n) | dense | lazy |
 | `Tagged` | unwrap + recurse; no rule inside: dense by the tags | unwrap + recurse; no rule inside: dense by the tags | unwrap + recurse | unwrap + recurse | unwrap + recurse | lazy |
 | `Mul` / `Div` / `Neg` | unwrap + recurse, fix up the scalar | unwrap + recurse, add $\pm n \log\lvert c\rvert$ | $\sqrt{c}$ folded into the factor; `-A` raises | unwrap + recurse, scale | $\sqrt{c}$ folded into the root; `-A` raises | unwrap + recurse, scale by $1/c$ |
-| `Composed` | $\mathbf{B}^{-1}(\mathbf{A}^{-1} \mathbf{b})$ | square factors: sum of logdets; else dense | dense | dense | dense | square factors: $\mathbf{B}^{-1} \mathbf{A}^{-1}$; else lazy |
+| `Composed` | $\mathbf{B}^{-1}(\mathbf{A}^{-1} \mathbf{b})$ | square factors: sum of logdets; else dense | dense | diag: a diagonal factor or two stored matrices, without the product; else dense; trace: dense | dense | square factors: $\mathbf{B}^{-1} \mathbf{A}^{-1}$; else lazy |
 | `Add` | two Kronecker terms: eigen reduction; $\mathbf{K} + \operatorname{diag}(\mathbf{d})$: folded into $\mathbf{K}$; else dense | two Kronecker terms: eigenvalue sum; folded sum; else dense | folded sum; else dense | sum of the two parts | dense | lazy |
 | Everything else | dense, by the tags: triangular, Cholesky (PSD), else LU | dense, by the tags: triangular $\sum_n \log\lvert A_{nn}\rvert$, Cholesky (PSD), else `slogdet` | `jax.scipy` Cholesky | dense | dense eigh | lazy `InverseOperator` |
 
@@ -201,7 +201,7 @@ Several of the dense cells have an opt-in matrix-free escape hatch backed by
   between both estimates.
 - `sqrt(A, lanczos_order=k)` returns a lazy `SqrtOperator` that routes its
   matvecs through Lanczos instead of an eigendecomposition.
-- `matrix_function(fn, A)` returns $f(\mathbf{A})$ for a symmetric $\mathbf{A}$: `DiagonalLinearOperator` for a diagonal, per block for a `BlockDiag`, a `SpectralFunction` for a `KroneckerSum`, a symmetric `Kronecker` or a `DiagonalizedOperator`, and otherwise a lazy `KrylovFunction` whose matvecs run Lanczos.
+- `matrix_function(fn, A)` returns $f(\mathbf{A})$ for a symmetric $\mathbf{A}$: `DiagonalLinearOperator` for a diagonal, per block for a `BlockDiag`, a `SpectralFunction` for a `KroneckerSum`, a symmetric `Kronecker` or a `DiagonalizedOperator`, and otherwise a lazy `KrylovFunction` whose matvecs run Lanczos. With `dense_fn`, $f$ of a small matrix, $\mathbf{A}$ need not be symmetric and the matvecs run Arnoldi; `expm_multiply` is that route for the exponential.
 
 For `logdet`, the matrix-free route is a Layer 1.5 concern rather than a
 primitive flag: pass `SLQLogdet()` (or a `ComposedSolver`) as the `solver=`.
