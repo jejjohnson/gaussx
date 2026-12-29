@@ -19,6 +19,14 @@ from gaussx_linalg._primitives._sqrt import sqrt
 _CENTRE_WEIGHT_WARN = 1e3
 
 
+def _point_mean(mean: Array, covariance_root: Array) -> Float[Array, " N"]:
+    # The rules build nodes, draws and fractional weights in the mean's dtype.
+    # For an integer mean, use the precision of the shifts added to it.
+    if jnp.issubdtype(mean.dtype, jnp.integer):
+        return mean.astype(covariance_root.dtype)
+    return mean
+
+
 def gauss_hermite_points(
     order: int,
     dim: int,
@@ -184,6 +192,10 @@ def sigma_points(
         >>> bool(jnp.allclose(jnp.sum(mean_weights), 1.0))
         True
     """
+    # S Sᵀ = Σ_x
+    covariance_root = sqrt(cov)
+    root_matrix = covariance_root.as_matrix()
+    mean = _point_mean(mean, root_matrix)
     _warn_cancelling_centre_weight(mean, alpha, kappa)
     state_size = mean.shape[0]
     # λ = α² (D_x + κ) − D_x
@@ -191,9 +203,6 @@ def sigma_points(
     # D_x + λ
     spread = state_size + scaling
 
-    # S Sᵀ = Σ_x
-    covariance_root = sqrt(cov)
-    root_matrix = covariance_root.as_matrix()
     # √(D_x + λ) S
     scaled_root = jnp.sqrt(spread) * root_matrix
 
@@ -272,6 +281,7 @@ def cubature_points(
     # S Sᵀ = Σ_x
     covariance_root = sqrt(cov)
     root_matrix = covariance_root.as_matrix()
+    mean = _point_mean(mean, root_matrix)
     # √D_x S
     scaled_root = jnp.sqrt(state_size) * root_matrix
 
@@ -358,6 +368,9 @@ def fifth_order_cubature_points(
     # diagonal weight 1 / (D_x + 2)²
     diagonal_weight = 1.0 / (state_size + 2.0) ** 2
 
+    # S Sᵀ = Σ_x
+    covariance_root = sqrt(cov).as_matrix()
+    mean = _point_mean(mean, covariance_root)
     # Points and weights are built in the input dtype: the defaults would
     # otherwise land in float64 under x64 and promote the whole transform.
     dtype = mean.dtype
@@ -394,8 +407,6 @@ def fifth_order_cubature_points(
         ]
     )
 
-    # S Sᵀ = Σ_x
-    covariance_root = sqrt(cov).as_matrix()
     # χᵢ = μ_x + S zᵢ
     # jnp, not einx: einx cannot resolve an empty state (D_x = 0), which returns
     # a single empty point here today.

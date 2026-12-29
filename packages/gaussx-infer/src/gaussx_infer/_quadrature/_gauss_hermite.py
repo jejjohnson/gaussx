@@ -12,7 +12,7 @@ from jaxtyping import Array, Float
 from gaussx_infer._einx import rearrange
 from gaussx_infer._quadrature._assembly import assemble_propagation_result
 from gaussx_infer._quadrature._integrator import AbstractIntegrator
-from gaussx_infer._quadrature._quadrature import gauss_hermite_points
+from gaussx_infer._quadrature._quadrature import _point_mean, gauss_hermite_points
 from gaussx_infer._quadrature._types import GaussianState, PropagationResult
 from gaussx_linalg._primitives._sqrt import sqrt
 
@@ -119,7 +119,9 @@ class GaussHermiteIntegrator(AbstractIntegrator):
             >>> bool(jnp.allclose(jnp.sum(weights), 1.0))
             True
         """
-        input_mean = state.mean
+        # S Sᵀ = Σ_x
+        covariance_root = sqrt(state.cov).as_matrix()
+        input_mean = _point_mean(state.mean, covariance_root)
         state_size = input_mean.shape[0]
 
         # (zᵢ, wᵢ) in standard normal space, in the input dtype so a float32
@@ -128,8 +130,6 @@ class GaussHermiteIntegrator(AbstractIntegrator):
             self.order, state_size, dtype=input_mean.dtype
         )
 
-        # S Sᵀ = Σ_x
-        covariance_root = sqrt(state.cov).as_matrix()
         # μ_x as one row; D_x ≥ 1 and P ≥ 1 here, since the rule rejects the rest
         mean_row = rearrange(input_mean, "state -> 1 state")
         # Sᵀ

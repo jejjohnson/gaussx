@@ -9,6 +9,7 @@ import pytest
 
 from gaussx_infer._quadrature._adf import AssumedDensityFilter
 from gaussx_infer._quadrature._cubature import CubatureIntegrator
+from gaussx_infer._quadrature._expectations import mean_expectation
 from gaussx_infer._quadrature._fifth_order import FifthOrderCubatureIntegrator
 from gaussx_infer._quadrature._gauss_hermite import GaussHermiteIntegrator
 from gaussx_infer._quadrature._hessian import LowRankHessian, ProbedHessian
@@ -722,21 +723,48 @@ def test_no_warning_when_kappa_cancels_the_centre_weight():
     assert abs(float(w_m[0])) < 1e-3
 
 
-# gh-375: covariance tag convention; ADF built on the Monte Carlo rule.
-
-_ALL_RULES = [
+_POINT_RULES = [
     pytest.param(GaussHermiteIntegrator(order=5), id="gh"),
     pytest.param(UnscentedIntegrator(alpha=1.0), id="unscented-1"),
     pytest.param(UnscentedIntegrator(alpha=0.5), id="unscented-0.5"),
     pytest.param(CubatureIntegrator(), id="cubature"),
     pytest.param(FifthOrderCubatureIntegrator(), id="fifth"),
-    pytest.param(TaylorIntegrator(), id="taylor"),
     pytest.param(MonteCarloIntegrator(n_samples=20), id="mc"),
     pytest.param(AssumedDensityFilter(n_samples=20), id="adf"),
 ]
 
 
-@pytest.mark.parametrize("integrator", _ALL_RULES)
+def test_cubature_integer_mean_expectation():
+    # Casting 1 / (2 D) to an integer used to zero every weight (gh-751).
+    state = GaussianState(jnp.array([1, 2]), lx.DiagonalLinearOperator(jnp.ones(2)))
+    result = mean_expectation(lambda x: x, state, CubatureIntegrator())
+    assert jnp.allclose(result, state.mean)
+
+
+@pytest.mark.parametrize("integrator", _POINT_RULES)
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        jnp.float32,
+        pytest.param(jnp.float64, marks=pytest.mark.x64_only(reason="float64 case")),
+    ],
+)
+def test_integer_mean_matches_floating_mean(integrator, dtype):
+    mean = jnp.array([1, 2])
+    cov = lx.DiagonalLinearOperator(jnp.ones(2, dtype=dtype))
+    actual = integrator.points_and_weights(GaussianState(mean, cov))
+    expected = integrator.points_and_weights(GaussianState(mean.astype(dtype), cov))
+    for result, reference in zip(actual, expected, strict=True):
+        assert result.dtype == dtype
+        assert jnp.array_equal(result, reference)
+
+
+# gh-375: covariance tag convention; ADF built on the Monte Carlo rule.
+
+
+@pytest.mark.parametrize(
+    "integrator", [*_POINT_RULES, pytest.param(TaylorIntegrator(), id="taylor")]
+)
 def test_output_cov_tag_follows_guarantees_psd(integrator):
     state = _make_state()
     cov = integrator.integrate(jnp.sin, state).state.cov

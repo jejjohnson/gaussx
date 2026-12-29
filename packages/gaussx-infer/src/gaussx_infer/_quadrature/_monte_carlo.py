@@ -13,6 +13,7 @@ from jaxtyping import Array, Float
 
 from gaussx_infer._quadrature._assembly import assemble_propagation_result
 from gaussx_infer._quadrature._integrator import AbstractIntegrator
+from gaussx_infer._quadrature._quadrature import _point_mean
 from gaussx_infer._quadrature._types import GaussianState, PropagationResult
 from gaussx_linalg._primitives._cholesky import cholesky
 
@@ -145,13 +146,13 @@ class MonteCarloIntegrator(AbstractIntegrator):
             )
             raise ValueError(msg)
 
-        input_mean = state.mean
+        # L Lᵀ = Σ_x
+        cholesky_factor = cholesky(state.cov).as_matrix()
+        input_mean = _point_mean(state.mean, cholesky_factor)
         state_size = input_mean.shape[0]
 
         key = self.key if self.key is not None else jr.key(0)
 
-        # L Lᵀ = Σ_x
-        cholesky_factor = cholesky(state.cov).as_matrix()
         # z⁽ᵉ⁾ ~ 𝒩(0, I), in the input dtype: the default would land in float64
         # under x64 and promote the whole transform
         standard_draws = jr.normal(
