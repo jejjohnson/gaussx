@@ -37,13 +37,15 @@ cross-covariance was `(M, N)`. `collapsed_elbo` takes `K_xx_diag=` (formerly
 
 When the solve is too long to finish, `partial_inverse` looks at $\boldsymbol{\Sigma}_y$ through a few directions, single readings first and conjugate-gradient steps after, and `predict_mean` and `predict_variance` take the result in place of a cache. The variance then includes what the stopped solve does not know (Wenger et al., 2022), so it is never below the exact one, and `extend_partial_inverse` goes on from where it stopped.
 
+`predict_covariance` gives the covariance between the test points, which the error of a regional average or of a gradient needs. `extend_prediction_cache` adds readings to a cache in $O(N^2 n)$ instead of factoring again.
+
 `vif_predict` predicts from the factors of [inducing points plus neighbours](gmrf.md): the low rank gives the large scale, and the neighbours of each new place correct it by what the low rank missed at them.
 
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [sparse_conditional, build_prediction_cache, PredictionCache, predict_mean, predict_variance, partial_inverse, extend_partial_inverse, PartialInverse, conditional_interpolate, rts_interpolate, kronecker_posterior_predictive, kronecker_mll, vif_predict]
+      members: [sparse_conditional, build_prediction_cache, PredictionCache, extend_prediction_cache, predict_mean, predict_variance, predict_covariance, partial_inverse, extend_partial_inverse, PartialInverse, conditional_interpolate, rts_interpolate, kronecker_posterior_predictive, kronecker_mll, vif_predict]
 
 ## Combining experts
 
@@ -89,7 +91,8 @@ ELBOs for Gaussian and Monte-Carlo variational families, the collapsed
 ## Cross-validation & diagnostics
 
 LOVE-style cached predictive variances and closed-form leave-one-out
-cross-validation from a single factorization.
+cross-validation from a single factorization. `leave_block_out_cv` leaves out a
+whole block, such as a satellite track, whose readings vouch for each other.
 
 When the LOVE bound (`love_variance_error_bound`) comes back too loose, `predictive_variance_sbpv` and `predictive_variance_spv` estimate the predictive variances $\mathrm{diag}(\boldsymbol{\Omega}_\text{det} - \mathbf{C}^\top (\mathbf{W} + \boldsymbol{\Sigma}^{-1})^{-1} \mathbf{C})$ without bias from draws (SBPV) or sign probes (SPV), with an error that falls as $1/\sqrt{\ell}$ (Gyger, Furrer & Sigrist, 2026, §4.2). They take the draws and solves as callables, so any model can use them. For a sparse precision, `selected_inverse` gives the variances on the factor's pattern exactly.
 
@@ -97,7 +100,7 @@ When the LOVE bound (`love_variance_error_bound`) comes back too loose, `predict
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [love_cache, love_variance, love_residual, love_variance_error_bound, LOVECache, predictive_variance_sbpv, predictive_variance_spv, leave_one_out_cv, LOOResult]
+      members: [love_cache, love_variance, love_residual, love_variance_error_bound, LOVECache, predictive_variance_sbpv, predictive_variance_spv, leave_one_out_cv, LOOResult, leave_block_out_cv, BlockLOOResult]
 
 ## Multi-output projections
 

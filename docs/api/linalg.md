@@ -10,13 +10,18 @@ matrix-RHS solve helpers.
 statically-bounded `jax.lax.fori_loop` (JIT-compatible and reverse-mode
 differentiable) when a matrix is not numerically positive-definite;
 `symmetrize` removes the floating-point asymmetry that accumulates in
-covariance updates.
+covariance updates. The jitter follows the size of the matrix unless you give
+absolute numbers, and `safe_cholesky_with_info` reports how much was added.
+
+`cholesky_append` adds rows to a factor when new readings arrive, and
+`PaddedCholesky` does the same in arrays of a fixed size, for `jit` and
+`lax.scan`.
 
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [safe_cholesky, symmetrize]
+      members: [safe_cholesky, safe_cholesky_with_info, SafeCholeskyInfo, symmetrize, cholesky_append, PaddedCholesky]
 
 ## Matrix identities
 

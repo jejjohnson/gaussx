@@ -27,7 +27,10 @@ These functions use a cheaper route than the dense formula; the general verbs ar
 | `solve_columns(op, B)`, `solve_rows(op, B)` | `A⁻¹ B` column by column, and `A x = bᵢ` for each row `bᵢ` of a matrix, each with a structured solve per vector. |
 | `cov_transform(J, cov)`, `sandwich(A, P)` | `J Σ Jᵀ` and `A P Aᵀ`, keeping matched `Kronecker` or `BlockDiag` structure. |
 | `trace_product(A, B)` | `tr(A B)` without forming the product. |
-| `safe_cholesky(op, *, initial_jitter=1e-8, max_jitter=1e-2, ...)` | A dense Cholesky factor that retries with growing diagonal jitter when the first attempt gives `NaN`. |
+| `safe_cholesky(op, *, initial_jitter=None, max_jitter=None, ...)` | A dense Cholesky factor that retries with growing diagonal jitter when the first attempt gives `NaN`. The jitter follows the mean diagonal unless you give absolute numbers. |
+| `safe_cholesky_with_info(op, ...)`, `SafeCholeskyInfo` | The same factor with the jitter that was added and whether it worked. |
+| `cholesky_append(L, cross, new)` | The factor of a covariance that grew by `n` readings, in `O(N² n)`. |
+| `PaddedCholesky.create(capacity)` | A factor with room to spare for `lax.scan`: `append`, `solve`, `logdet`. |
 | `symmetrize(M)` | `½(M + Mᵀ)` on the last two axes. |
 | `stable_squared_distances(X, Z, *, compute_dtype=None, accumulate_dtype=None)` | Squared Euclidean distances that are never negative and keep their digits far from zero (dates in years, metres), for building kernels. |
 

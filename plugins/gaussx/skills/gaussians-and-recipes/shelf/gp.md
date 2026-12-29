@@ -14,6 +14,8 @@ Build the training covariance as an operator first (skill `gaussx:structured-gau
 | `PredictionCache(alpha, operator=None, factor=None)` | The cached weights, the operator, and a Cholesky factor where one is cheap to keep. |
 | `predict_mean(cache, K_cross)` | The predictive mean `K_cross @ alpha`, shape `(Nt,)`. |
 | `predict_variance(cache, K_cross, K_test_diag)` | The predictive variance `k_** − diag(K_*f K_y⁻¹ K_f*)`, shape `(Nt,)`. |
+| `predict_covariance(cache, K_cross, K_test, *, solver=None)` | The full predictive covariance `K_** − K_*f K_y⁻¹ K_f*`, shape `(Nt, Nt)`, for regional averages and joint draws. |
+| `extend_prediction_cache(cache, K_cross, K_new, y_new)` | The cache with `n` more readings, in `O(N² n)`. Needs a cache with a factor. |
 | `partial_inverse(operator, y, *, readings=0, steps=0, diagonal=None, column=None)`, `PartialInverse` | A solve stopped on purpose: `readings` single targets, then `steps` CG steps. `predict_mean` and `predict_variance` take it in place of the cache, and the variance includes what the stopped solve does not know. |
 | `extend_partial_inverse(inverse, *, readings=0, steps=0, diagonal=None, column=None)` | Goes on from a `PartialInverse` with more readings or steps. |
 | `love_cache(K_op, lanczos_order=50, key=None, *, initial_vector=None)` | A rank-`k` Lanczos approximation of `K⁻¹`, returned as a `LOVECache`. |
@@ -23,6 +25,8 @@ Build the training covariance as an operator first (skill `gaussx:structured-gau
 | `predictive_variance_sbpv(key, *, deterministic_part, sample_fn, solve_fn, num_samples=100)`, `predictive_variance_spv(key, *, deterministic_part, quadratic_fn, num_probes=100)` | Unbiased simulation (SBPV) and sign-probe (SPV) estimates of the predictive variances, clamped at zero, for when the LOVE bound is too loose. |
 | `leave_one_out_cv(operator, y, *, solver=None, diag_inv_method="solve", ...)` | Leave-one-out means, variances and log-likelihood without refitting, returned as a `LOOResult`. |
 | `LOOResult` | Holds `loo_log_likelihood`, `loo_means` and `loo_variances`. |
+| `leave_block_out_cv(operator, y, blocks, *, num_blocks=None, max_block_size=None, solver=None)` | The same for whole blocks, such as satellite tracks, returned as a `BlockLOOResult`. Under `jit` give the two sizes. |
+| `BlockLOOResult` | Holds `log_likelihoods` (one per block), `means` and `variances` (one per target). |
 | `kronecker_mll(K_factors, y, noise_var, grid_shape)` | The exact marginal log-likelihood of a Kronecker GP by per-factor eigendecomposition. |
 | `kronecker_posterior_predictive(K_factors, y, noise_var, grid_shape, K_cross_factors, *, K_test_diag_factors)` | The posterior mean and variance of a Kronecker GP at test points. |
 | `sparse_conditional(K_zz, K_xz, K_xx, q_mu, *, q_sqrt=None, white=False)` | The sparse-GP conditional `q(f_x)`, returning `(mean, var)`. |
