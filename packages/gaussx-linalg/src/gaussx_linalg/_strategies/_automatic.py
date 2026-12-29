@@ -29,7 +29,7 @@ from gaussx_linalg._preconditioners._partial_cholesky import (
     PartialCholeskyPreconditioner,
 )
 from gaussx_linalg._primitives._diag import diag, diagonal_is_exact
-from gaussx_linalg._primitives._levinson import definite_toeplitz
+from gaussx_linalg._primitives._levinson import definite_toeplitz, inverse_circulant
 from gaussx_linalg._primitives._submatrix import has_submatrix_rule, submatrix
 from gaussx_linalg._strategies._base import stop_gradient
 
@@ -64,7 +64,7 @@ def automatic_preconditioner(
     """
     toeplitz = definite_toeplitz(operator)
     if toeplitz is not None:
-        return _circulant_preconditioner(stop_gradient(toeplitz.column))
+        return OperatorPreconditioner(inverse_circulant(stop_gradient(toeplitz.column)))
     split = split_diagonal(operator)
     if split is None:
         return None
@@ -96,38 +96,6 @@ def automatic_preconditioner(
         column=column,
         trace_rtol=_TRACE_RTOL,
     )
-
-
-def _circulant_preconditioner(column: Float[Array, " N"]) -> OperatorPreconditioner:
-    """The inverse of the circulant closest to toeplitz(t).
-
-        c_j = ((N − j) t_j + j t_N−j) / N,   M⁻¹ v = DFT⁻¹(DFT(v) / DFT(c))
-
-    It minimises ‖C − A‖_F over the circulants C, and has eigenvalues within
-    the range of A's. The steps of CG then hardly depend on N.
-
-    Args:
-        column: First column t of the positive definite A.
-
-    Returns:
-        The preconditioner M⁻¹.
-
-    References:
-        - Chan, T. F. (1988). An optimal circulant preconditioner for
-          Toeplitz systems. SIAM J. Sci. Stat. Comput. 9(4).
-    """
-    size = column.shape[0]
-    index = jnp.arange(size)
-    # c, with t_N−j for j ≥ 1
-    wrapped = ((size - index) * column + index * jnp.roll(column[::-1], 1)) / size
-    values = jnp.fft.rfft(wrapped).real
-    floor = 100 * jnp.finfo(values.dtype).eps * jnp.max(jnp.abs(values))
-    values = jnp.maximum(values, floor)
-
-    def apply(vector: Float[Array, " N"]) -> Float[Array, " N"]:
-        return jnp.fft.irfft(jnp.fft.rfft(vector) / values, size)
-
-    return OperatorPreconditioner(apply)
 
 
 def _positive(

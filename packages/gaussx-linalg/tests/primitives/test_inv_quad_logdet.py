@@ -223,8 +223,8 @@ def test_mbcg_stops_once_every_column_has_frozen() -> None:
 
     assert jnp.allclose(solutions, block / 2.0)
     assert active[0].all() and not active[1:].any()
-    # One step that converges and one that finds nothing left to do, per column.
-    assert len(calls) == 2 * 3
+    # one product per column, and none to find that nothing is left to do
+    assert len(calls) == 3
 
 
 # ---------------------------------------------------------------------------

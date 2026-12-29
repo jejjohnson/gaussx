@@ -157,7 +157,7 @@ branch, fails the test suite.
 | `Permutation` | orthonormal: one gather | orthonormal: 0 | dense | entries that stay in place | dense | orthonormal: the transpose |
 | `HadamardProduct` | dense | dense | dense | product of the diagonals, and its sum | dense | lazy |
 | `VStack` | dense | dense | dense | dense | dense | lazy |
-| `Toeplitz` | Levinson, O(N²) (PSD) | Durbin, O(N²) (PSD) | dense | $t_0$ (constant diagonal) | dense | lazy |
+| `Toeplitz` | Levinson, O(N²) (PSD, N > 1000); else dense | Durbin, O(N²) (PSD, N > 1000); else dense | dense | $t_0$ (constant diagonal) | dense | lazy |
 | `InterpolatedOperator` | dense | dense | dense | diag: one small block of the grid matrix per row, where the grid has a `submatrix` rule; else dense; trace: dense | dense | lazy |
 | `KrylovFunction` (from `matrix_function`) | dense | dense | dense | dense | dense | lazy |
 | `InverseOperator` (from `inv`) | one matvec with $\mathbf{A}$ | dense | dense | dense | dense | returns $\mathbf{A}$ |
@@ -255,7 +255,7 @@ flowchart LR
 | `BlockDiag(A, B, ...)` | $\mathrm{blockdiag}(\mathbf{A}_1, \ldots, \mathbf{A}_D)$ | Every primitive splits per block |
 | `BlockTriDiag(D, A)` | Symmetric block-tridiagonal precision | $O(B d^3)$ for $B$ blocks of size $d$ --- the precision structure of Markovian GPs |
 | `LowRankUpdate(base, U, d, V)` | $\mathbf{A}_0 + \mathbf{U} \mathrm{diag}(\mathbf{d}) \mathbf{V}^\top$ | Woodbury solves, determinant-lemma logdets; pass `orthonormal=True` for SVD/Nyström factors |
-| `Toeplitz` | Symmetric Toeplitz | $O(n \log n)$ matvecs and sampling via FFT circulant embedding; exact $O(n^2)$ solve and logdet when PSD |
+| `Toeplitz` | Symmetric Toeplitz | $O(n \log n)$ matvecs and sampling via FFT circulant embedding; $O(n^2)$ solve and logdet when PSD and $n > 1000$ |
 | `InterpolatedOperator` | $\mathbf{W}_\text{interp} \mathbf{K}_{\mathcal{I}\mathcal{I}} \mathbf{W}_\text{interp}^\top$ (KISS-GP style) | Grid interpolation weights, sparse in effect |
 | `MaskedOperator` | Row/column sub-selection of a base operator | Irregular domains, held-out indices |
 | `VStack(H_1, H_2, ...)` | $[\mathbf{H}_1; \mathbf{H}_2; \ldots]$ | Several instruments that see one state, each part with its own structure |

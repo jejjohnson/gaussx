@@ -9,18 +9,23 @@ inputs, Q_XX = K_Xℐ K_ℐℐ⁻¹ K_ℐX and the noise Σ_ε = diag(σ_ε²).
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import NamedTuple
 
 import jax
 import jax.numpy as jnp
 import lineax as lx
-from jax.scipy.linalg import cho_solve
 from jaxtyping import Array, Float, Int
 
+from gaussx_infer._einx import rearrange
 from gaussx_infer._gaussians._gaussian import _LOG_2PI
-from gaussx_infer._gp._collapsed_elbo import _capacitance_factor, _scale_by_noise
+from gaussx_infer._gp._collapsed_elbo import (
+    _capacitance_factor,
+    _scale_by_noise,
+    _ScaledProblem,
+)
+from gaussx_linalg._preconditioners._partial_cholesky import _woodbury
 from gaussx_linalg._primitives._diag import diag
+from gaussx_linalg._primitives._inv_quad_logdet import _mbcg
 from gaussx_linalg._primitives._logdet import cholesky_logdet
 from gaussx_linalg._strategies._base import stop_gradient
 
@@ -130,33 +135,26 @@ def cg_evidence_bounds(
     # B = I + A Aᵀ = L_B L_Bᵀ
     b_factor = _capacitance_factor(scaled.gram)
 
-    # In units of the noise: ṽ = Σ_ε^½ v, ỹ = Σ_ε^(−½) y and
-    # Ã = Σ_ε^(−½) A Σ_ε^(−½) = Σ_ε^(−½) K_XX Σ_ε^(−½) + I
-    def system(kernel, noise_scale, vector):
-        return kernel.mv(vector / noise_scale) / noise_scale + vector
-
-    def precondition(cross, factor, vector):
-        # Q̃⁻¹ ṽ = ṽ − Aᵀ B⁻¹ A ṽ
-        return vector - cross.T @ cho_solve((factor, True), cross @ vector)
-
-    frozen_kernel, frozen, frozen_factor = stop_gradient((K_xx, scaled, b_factor))
+    # In units of the noise: ṽ = Σ_ε^½ v, ỹ = Σ_ε^(−½) y, and the system
+    # Ã = Σ_ε^(−½) A Σ_ε^(−½) with its preconditioner Q̃⁻¹ = (I + Aᵀ A)⁻¹
+    system, preconditioner = _scaled_system(K_xx, scaled, b_factor)
+    frozen, frozen_factor = stop_gradient((scaled, b_factor))
     start = jnp.zeros_like(y) if weights is None else jax.lax.stop_gradient(weights)
     solution, num_steps = _solve_to_a_bound(
-        lambda vector: system(frozen_kernel, frozen.noise_scale, vector),
-        lambda vector: precondition(frozen.scaled_cross, frozen_factor, vector),
+        *_scaled_system(stop_gradient(K_xx), frozen, frozen_factor),
         frozen.scaled_obs,
         (start * frozen.noise_scale).astype(frozen.scaled_obs.dtype),
         2 * tolerance,
         max_steps,
     )
 
-    image = system(K_xx, scaled.noise_scale, solution)
+    image = system.mv(solution)
     # r̃ = ỹ − Ã ṽ
     residual = scaled.scaled_obs - image
     # 2 yᵀ v − vᵀ A v
     quadratic = 2 * scaled.scaled_obs @ solution - solution @ image
     # rᵀ Q⁻¹ r
-    correction = residual @ precondition(scaled.scaled_cross, b_factor, residual)
+    correction = residual @ preconditioner.mv(residual)
     # log det Q = Σₙ log σ²_ε,n + log det B
     logdet = scaled.noise_logdet + cholesky_logdet(b_factor)
     size = y.shape[0]
@@ -171,9 +169,37 @@ def cg_evidence_bounds(
     )
 
 
+def _scaled_system(
+    kernel: lx.AbstractLinearOperator,
+    scaled: _ScaledProblem,
+    b_factor: Float[Array, "M M"],
+) -> tuple[lx.AbstractLinearOperator, lx.AbstractLinearOperator]:
+    """The system in units of the noise and its Nyström preconditioner.
+
+        Ã = Σ_ε^(−½) K_XX Σ_ε^(−½) + I,   Q̃⁻¹ = (I + Aᵀ A)⁻¹
+
+    Args:
+        kernel: Prior kernel matrix K_XX.
+        scaled: The regression in units of its noise, with A.
+        b_factor: Lower Cholesky factor of B = I + A Aᵀ.
+
+    Returns:
+        The operators ``(Ã, Q̃⁻¹)``, N × N.
+    """
+
+    def matvec(vector: Float[Array, " N"]) -> Float[Array, " N"]:
+        product = kernel.mv(vector / scaled.noise_scale)
+        return product / scaled.noise_scale + vector
+
+    structure = jax.eval_shape(lambda: scaled.scaled_obs)
+    system = lx.FunctionLinearOperator(matvec, structure, lx.positive_semidefinite_tag)
+    unit_noise = jnp.ones((), structure.dtype)
+    return system, _woodbury(scaled.scaled_cross.T, b_factor, unit_noise, structure)
+
+
 def _solve_to_a_bound(
-    matvec: Callable[[Float[Array, " N"]], Float[Array, " N"]],
-    precondition: Callable[[Float[Array, " N"]], Float[Array, " N"]],
+    system: lx.AbstractLinearOperator,
+    preconditioner: lx.AbstractLinearOperator,
     rhs: Float[Array, " N"],
     start: Float[Array, " N"],
     tolerance: float,
@@ -181,14 +207,13 @@ def _solve_to_a_bound(
 ) -> tuple[Float[Array, " N"], Int[Array, ""]]:
     """CG on A v = b until rᵀ M⁻¹ r ≤ ``tolerance``.
 
-    lineax's CG stops on the entries of r. The quantity here is what the
-    bounds lose to the unfinished solve, and CG has it at no cost. The start
-    is dropped for zero where that is closer in the same measure, so a stale
-    guess costs one product.
+    That is what the bounds lose to the unfinished solve; lineax's CG stops
+    on the entries of r instead. The start is dropped for zero where that is
+    closer in the same measure, so a stale guess costs one product.
 
     Args:
-        matvec: v → A v.
-        precondition: r → M⁻¹ r.
+        system: The operator A.
+        preconditioner: The operator M⁻¹.
         rhs: Right-hand side b.
         start: First guess.
         tolerance: Bound on rᵀ M⁻¹ r.
@@ -198,40 +223,22 @@ def _solve_to_a_bound(
         Tuple ``(v, num_steps)``.
     """
 
-    def measured(residual):
-        direction = precondition(residual)
-        return direction, residual @ direction
+    def measure(residual: Float[Array, " N"]) -> Float[Array, ""]:
+        return residual @ preconditioner.mv(residual)
 
-    first_residual = rhs - matvec(start)
-    first_direction, first_size = measured(first_residual)
-    zero_direction, zero_size = measured(rhs)
-    keep = first_size < zero_size
-
-    def step(state):
-        solution, residual, direction, size, count = state
-        image = matvec(direction)
-        # α = rᵀ z / pᵀ A p
-        length = size / (direction @ image)
-        solution = solution + length * direction
-        residual = residual - length * image
-        preconditioned, new_size = measured(residual)
-        # p ← z + β p
-        direction = preconditioned + new_size / size * direction
-        return solution, residual, direction, new_size, count + 1
-
-    def unfinished(state):
-        *_, size, count = state
-        return (size > tolerance) & (count < max_steps)
-
-    solution, *_, num_steps = jax.lax.while_loop(
-        unfinished,
-        step,
-        (
-            jnp.where(keep, start, 0),
-            jnp.where(keep, first_residual, rhs),
-            jnp.where(keep, first_direction, zero_direction),
-            jnp.where(keep, first_size, zero_size),
-            jnp.asarray(0),
-        ),
+    residual = rhs - system.mv(start)
+    size, size_of_rhs = measure(residual), measure(rhs)
+    keep = size < size_of_rhs
+    start, residual = jnp.where(keep, start, 0), jnp.where(keep, residual, rhs)
+    if max_steps == 0:
+        return start, jnp.asarray(0)
+    # `_mbcg` takes the tolerance relative to its first residual
+    floor = tolerance / jnp.where(keep, size, size_of_rhs)
+    correction, _, _, _, active = _mbcg(
+        system,
+        rearrange(residual, "sample -> sample 1"),
+        jax.vmap(preconditioner.mv, in_axes=1, out_axes=1),
+        max_steps,
+        jnp.atleast_1d(floor),
     )
-    return solution, num_steps
+    return start + correction[:, 0], jnp.sum(active)

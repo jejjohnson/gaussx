@@ -17,7 +17,7 @@ JITTER = 1e-4
 
 def _kernel(x1, x2, scale=0.3):
     # Matérn-3/2 in one dimension
-    distance = jnp.sqrt(3.0) * jnp.abs(x1[:, None] - x2[None]) / scale
+    distance = jnp.sqrt(3.0) * jnp.abs(jnp.subtract.outer(x1, x2)) / scale
     return (1 + distance) * jnp.exp(-distance)
 
 
@@ -32,8 +32,7 @@ def _operator(matrix):
 def _by_blocks(x):
     # K v, five rows of K at a time
     def matvec(v):
-        rows = x.reshape(-1, 5)
-        return jax.lax.map(lambda block: _kernel(block, x) @ v, rows).reshape(-1)
+        return jax.lax.map(lambda row: _kernel(row, x) @ v, x, batch_size=5)
 
     return lx.FunctionLinearOperator(
         matvec, jax.eval_shape(lambda: x), lx.positive_semidefinite_tag

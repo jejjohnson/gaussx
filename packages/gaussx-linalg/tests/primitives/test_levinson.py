@@ -1,4 +1,4 @@
-"""Exact Toeplitz solve and log-determinant in O(N²) (gh-906).
+"""Toeplitz solve and log-determinant in O(N²) (gh-906).
 
 The covariance is a Matérn-3/2 series with noise, and the reference the dense
 one of the same dtype. The file is in the float32 lane.
@@ -10,6 +10,7 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
+import numpy as np
 import pytest
 
 from gaussx_linalg import AutoSolver, Kronecker, Toeplitz, logdet, solve
@@ -98,7 +99,7 @@ def _wrapped(name, column):
     "name", ["tagged_itself", "tagged_outside", "plus_noise", "scaled", "kronecker"]
 )
 def test_dispatch_forms_no_dense_matrix(name):
-    size = 48
+    size = 1001
     system = _wrapped(name, _column(size))
     rhs = jr.normal(jr.key(0), (size,))
     dense = system.as_matrix()
@@ -114,16 +115,45 @@ def test_dispatch_forms_no_dense_matrix(name):
 def test_an_indefinite_toeplitz_keeps_the_pivoted_solve():
     column = jnp.array([0.0, 1.0, 0.0, 0.0])  # a zero leading minor
     system = Toeplitz(column)
-    assert definite_toeplitz(system) is None
+    assert definite_toeplitz(Toeplitz(jnp.zeros(2000))) is None
     rhs = jnp.arange(4.0)
     exact = jnp.linalg.solve(system.as_matrix(), rhs)
     assert jnp.allclose(solve(system, rhs), exact, atol=1e-5)
 
 
-def test_not_positive_definite_is_nan():
-    column = jnp.array([1.0, 2.0, 0.0])
-    assert jnp.isnan(logdet_toeplitz(column))
-    assert jnp.any(jnp.isnan(solve_toeplitz(column, jnp.ones(3))))
+def test_not_positive_definite_raises():
+    with pytest.raises(Exception, match="not positive definite"):
+        logdet_toeplitz(jnp.array([1.0, 2.0, 0.0]))
+    with pytest.raises(Exception, match="not positive definite"):
+        # singular, and b is not in its range
+        solve_toeplitz(jnp.array([1.0, 1.0]), jnp.array([1.0, 2.0]))
+
+
+def test_a_periodic_series_is_solved_or_raises():
+    """Many partial correlations near ±1: Levinson's recursion alone is lost."""
+    # by NumPy: a phase rounded to float32 makes the matrix indefinite
+    phase = np.pi * np.arange(1500) / 50
+    tide = jnp.asarray(np.exp(-2 * np.sin(phase) ** 2))
+    rhs = jr.normal(jr.key(0), (1500,))
+    # the recursion breaks down here, and CG solves it from zero
+    column = tide.at[0].add(1e-10 if _x64() else 1e-4)
+    factor = jnp.linalg.cholesky(Toeplitz(column).as_matrix())
+    exact = jax.scipy.linalg.cho_solve((factor, True), rhs)
+    error = jnp.linalg.norm(solve_toeplitz(column, rhs) - exact)
+    # the condition number is 7e6 in float32 and 7e12 in float64
+    assert error < (1e-2 if _x64() else 0.2) * jnp.linalg.norm(exact)
+    with pytest.raises(Exception, match="too close to singular"):
+        logdet_toeplitz(column)
+    # with more noise it does not, and is as good as a dense factor
+    column = tide.at[0].add(1e-6 if _x64() else 1e-2)
+    factor = jnp.linalg.cholesky(Toeplitz(column).as_matrix())
+    exact = 2 * jnp.sum(jnp.log(jnp.diagonal(factor)))
+    assert jnp.allclose(logdet_toeplitz(column), exact, atol=1e-4 if _x64() else 0.2)
+
+
+def test_a_short_series_keeps_the_dense_factor():
+    assert definite_toeplitz(Toeplitz(jnp.ones(1000), tags=_PSD)) is None
+    assert definite_toeplitz(Toeplitz(jnp.ones(1001), tags=_PSD)) is not None
 
 
 def test_a_long_series_goes_to_preconditioned_cg(monkeypatch):
