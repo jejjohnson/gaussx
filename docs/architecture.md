@@ -334,6 +334,7 @@ flowchart TB
     PRECOND --> PJ["JacobiPreconditioner"]
     PRECOND --> PN["NystromPreconditioner"]
     PRECOND --> PP["PartialCholeskyPreconditioner"]
+    PRECOND --> PK["KroneckerNoisePreconditioner<br/><small>grid + uneven noise, holes</small>"]
     PRECOND --> PO["OperatorPreconditioner<br/><small>bring your own M⁻¹</small>"]
 
     AUTO --> DENSE
@@ -343,7 +344,7 @@ flowchart TB
 | Strategy | Algorithm | Best for |
 |----------|-----------|----------|
 | `DenseSolver` | Structural dispatch, Cholesky for PSD | Small/medium, structured |
-| `AutoSolver` | Structured → dense; small → dense; large PSD → CG | When you would rather not choose |
+| `AutoSolver` | Structured → dense; small → dense; large PSD → CG, preconditioned for K + diag(d) | When you would rather not choose |
 | `CGSolver` | Conjugate gradients (+ optional preconditioner) | Large PSD, matrix-free |
 | `PreconditionedCGSolver` | CG with a required preconditioner | Ill-conditioned kernel matrices |
 | `StochasticDualDescentSolver` | Stochastic dual descent, a few rows of A per step | A large, badly conditioned kernel system on a budget of a few tens of products |
@@ -360,7 +361,14 @@ below `size_threshold` (default 1000) go to `DenseSolver`, large PSD operators
 go to `CGSolver`, everything else falls back to `DenseSolver`. "Structured" is
 every operator with an exact structural `logdet` (including through
 `TaggedLinearOperator`, scalar multiples and negation), so a large
-`BlockTriDiag` or `KroneckerSum` stays exact. The large-PSD branch's `logdet`
+`BlockTriDiag` or `KroneckerSum` stays exact. The exception is a `BlockDiag`,
+`Kronecker` or product with a large matrix-free PSD part: `BlockwiseSolver`
+(private) gives that part to `CGSolver` and the others to `DenseSolver`, instead
+of forming it. The CG solve of a kernel part plus a diagonal gets a
+preconditioner by itself: `KroneckerNoisePreconditioner` for a grid, a
+random-pivot `PartialCholeskyPreconditioner` for a kernel part with cheap
+columns, none for anything else (a single matrix does not say how large its
+noise is). The large-PSD branch's `logdet`
 is a **stochastic**, fixed-seed SLQ estimate; pass
 `ComposedSolver(CGSolver(), DenseLogdet())` for an exact one.
 

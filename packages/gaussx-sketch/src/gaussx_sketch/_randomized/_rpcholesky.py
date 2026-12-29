@@ -136,6 +136,7 @@ def pivoted_cholesky(
     key: jax.Array | None,
     *,
     approximate_diagonal: bool = False,
+    trace_tolerance: float | Float[Array, ""] = 0.0,
 ) -> tuple[Float[Array, "N k"], Int[Array, " k"]]:
     """The `rp_cholesky` loop.
 
@@ -158,6 +159,8 @@ def pivoted_cholesky(
         pivoting: ``"greedy"`` takes the argmax of d; anything else samples.
         key: PRNG key for sampling. ``None`` means ``jax.random.PRNGKey(0)``.
         approximate_diagonal: Read each pivot from its column, not the diagonal.
+        trace_tolerance: Stop once ∑_n d_n ≤ this, with zero columns and pivots
+            −1 for the rest. No column is read after that.
 
     Returns:
         Tuple ``(factor, pivots)`` holding L_k and the pivot indices.
@@ -174,6 +177,7 @@ def pivoted_cholesky(
         pivoting=pivoting,
         key=key,
         approximate_diagonal=approximate_diagonal,
+        trace_tolerance=trace_tolerance,
     )
 
 
@@ -186,6 +190,7 @@ def _pivoted_cholesky(
     pivoting: Literal["random", "greedy"],
     key: jax.Array,
     approximate_diagonal: bool,
+    trace_tolerance: float | Float[Array, ""],
 ) -> tuple[Float[Array, "N k"], Int[Array, " k"]]:
     """The loop of `pivoted_cholesky`, with its derivative in closed form.
 
@@ -198,6 +203,7 @@ def _pivoted_cholesky(
         pivoting: ``"greedy"`` or ``"random"``.
         key: PRNG key for sampling.
         approximate_diagonal: Read each pivot from its column, not the diagonal.
+        trace_tolerance: Stop once ∑_n d_n ≤ this.
 
     Returns:
         Tuple ``(factor, pivots)`` holding L_k and the pivot indices.
@@ -270,7 +276,19 @@ def _pivoted_cholesky(
     initial_factor = jnp.zeros((diagonal.shape[0], rank), dtype=diagonal.dtype)
     initial_pivots = jnp.full((rank,), -1, dtype=jnp.int32)
     initial_carry = (initial_factor, initial_pivots, diagonal)
-    factor, pivots, _ = jax.lax.fori_loop(0, rank, body, initial_carry)
+    if isinstance(trace_tolerance, float) and trace_tolerance <= 0:
+        factor, pivots, _ = jax.lax.fori_loop(0, rank, body, initial_carry)
+        return factor, pivots
+
+    def unfinished(state):
+        step, (factor, _, diagonal) = state
+        # ∑_n d_n
+        remaining = jnp.sum(diagonal) - jnp.sum(factor * factor)
+        return (step < rank) & (remaining > trace_tolerance)
+
+    _, (factor, pivots, _) = jax.lax.while_loop(
+        unfinished, lambda state: (state[0] + 1, body(*state)), (0, initial_carry)
+    )
     return factor, pivots
 
 
@@ -283,6 +301,7 @@ def _pivoted_cholesky_jvp(
     pivoting: Literal["random", "greedy"],
     key: jax.Array,
     approximate_diagonal: bool,
+    trace_tolerance: float | Float[Array, ""],
 ):
     """Derivative of L_k at fixed pivots S, from the pivot columns C = A_:,S alone.
 
@@ -305,6 +324,7 @@ def _pivoted_cholesky_jvp(
         pivoting: ``"greedy"`` or ``"random"``.
         key: PRNG key for sampling.
         approximate_diagonal: Read each pivot from its column, not the diagonal.
+        trace_tolerance: Stop once ∑_n d_n ≤ this.
 
     Returns:
         ``((L_k, S), (dL_k, None))``.
@@ -318,6 +338,7 @@ def _pivoted_cholesky_jvp(
         pivoting=pivoting,
         key=key,
         approximate_diagonal=approximate_diagonal,
+        trace_tolerance=trace_tolerance,
     )
     accepted = pivots >= 0
     # S, with a valid index past the numerical rank

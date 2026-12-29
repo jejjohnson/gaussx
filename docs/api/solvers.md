@@ -206,6 +206,14 @@ Udell, 2023).
 
 [`FITCPreconditioner`](#gaussx.FITCPreconditioner) is the Nyström approximation from $R$ inducing inputs plus the prior variance it misses, $\mathbf{P} = \mathbf{U}\mathbf{U}^\top + \mathrm{diag}(\mathbf{r} + \boldsymbol{\lambda})$ with $\mathbf{U} = \mathbf{K}_{XZ}\mathbf{L}_{ZZ}^{-\top}$ and $\mathbf{r} = \mathrm{diag}(\mathbf{K}_{XX} - \mathbf{U}\mathbf{U}^\top)$, a rank-$R$ update of a diagonal with a Woodbury solve (Gyger, Furrer & Sigrist, 2026, §4.3.2). Build it with `from_kernel(kernel, X, Z)`; with `diagonal_shift=None` it reads $\boldsymbol{\lambda}$ from each system with `split_diagonal`, so one object serves every Newton step of a Laplace fit.
 
+### A grid with uneven noise or holes
+
+[`KroneckerNoisePreconditioner`](#gaussx.KroneckerNoisePreconditioner) inverts $\mathbf{K}_1 \otimes \cdots \otimes \mathbf{K}_D + \bar{d}\,\mathbf{I}$ exactly, from one eigendecomposition per axis, and preconditions the same grid with one noise variance per cell or with missing cells. On a 40 × 50 Matérn-3/2 grid, CG takes 17 steps instead of 721 for variances between 0.01 and 0.03, and 153 instead of 741 with 5 % of the cells missing.
+
+### What `AutoSolver` attaches
+
+[`AutoSolver`](#gaussx.AutoSolver) builds a preconditioner when a large system is a kernel part plus a diagonal *by type*, such as `K + lx.DiagonalLinearOperator(d)`: the one above for a grid, else a [`PartialCholeskyPreconditioner`](#gaussx.PartialCholeskyPreconditioner) of rank 50 with random pivots, if `submatrix` can read single columns of $\mathbf{K}$. It never guesses a noise variance from the values, so a single matrix $\mathbf{K} + \sigma^2 \mathbf{I}$ gets plain CG. Switch it off with `preconditioner_rank=0`.
+
 ### Per-point shifts
 
 A non-Gaussian GP, or regression with heteroscedastic noise, solves $\mathbf{A} = \mathbf{K}_{XX} + \mathrm{diag}(\mathbf{d})$, whose diagonal varies by point. `PartialCholeskyPreconditioner`, `NystromPreconditioner`, `PreconditionedCGSolver` and `NystromLogdet` take a vector `shift=d` for it, and the lazy forms (`PartialCholeskyPreconditioner(rank, shift=None)`, `NystromPreconditioner.lazy(rank, key=key)`, `NystromLogdet(shift=None)`) read $\mathbf{d}$ from the system at every solve with `split_diagonal`. With $\mathbf{D} = \mathrm{diag}(\mathbf{d})$, the system is scaled to $\mathbf{B} = \mathbf{D}^{-1/2} \mathbf{A} \mathbf{D}^{-1/2} = \mathbf{K}_B + \mathbf{I}$, the scalar-shift preconditioner $\mathbf{P}_B$ of $\mathbf{B}$ is built with a shift of one, and it is pulled back as $\mathbf{P} = \mathbf{D}^{1/2} \mathbf{P}_B \mathbf{D}^{1/2}$, with $\log \det \mathbf{A} = \log \det \mathbf{B} + \sum_n \log d_n$. The low-rank part then captures the top of $\mathbf{K}_B$, the kernel weighted by how strongly each point is observed, so it is much stronger than any scalar shift no larger than $\min_n d_n$. A scalar `shift` keeps the scalar code path unchanged.
@@ -214,4 +222,4 @@ A non-Gaussian GP, or regression with heteroscedastic noise, solves $\mathbf{A} 
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [AbstractPreconditioner, JacobiPreconditioner, OperatorPreconditioner, NystromPreconditioner, PartialCholeskyPreconditioner, FITCPreconditioner]
+      members: [AbstractPreconditioner, JacobiPreconditioner, OperatorPreconditioner, NystromPreconditioner, PartialCholeskyPreconditioner, FITCPreconditioner, KroneckerNoisePreconditioner]

@@ -28,7 +28,11 @@ from gaussx_linalg._strategies._base import (
     raise_two_preconditioners,
     stop_gradient,
 )
-from gaussx_linalg._strategies._rescaled_cg import RescaledCG, first_guess
+from gaussx_linalg._strategies._rescaled_cg import (
+    RescaledCG,
+    first_guess,
+    stabilise_every,
+)
 from gaussx_linalg._strategies._slq_logdet import SLQLogdet
 from gaussx_linalg._strategies._tolerances import (
     operator_dtype,
@@ -193,7 +197,12 @@ class CGSolver(AbstractSolverStrategy):
         # tol_abs and s = maxₙ |b_n| (s is None: no rescaling)
         atol, scale = rhs_scaling(self.atol, dtype, 1e-5, vector)
         rtol = resolve_tolerance(self.rtol, dtype, 1e-5)
-        cg = lx.CG(rtol=rtol, atol=atol, max_steps=self.max_steps)
+        cg = lx.CG(
+            rtol=rtol,
+            atol=atol,
+            max_steps=self.max_steps,
+            stabilise_every=stabilise_every(dtype),
+        )
         options = preconditioner_options(self.preconditioner, operator)
         if initial_guess is not None:
             # x does not depend on x₀, only the iteration count does

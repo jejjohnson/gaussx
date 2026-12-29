@@ -17,6 +17,7 @@ A preconditioner is an `equinox.Module` whose `as_operator(operator=None)` retur
 | `NystromPreconditioner(basis, eigenvalues, shift)` | Randomized Nyström preconditioner for `A + μ I`; build it with `NystromPreconditioner.from_operator(K, rank, *, shift, key=...)`. |
 | `PartialCholeskyPreconditioner(rank=50, shift=1.0, pivoting="greedy", ...)` | Pivoted partial Cholesky of the PSD part, applied by the Woodbury identity; build it once with `from_operator(K, rank, *, shift, ...)`. |
 | `FITCPreconditioner(U, prior_residual, diagonal_shift=None)` | Nyström plus its diagonal correction, `P = U Uᵀ + diag(r + λ)`, for `K_XX + Λ`; build it with `FITCPreconditioner.from_kernel(kernel, X, Z)`. With `diagonal_shift=None` it reads `λ` from each system, so one object serves every Laplace step. |
+| `KroneckerNoisePreconditioner(eigen, cells)` | The exact inverse of a full grid with one noise variance, for `K_1 ⊗ … ⊗ K_D + diag(d)` with uneven noise or holes; build it with `from_operator(K, noise, mask=None)`. |
 | `OperatorPreconditioner(approx_inverse, in_structure=None)` | Wraps an approximate inverse you already have, a lineax operator or a callable `v -> M⁻¹ v`. |
 
 ## Use it
@@ -54,7 +55,9 @@ assert jnp.allclose(x, ref, atol=1e-2)
 
 - Build `PartialCholeskyPreconditioner` and `NystromPreconditioner` once with `from_operator` on the PSD part `K` and an explicit `shift=σ²`, then reuse them across solves.
 - Pass `K`, not `K + σ² I`, to `from_operator`, or the noise is counted twice.
-- Attach one with `CGSolver(preconditioner=P)`, `AutoSolver(preconditioner=P)` or `PreconditionedCGSolver(preconditioner=P)`.
+- Write the noise as a sum, `K + lx.DiagonalLinearOperator(d)`, and `AutoSolver` builds one by itself: the grid one for a Kronecker `K`, else a partial Cholesky factor with random pivots. A single matrix `K + σ² I` gets plain CG.
+- Pass `pivoting="random"` to `PartialCholeskyPreconditioner` for clustered points with a few isolated ones; greedy pivots all go to the isolated ones.
+- Attach one with `CGSolver(preconditioner=P)`, `AutoSolver(preconditioner=P)`, `LineaxSolver(lx.GMRES(...), P)` or `PreconditionedCGSolver(preconditioner=P)`.
 - Through `linear_solve(..., preconditioner=...)` a preconditioner can also be a lineax operator or a callable, which is wrapped in `OperatorPreconditioner`.
 - `PartialCholeskyPreconditioner(rank, shift)` built directly, without `from_operator`, factors `A − shift·I` from the system operator at every solve, and `shift` must not exceed the noise actually in `A`.
 - Choose the Nyström `rank` of at least about `2⌈1.5 d_eff(μ)⌉ + 1`, where `d_eff(μ) = tr(A (A + μ I)⁻¹)`, for a condition number below 28 in expectation.

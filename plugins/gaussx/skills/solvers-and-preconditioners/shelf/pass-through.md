@@ -69,14 +69,14 @@ assert all(jnp.allclose(x, ref, atol=1e-2) for x in (x2, x3, x4))
 - With `solver=None`, `linear_solve` uses `AutoSolver` for a PSD operator, `MINRESSolver` for a symmetric one, and raises `ValueError` otherwise.
 - Tag the operator you build from a matvec with `symmetric=True` or `positive_semidefinite=True`, or a non-symmetric one needs an explicit `solver=`.
 - A negative semidefinite operator that is not also PSD is solved through the equivalent system `(-A) x = -b`, so `x` is still the solution of `A x = b`.
-- `linear_solve(..., preconditioner=...)` accepts an `AbstractPreconditioner`, a lineax operator or a callable, and attaches it to the CG solve only.
+- `linear_solve(..., preconditioner=...)` accepts an `AbstractPreconditioner`, a lineax operator or a callable, and attaches it to the CG solve, or to the lineax CG, GMRES or BiCGStab you pass.
 
 ## Goes wrong
 
 - A `(matvec, shape)` pair carries no tags, so `linear_solve` raises `ValueError` for it unless you pass `solver=`; build it with `as_linear_operator` and tags instead.
 - A lineax solver, wrapped in `LineaxSolver`, is solve-only, so it cannot be used where a distribution also needs a `logdet`.
 - Passing anything that is neither a strategy nor a lineax solver raises `TypeError`.
-- `linear_solve(..., preconditioner=...)` raises `ValueError` for a strategy with no CG solve inside, and for `PreconditionedCGSolver`, which owns its preconditioner.
+- `linear_solve(..., preconditioner=...)` raises `ValueError` for a strategy or a lineax solver that takes none, and for `PreconditionedCGSolver`, which owns its preconditioner.
 - `as_linear_operator` raises `ValueError` when given neither `shape` nor `in_structure`.
 
 ## Next

@@ -249,7 +249,7 @@ _REJECTED = {
         ("LSMRSolver", "JacobiPreconditioner"),
     ),
     "lineax": (
-        lambda: {"solver": gaussx_linalg.LineaxSolver(lx.CG(rtol=1e-6, atol=1e-6))},
+        lambda: {"solver": gaussx_linalg.LineaxSolver(lx.LU())},
         ("LineaxSolver", "JacobiPreconditioner"),
     ),
     "solver_carries_one": (
