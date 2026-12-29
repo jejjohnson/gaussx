@@ -19,7 +19,7 @@ site machinery for non-conjugate likelihoods.
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [SDEKernel, SDEParams, ConstantSDE, MaternSDE, RBFSDE, PeriodicSDE, QuasiPeriodicSDE, CosineSDE, IntegratedWienerSDE, ProductSDE, SumSDE, sde_autocovariance]
+      members: [SDEKernel, SDEParams, ConstantSDE, MaternSDE, RBFSDE, PeriodicSDE, QuasiPeriodicSDE, CosineSDE, IntegratedWienerSDE, ProductSDE, SumSDE, ChangePointSDE, sde_autocovariance, sde_forced_response]
 
 ### Stationary and non-stationary kernels
 
@@ -43,6 +43,26 @@ A `SumSDE` may mix the two: it is stationary only if all its components
 are, and stacks their initial covariances block-diagonally. A
 `ProductSDE` needs both factors' $\boldsymbol{\Sigma}_{x,\infty}$ and rejects a
 non-stationary one.
+
+### A kernel that switches on a date
+
+`ChangePointSDE` follows one kernel before a date and another after it, for a
+record in which a sensor was replaced or a season began. The state runs
+through the date without a jump, and a step that crosses it is split there.
+The length of a step doesn't say when it occurs, so such a kernel is
+discretised with `SDEKernel.discretise_times`, which takes the times
+themselves, and started from `SDEKernel.initial_covariance_at`. For every
+other kernel these two give what `discretise_sequence` and
+`initial_covariance` do.
+
+### A known forcing
+
+`sde_forced_response` drives the kernel's drift with a measured input
+$\mathbf{u}(t)$, such as the wind over a mooring:
+$\mathrm{d}\mathbf{x} / \mathrm{d}t = \mathbf{F}_\text{c} \mathbf{x} + \mathbf{B} \mathbf{u}(t)$.
+Its output $\mathbf{H} \mathbf{x}(t)$ is the mean of the GP. The response fades
+with the kernel's own memory, which a regression on the input of the same
+moment misses.
 
 ### Discretisation
 

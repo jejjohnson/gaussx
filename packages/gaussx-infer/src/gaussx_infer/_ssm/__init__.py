@@ -11,6 +11,7 @@ linearisation of a nonlinear SDE.
 from gaussx_infer._ssm._affine import affine_recursion
 from gaussx_infer._ssm._autocovariance import sde_autocovariance
 from gaussx_infer._ssm._bryson_frazier import bryson_frazier_smoother
+from gaussx_infer._ssm._change_point import ChangePointSDE
 from gaussx_infer._ssm._composition import ProductSDE, QuasiPeriodicSDE, SumSDE
 from gaussx_infer._ssm._constant import ConstantSDE
 from gaussx_infer._ssm._cvi import (
@@ -37,6 +38,7 @@ from gaussx_infer._ssm._fixed_point import (
     fixed_point_init,
     fixed_point_step,
 )
+from gaussx_infer._ssm._forced import sde_forced_response
 from gaussx_infer._ssm._infinite_horizon_kalman import (
     infinite_horizon_filter,
     infinite_horizon_smoother,
@@ -102,6 +104,7 @@ from gaussx_infer._ssm._wiener import IntegratedWienerSDE, preconditioned_transi
 
 __all__ = [
     "RBFSDE",
+    "ChangePointSDE",
     "ConstantSDE",
     "CosineSDE",
     "DAREResult",
@@ -159,6 +162,7 @@ __all__ = [
     "rts_sample",
     "rts_smoother",
     "sde_autocovariance",
+    "sde_forced_response",
     "sde_kl_divergence",
     "sigma_point_kalman_update",
     "site_mean_var_from_natural",

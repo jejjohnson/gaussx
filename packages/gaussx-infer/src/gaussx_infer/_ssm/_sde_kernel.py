@@ -18,6 +18,7 @@ from typing import NamedTuple
 
 import equinox as eqx
 import jax
+import jax.numpy as jnp
 import jax.scipy.linalg as jsl
 from jaxtyping import Array, Float
 
@@ -176,6 +177,34 @@ class SDEKernel(eqx.Module):
             raise ValueError(msg)
         return stationary_covariance
 
+    def initial_covariance_at(self, time: Float[Array, ""]) -> Float[Array, "d d"]:
+        """Covariance Σ_x,0 of the state when the record starts at ``time``.
+
+            Σ_x,0(t₁) = Σ_x,0
+
+        Only a kernel that depends on the date, such as
+        `gaussx_infer.ChangePointSDE`, overrides this; every other one returns
+        `initial_covariance` whatever the time.
+
+        Args:
+            time: The first time t₁ of the record.
+
+        Returns:
+            Initial state covariance Σ_x,0 at t₁.
+        """
+        return self.initial_covariance()
+
+    def measurement_row(self) -> Float[Array, "1 d"]:
+        """Measurement row H, with f(t) = H x(t).
+
+        The same as ``sde_params().H``, and available too on a kernel that
+        has no single set of continuous-time parameters.
+
+        Returns:
+            Measurement row H.
+        """
+        return self.sde_params().H
+
     def discretise(
         self,
         dt: Float[Array, ""],
@@ -232,3 +261,27 @@ class SDEKernel(eqx.Module):
             Tuple ``(A_seq, Q_seq)`` stacking F_t and Σ_η,t over time.
         """
         return jax.vmap(self.discretise)(dt)
+
+    def discretise_times(
+        self,
+        times: Float[Array, " N"],
+    ) -> tuple[Float[Array, "N d d"], Float[Array, "N d d"]]:
+        """Discretise the SDE between consecutive times t_1:T.
+
+            Δt_1 = 0,    Δt_t = t_t − t_t−1
+
+        The first step has length zero, F_1 = I and Σ_η,1 = 0, so the first
+        observation sees the initial state itself. The default passes the
+        lengths to `discretise_sequence`; a kernel whose dynamics depend on
+        the date overrides it, because a length does not say when the step
+        occurs.
+
+        Args:
+            times: Times t_1:T in non-decreasing order.
+
+        Returns:
+            Tuple ``(A_seq, Q_seq)`` stacking F_t and Σ_η,t over time, one
+            per time.
+        """
+        # Δt_1 = 0
+        return self.discretise_sequence(jnp.diff(times, prepend=times[:1]))

@@ -21,7 +21,7 @@ import jax.random as jr
 import lineax as lx
 import pytest
 
-from gaussx_infer import kalman_filter, rts_sample, rts_smoother
+from gaussx_infer import MaternSDE, kalman_filter, rts_sample, rts_smoother
 from gaussx_infer._einx import rearrange
 from gaussx_infer._ssm._kalman import _empty_filter_state
 from gaussx_linalg._testing import assert_sample_moments
@@ -186,3 +186,34 @@ def test_a_transition_of_the_wrong_rank_raises(ndim):
     bad = jnp.ones((N,) * ndim, dtype=y.dtype)
     with pytest.raises(ValueError, match="ndim 2 or 3"):
         rts_sample(state, bad, jr.key(10))
+
+
+def test_two_steps_at_one_time_draw_one_value_with_a_gradient():
+    """A test time on a reading: the covariance between the two steps is zero."""
+    times = jnp.array([0.0, 0.4, 0.4, 1.0])
+    y = jnp.array([[0.1], [0.3], [0.0], [0.2]])
+    mask = jnp.array([True, True, False, True])
+
+    def paths(variance):
+        kernel = MaternSDE(variance, jnp.asarray(0.8), order=1)
+        steps = jnp.hstack([jnp.zeros(1), jnp.diff(times)])
+        transitions, noises = kernel.discretise_sequence(steps)
+        state = kalman_filter(
+            transitions,
+            kernel.sde_params().H,
+            noises,
+            0.1 * jnp.eye(1),
+            y,
+            jnp.zeros(2),
+            kernel.initial_covariance(),
+            mask=mask,
+        )
+        return rts_sample(state, transitions, jr.key(0), 4)
+
+    x64 = jax.config.jax_enable_x64
+    draws = paths(jnp.asarray(1.3))
+    assert jnp.allclose(draws[:, 1], draws[:, 2], atol=1e-6 if x64 else 1e-2)
+    total = jax.jit(jax.value_and_grad(lambda variance: paths(variance).sum()))
+    h = 1e-5 if x64 else 1e-1
+    slope = (total(1.3 + h)[0] - total(1.3 - h)[0]) / (2 * h)
+    assert jnp.allclose(total(1.3)[1], slope, atol=1e-6 if x64 else 5e-2)
