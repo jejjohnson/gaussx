@@ -4,6 +4,7 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import lineax as lx
+import numpy as np
 import pytest
 from jax.scipy.stats import multivariate_normal
 
@@ -18,10 +19,12 @@ BLOCKS = jnp.array([0, 2, 0, 1, 2, 0, 2, 0])
 
 def _refit(K, y, left_out):
     """Mean, covariance and log-density of the block from the other targets."""
-    b, r = jnp.nonzero(left_out)[0], jnp.nonzero(~left_out)[0]
-    gain = jnp.linalg.solve(K[jnp.ix_(r, r)], K[jnp.ix_(r, b)]).T
+    # numpy: the indices are constants, also under jit
+    left_out = np.asarray(left_out)
+    b, r = np.nonzero(left_out)[0], np.nonzero(~left_out)[0]
+    gain = jnp.linalg.solve(K[np.ix_(r, r)], K[np.ix_(r, b)]).T
     mean = gain @ y[r]
-    cov = K[jnp.ix_(b, b)] - gain @ K[jnp.ix_(r, b)]
+    cov = K[np.ix_(b, b)] - gain @ K[np.ix_(r, b)]
     return b, mean, cov, multivariate_normal.logpdf(y[b], mean, cov)
 
 
@@ -34,9 +37,20 @@ def _problem():
 @pytest.mark.parametrize("solver", [None, CGSolver()])
 def test_matches_a_refit(solver):
     K, y = _problem()
-    result = leave_block_out_cv(psd_operator(K), y, BLOCKS, solver=solver)
-    for block in range(3):
-        b, mean, cov, logpdf = _refit(K, y, block == BLOCKS)
+
+    @jax.jit
+    def ours(K, y):
+        return leave_block_out_cv(
+            psd_operator(K), y, BLOCKS, num_blocks=3, max_block_size=4, solver=solver
+        )
+
+    @jax.jit
+    def refits(K, y):
+        return [_refit(K, y, left) for left in masks]
+
+    masks = [np.asarray(b == BLOCKS) for b in range(3)]
+    result = ours(K, y)
+    for block, (b, mean, cov, logpdf) in enumerate(refits(K, y)):
         assert jnp.allclose(result.means[b], mean, atol=1e-3)
         assert jnp.allclose(result.variances[b], jnp.diag(cov), rtol=1e-3)
         assert jnp.allclose(result.log_likelihoods[block], logpdf, atol=1e-3)
@@ -79,14 +93,19 @@ def test_jit_needs_sizes_and_pads():
 def test_gradient_matches_refits():
     K, y = _problem()
 
+    masks = [np.asarray(b == BLOCKS) for b in range(3)]
+
     def ours(s):
         operator = psd_operator(K + s * jnp.eye(8))
-        return jnp.sum(leave_block_out_cv(operator, y, BLOCKS).log_likelihoods)
+        result = leave_block_out_cv(operator, y, BLOCKS, num_blocks=3, max_block_size=4)
+        return jnp.sum(result.log_likelihoods)
 
     def refits(s):
-        return sum(_refit(K + s * jnp.eye(8), y, b == BLOCKS)[-1] for b in range(3))
+        return sum(_refit(K + s * jnp.eye(8), y, left)[-1] for left in masks)
 
-    assert jnp.allclose(jax.grad(ours)(0.5), jax.grad(refits)(0.5), rtol=1e-3)
+    # jit: op by op, the many small shapes take seconds to compile
+    gradient, expected = jax.jit(jax.grad(ours))(0.5), jax.jit(jax.grad(refits))(0.5)
+    assert jnp.allclose(gradient, expected, rtol=1e-3)
 
 
 @pytest.mark.parametrize("sizes", [(3, 3), (2, 4)])
