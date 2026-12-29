@@ -20,7 +20,11 @@ Functions take no ``solver=`` they would ignore.
 """
 
 from gaussx_infer._gp._base_conditional import sparse_conditional
-from gaussx_infer._gp._collapsed_elbo import collapsed_elbo
+from gaussx_infer._gp._collapsed_elbo import (
+    collapsed_elbo,
+    collapsed_elbo_from_statistics,
+    collapsed_upper_bound,
+)
 from gaussx_infer._gp._elbo import variational_elbo_gaussian, variational_elbo_mc
 from gaussx_infer._gp._experts import combine_experts, nested_experts
 from gaussx_infer._gp._gauss_kl import gauss_kl
@@ -74,6 +78,8 @@ __all__ = [
     "PredictionCache",
     "build_prediction_cache",
     "collapsed_elbo",
+    "collapsed_elbo_from_statistics",
+    "collapsed_upper_bound",
     "combine_experts",
     "extend_partial_inverse",
     "extend_prediction_cache",

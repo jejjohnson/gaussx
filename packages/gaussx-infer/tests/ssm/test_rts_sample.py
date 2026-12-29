@@ -214,6 +214,9 @@ def test_two_steps_at_one_time_draw_one_value_with_a_gradient():
     draws = paths(jnp.asarray(1.3))
     assert jnp.allclose(draws[:, 1], draws[:, 2], atol=1e-6 if x64 else 1e-2)
     total = jax.jit(jax.value_and_grad(lambda variance: paths(variance).sum()))
-    h = 1e-5 if x64 else 1e-1
+    # The covariance at the shared time is zero up to round-off ε, so its root,
+    # and with it each draw, moves by √ε (1e-8) from one platform to another. A
+    # step of 1e-5 turns that into 1e-3 of slope; at 1e-2 the error is 1.5e-5.
+    h = 1e-2 if x64 else 1e-1
     slope = (total(1.3 + h)[0] - total(1.3 - h)[0]) / (2 * h)
-    assert jnp.allclose(total(1.3)[1], slope, atol=1e-6 if x64 else 5e-2)
+    assert jnp.allclose(total(1.3)[1], slope, atol=1e-4 if x64 else 5e-2)

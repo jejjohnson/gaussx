@@ -371,7 +371,8 @@ unit = "gaussian-processes"
 skill = "gaussians-and-recipes"
 covers = "ELBOs, the collapsed bound, whitening"
 names = [
-    "gaussx_infer.collapsed_elbo", "gaussx_infer.gauss_kl", "gaussx_infer.svgp_variance_adjustment", "gaussx_infer.unwhiten",
+    "gaussx_infer.collapsed_elbo", "gaussx_infer.collapsed_elbo_from_statistics", "gaussx_infer.collapsed_upper_bound",
+    "gaussx_infer.gauss_kl", "gaussx_infer.svgp_variance_adjustment", "gaussx_infer.unwhiten",
     "gaussx_infer.unwhiten_covariance", "gaussx_infer.variational_elbo_gaussian", "gaussx_infer.variational_elbo_mc",
     "gaussx_infer.whiten_covariance", "gaussx_infer.whitened_svgp_predict",
 ]
