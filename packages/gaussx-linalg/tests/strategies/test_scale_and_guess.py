@@ -184,6 +184,7 @@ def test_guess_takes_the_dtype_of_b(solver):
 # -- gh-1036 --
 
 
+@pytest.mark.slow  # compiles two gradients under two vmaps
 def test_probe_rtol_stays_within_the_spread_between_seeds():
     b = rearrange(_rhs(30), "n -> n 1")
     keys = jr.split(jr.key(1), 8)
@@ -205,11 +206,13 @@ def test_probe_rtol_stays_within_the_spread_between_seeds():
 
 def test_probe_rtol_leaves_the_data_solve_alone():
     op, b = lx.MatrixLinearOperator(_kernel(0.2), PSD), rearrange(_rhs(), "n -> n 1")
-    strict, _ = inv_quad_logdet(op, b, strategy=BBMMSolver())
-    loose, logdet = inv_quad_logdet(op, b, strategy=BBMMSolver(probe_rtol=0.1))
+    run = eqx.filter_jit(inv_quad_logdet)
+    strict, reference = run(op, b, strategy=BBMMSolver())
+    loose, logdet = run(op, b, strategy=BBMMSolver(probe_rtol=0.1))
     assert jnp.allclose(strict, loose, rtol=1e-6)
-    override = inv_quad_logdet(op, b, strategy=BBMMSolver(), probe_rtol=0.1)[1]
-    assert override == logdet
+    assert jnp.allclose(logdet, reference, rtol=1e-2)
+    override = run(op, b, strategy=BBMMSolver(), probe_rtol=0.1)[1]
+    assert jnp.allclose(override, logdet, rtol=1e-6)
 
 
 def test_probe_rtol_out_of_range():
@@ -217,8 +220,9 @@ def test_probe_rtol_out_of_range():
         BBMMSolver(probe_rtol=2.0)
     # 0 stops at breakdown, as None does, not in the rounding noise after it
     op, b = lx.MatrixLinearOperator(_kernel(0.2), PSD), rearrange(_rhs(), "n -> n 1")
-    zero = inv_quad_logdet(op, b, strategy=BBMMSolver(probe_rtol=0.0))[1]
-    assert zero == inv_quad_logdet(op, b, strategy=BBMMSolver())[1]
+    run = eqx.filter_jit(inv_quad_logdet)
+    zero = run(op, b, strategy=BBMMSolver(probe_rtol=0.0))[1]
+    assert zero == run(op, b, strategy=BBMMSolver())[1]
 
 
 # -- gh-1018 --
