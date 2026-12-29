@@ -104,7 +104,7 @@ def sde_forced_response(
     size = jnp.where(size > 0, size, 1.0)
     gain, forcing = gain / size, forcing * size
     # M = [[F_c, B/b], [0, 0]]
-    generator = jnp.pad(jnp.concatenate([drift, gain], axis=1), ((0, n_inputs), (0, 0)))
+    generator = jnp.pad(jnp.hstack([drift, gain]), ((0, n_inputs), (0, 0)))
 
     def step(
         dt: Float[Array, ""], held: Float[Array, " U"]

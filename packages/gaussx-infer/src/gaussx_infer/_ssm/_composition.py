@@ -106,7 +106,7 @@ class SumSDE(SDEKernel):
         Returns:
             Measurement row H.
         """
-        return jnp.concatenate([k.measurement_row() for k in self.kernels], axis=1)
+        return jnp.hstack([k.measurement_row() for k in self.kernels])
 
     def sde_params(self) -> SDEParams:
         """Block-diagonal continuous-time parameters of the sum.

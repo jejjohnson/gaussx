@@ -215,7 +215,7 @@ class ChangePointSDE(SDEKernel):
         # lengths always sum to t − s, and so do their derivatives where
         # dates coincide or meet a reading.
         inner = jnp.clip(dates, start, end)
-        knots = jnp.concatenate([start[None], inner, end[None]])
+        knots = jnp.hstack([start, inner, end])
         lengths = jnp.diff(knots)
         transition, noise = self.kernels[0].discretise(lengths[0])
         for kernel, length in zip(self.kernels[1:], lengths[1:], strict=True):

@@ -16,6 +16,7 @@ from gaussx_infer import (
     kalman_filter,
     sde_autocovariance,
 )
+from gaussx_linalg._einx import rearrange
 
 
 TIMES = jnp.array([0.0, 0.4, 1.1, 1.9, 3.2, 3.3, 5.0])
@@ -75,7 +76,7 @@ def test_equal_regimes_are_the_plain_kernel():
     plain = _matern(1.3, 0.8)
     kernel = ChangePointSDE(kernels=(plain, plain), change_points=jnp.array([1.5]))
     gram, _ = _dense(kernel, TIMES)
-    lags = jnp.abs(TIMES[:, None] - TIMES[None])
+    lags = jnp.abs(jnp.subtract.outer(TIMES, TIMES))
     np.testing.assert_allclose(gram, sde_autocovariance(plain, lags), atol=TOL)
 
 
@@ -86,7 +87,7 @@ def test_a_date_outside_the_record_leaves_one_regime(date, regime):
     kernels = (_matern(1.0, 2.0), _matern(3.0, 0.5))
     kernel = ChangePointSDE(kernels=kernels, change_points=jnp.array([date]))
     gram, _ = _dense(kernel, TIMES)
-    lags = jnp.abs(TIMES[:, None] - TIMES[None])
+    lags = jnp.abs(jnp.subtract.outer(TIMES, TIMES))
     expected = sde_autocovariance(kernels[regime], lags)
     np.testing.assert_allclose(gram, expected, atol=1e-5)
 
@@ -107,7 +108,7 @@ def _evidence(kernel, y, noise=0.1):
         kernel.measurement_row(),
         noises,
         jnp.full((1, 1), noise),
-        y[:, None],
+        rearrange(y, "time -> time 1"),
         jnp.zeros(kernel.state_dim),
         start,
     )
@@ -132,7 +133,9 @@ def test_the_gradient_in_the_date_matches_finite_differences():
 
     def loss(date):
         kernels = (_matern(1.0, 2.0), _matern(3.0, 0.5))
-        return _evidence(ChangePointSDE(kernels=kernels, change_points=date[None]), y)
+        return _evidence(
+            ChangePointSDE(kernels=kernels, change_points=jnp.atleast_1d(date)), y
+        )
 
     date, h = jnp.asarray(2.5), 1e-2 if TOL > 1e-6 else 1e-5
     slope = (loss(date + h) - loss(date - h)) / (2 * h)
