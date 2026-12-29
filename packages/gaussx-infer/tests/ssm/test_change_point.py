@@ -131,6 +131,8 @@ def test_kalman_evidence_matches_the_dense_gaussian_inside_a_sum():
 def test_the_gradient_in_the_date_matches_finite_differences():
     y = jnp.sin(2.0 * TIMES)
 
+    @jax.jit
+    @jax.value_and_grad
     def loss(date):
         kernels = (_matern(1.0, 2.0), _matern(3.0, 0.5))
         return _evidence(
@@ -138,9 +140,9 @@ def test_the_gradient_in_the_date_matches_finite_differences():
         )
 
     date, h = jnp.asarray(2.5), 1e-2 if TOL > 1e-6 else 1e-5
-    slope = (loss(date + h) - loss(date - h)) / (2 * h)
+    slope = (loss(date + h)[0] - loss(date - h)[0]) / (2 * h)
     rtol = 5e-2 if TOL > 1e-6 else 1e-6
-    np.testing.assert_allclose(jax.grad(loss)(date), slope, rtol=rtol)
+    np.testing.assert_allclose(loss(date)[1], slope, rtol=rtol)
 
 
 def test_the_gradient_where_two_dates_coincide_moves_no_total_length():
