@@ -1035,7 +1035,8 @@ def test_low_rank_noise_tangent_means_what_it_means_to_the_solver(make_noise):
             )
             return jnp.sum(weights * analysis)
 
-        return jax.jvp(loss, (base,), (tangent,))[1]
+        # jitted: op by op this compiles for longer than a unit test may take
+        return jax.jit(lambda: jax.jvp(loss, (base,), (tangent,))[1])()
 
     assert jnp.allclose(directional(True), directional(False), rtol=1e-8, atol=1e-8)
 
