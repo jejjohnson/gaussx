@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.6](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.5...gaussx-linalg-v0.11.6) (2026-12-29)
+
+
+### Features
+
+* **operators:** keep structure and tag when noise is added ([#1067](https://github.com/jejjohnson/gaussx/issues/1067)) ([9d3222e](https://github.com/jejjohnson/gaussx/commit/9d3222e2be2623620028852a6976dfd3083fad0a))
+* **strategies:** relative stopping, first guesses and looser probes ([#1058](https://github.com/jejjohnson/gaussx/issues/1058)) ([e05f2f6](https://github.com/jejjohnson/gaussx/commit/e05f2f6c1449a2fae8fc9b40e6a7dd7d0222a3fa))
+
+
+### Bug Fixes
+
+* **primitives:** converged partial svd, tags in logdet, tridiagonal elimination ([#1062](https://github.com/jejjohnson/gaussx/issues/1062)) ([67470e0](https://github.com/jejjohnson/gaussx/commit/67470e023d039d3f6cb39b5a09c63afba70fa783))
+
 ## [0.11.5](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.4...gaussx-linalg-v0.11.5) (2026-12-29)
 
 
