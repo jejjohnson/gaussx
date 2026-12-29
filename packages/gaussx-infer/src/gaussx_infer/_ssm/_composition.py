@@ -11,6 +11,7 @@ transition is F_t = exp(F_c Δt_t) and the model-noise covariance Σ_η,t.
 from __future__ import annotations
 
 import equinox as eqx
+import jax
 import jax.numpy as jnp
 import jax.scipy.linalg as jsl
 import lineax as lx
@@ -88,6 +89,25 @@ class SumSDE(SDEKernel):
         """
         return jsl.block_diag(*[k.initial_covariance() for k in self.kernels])
 
+    def initial_covariance_at(self, time: Float[Array, ""]) -> Float[Array, "d d"]:
+        """Block-diagonal Σ_x,0 at the first time, each component from its own.
+
+        Args:
+            time: The first time t₁ of the record.
+
+        Returns:
+            Initial state covariance Σ_x,0 at t₁.
+        """
+        return jsl.block_diag(*[k.initial_covariance_at(time) for k in self.kernels])
+
+    def measurement_row(self) -> Float[Array, "1 d"]:
+        """Measurement row H = [H^(1), …, H^(n)].
+
+        Returns:
+            Measurement row H.
+        """
+        return jnp.concatenate([k.measurement_row() for k in self.kernels], axis=1)
+
     def sde_params(self) -> SDEParams:
         """Block-diagonal continuous-time parameters of the sum.
 
@@ -159,6 +179,29 @@ class SumSDE(SDEKernel):
         # Σ_η,t = blockdiag_i(Σ_η,t^(i))
         model_noise_covariance = jsl.block_diag(*(q for _, q in component_steps))
         return transition, model_noise_covariance
+
+    def discretise_times(
+        self,
+        times: Float[Array, " N"],
+    ) -> tuple[Float[Array, "N d d"], Float[Array, "N d d"]]:
+        """Block-diagonal stack of each component's steps between the times.
+
+        Each component sees the times themselves, so a sum may hold a
+        `gaussx_infer.ChangePointSDE`.
+
+        Args:
+            times: Times t_1:T in non-decreasing order.
+
+        Returns:
+            Tuple ``(A_seq, Q_seq)`` stacking F_t and Σ_η,t over time.
+        """
+        component_steps = [k.discretise_times(times) for k in self.kernels]
+        stack = jax.vmap(jsl.block_diag)
+        # F_t = blockdiag_i(F_t^(i)),  Σ_η,t = blockdiag_i(Σ_η,t^(i))
+        return (
+            stack(*(a for a, _ in component_steps)),
+            stack(*(q for _, q in component_steps)),
+        )
 
 
 class ProductSDE(SDEKernel):
