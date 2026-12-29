@@ -15,16 +15,21 @@ from jaxtyping import Array, Float, PRNGKeyArray
 
 from gaussx_infer._einx import einsum, rearrange
 from gaussx_infer._ssm._kalman import FilterState, _smoother_gain, _transition_stack
-from gaussx_linalg._linalg._safe_cholesky import safe_cholesky
 from gaussx_linalg._linalg._symmetrize import symmetrize
+from gaussx_linalg._primitives._sqrt import sqrt
 from gaussx_linalg._strategies._base import AbstractSolverStrategy
 
 
 def _psd_root(covariance: Float[Array, "N N"]) -> Float[Array, "N N"]:
-    """Cholesky factor of a covariance, jittered if round-off broke it."""
-    return safe_cholesky(
+    """Symmetric root of a covariance, L Lᵀ = Σ.
+
+    Round-off can leave the covariance singular or slightly indefinite, and a
+    step of zero length leaves it zero. The clipped root holds for all of
+    them, and so does its derivative; a Cholesky factor does not.
+    """
+    return sqrt(
         lx.MatrixLinearOperator(covariance, lx.positive_semidefinite_tag)
-    )
+    ).as_matrix()
 
 
 def rts_sample(
@@ -59,19 +64,19 @@ def rts_sample(
 
     The conditional covariance Σ_x,t|t − G_t Σ_x,t+1|t G_tᵀ is a difference
     of two PSD matrices and can lose definiteness to round-off, most often
-    in float32 on a nearly deterministic step; its square root is taken
-    with `safe_cholesky`, which adds diagonal jitter when the plain
-    factorisation fails. The draws are reparameterised: for a fixed key
+    in float32 on a nearly deterministic step, and it is zero where two steps
+    share a time; its symmetric square root clips the eigenvalues at zero,
+    with no jitter. The draws are reparameterised: for a fixed key
     they are a differentiable function of the model's parameters.
 
     Algorithm:
-        1. For t = T − 1, …, 1, form G_t and the Cholesky factor L_t of the
+        1. For t = T − 1, …, 1, form G_t and the symmetric root L_t of the
            conditional covariance once, from the filtered and predicted
            moments (these do not depend on the draw).
         2. For each draw, set x_T = μ_x,T|T + L_T z_T, then walk backwards,
            x_t = μ_x,t|t + G_t (x_t+1 − μ_x,t+1|t) + L_t z_t, with z_t ~ 𝒩(0, I).
 
-    Cost: one N × N solve and one Cholesky per step, O(T N³), then
+    Cost: one N × N solve and one eigendecomposition per step, O(T N³), then
     O(S T N²) for the S draws.
 
     Args:
