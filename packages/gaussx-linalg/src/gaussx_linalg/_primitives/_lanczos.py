@@ -252,9 +252,8 @@ def partial_eigh(
         A u_j ≈ θ_j u_j,   r_j = ‖A u_j − θ_j u_j‖₂ ≤ rtol · max |θ|
 
     Runs Lanczos at the first depth, and while any residual fails the check,
-    again at the next depth. With one depth there is no loop, so reverse-mode
-    gradients flow; with several, the restarts run in a ``while_loop``, which
-    supports forward-mode only.
+    again at the next depth. Differentiate it with `_partial_pairs.eigh_pairs`:
+    autodiff through the iteration is wrong after a breakdown.
 
     Args:
         matvec: The product x ↦ A x of the symmetric operator A.

@@ -37,6 +37,7 @@ from gaussx_linalg._primitives._lanczos import (
     oversampled_depths,
     partial_eigh,
 )
+from gaussx_linalg._primitives._partial_pairs import eigh_pairs
 from gaussx_sketch._randomized._svd import randomized_eigh
 
 
@@ -107,10 +108,14 @@ def eig(
       spectrum, so ``which="smallest"`` needs no shift. With
       ``max_oversample`` above ``oversample``, a run whose residuals fail
       the check is repeated with twice the extra depth, up to
-      ``max_oversample``; the restarts run in a ``while_loop``, so they
-      support forward-mode differentiation only. The bottom of a graph
+      ``max_oversample``. The bottom of a graph
       Laplacian's spectrum is small and clustered and needs far more than
       the default ``oversample`` (hundreds).
+      The derivative does not go through the iteration: it takes the pairs
+      as converged and solves (θ_k I − A) x = b on their complement by CG,
+      once per pair. So it is as good as ``rtol``, and as hard as θ_K is
+      close to θ_K+1: where CG fails the derivative of the vectors is NaN,
+      while that of the values stays right.
     - ``"randomized"``: `randomized_eigh` with its defaults
       (``oversample=10``, ``n_power_iter=2``, ``which="largest"``); call it
       directly to tune them. It targets the top of the spectrum only.
@@ -879,17 +884,22 @@ def _eig_partial(
     )
     # √ε of the dtype unless the caller set rtol
     rtol = jnp.sqrt(jnp.finfo(dtype).eps) if options.rtol is None else options.rtol
-    start_key, restart_key = jr.split(key)
-    start_vector = jr.normal(start_key, (size,), dtype=dtype)
-    eigenvalues, eigenvectors, depth, residual_norms, converged = partial_eigh(
-        operator.mv,
-        start_vector,
-        count,
-        depths,
-        restart_key,
-        which=options.which,
-        rtol=rtol,
-        deflate=deflate,
+
+    def run(operator, deflate, keys) -> tuple:
+        start_key, restart_key = keys
+        return partial_eigh(
+            operator.mv,
+            jr.normal(start_key, (size,), dtype=dtype),
+            count,
+            depths,
+            restart_key,
+            which=options.which,
+            rtol=rtol,
+            deflate=deflate,
+        )
+
+    eigenvalues, eigenvectors, depth, residual_norms, converged = eigh_pairs(
+        operator, deflate, tuple(jr.split(key)), run, options.which
     )
     return eigenvalues, eigenvectors, EigInfo(depth, residual_norms, converged)
 

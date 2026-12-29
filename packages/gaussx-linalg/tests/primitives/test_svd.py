@@ -195,10 +195,9 @@ def test_partial_gradient_of_low_rank_plus_noise():
     M = B @ B.T / 6 + jnp.eye(30)
     direction = jr.normal(jr.key(2), (30, 30))
 
-    def f(M, oversample=None):
-        # The Krylov space closes at depth 3 here, where the gradient of the
-        # vectors is finite but short (gh-1059); at full depth it is exact.
-        U, s, Vt = svd(lx.MatrixLinearOperator(M), rank=2, oversample=oversample)
+    def f(M):
+        # the Krylov space closes at depth 3 here (gh-1059)
+        U, s, Vt = svd(lx.MatrixLinearOperator(M), rank=2)
         return ((U * s) @ Vt)[0, 1]
 
     def exact(M):
@@ -215,7 +214,6 @@ def test_partial_gradient_of_low_rank_plus_noise():
         P = jnp.real(jnp.tensordot(steps, inverses, 1)) / 64
         return (M @ P)[0, 1]
 
-    assert jnp.all(jnp.isfinite(jax.jit(jax.grad(f))(M)))
-    gradient = jax.jit(jax.grad(lambda M: f(M, oversample=28)))(M)
+    gradient = jax.jit(jax.grad(f))(M)
     _, slope = jax.jvp(jax.jit(exact), (M,), (direction,))
     assert jnp.allclose(jnp.sum(gradient * direction), slope, rtol=1e-3)
