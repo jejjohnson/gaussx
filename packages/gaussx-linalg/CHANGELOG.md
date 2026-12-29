@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.5](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.4...gaussx-linalg-v0.11.5) (2026-12-29)
+
+
+### Features
+
+* **gp:** posterior covariance, leave-block-out, and growing factors and caches ([#1055](https://github.com/jejjohnson/gaussx/issues/1055)) ([73d9c51](https://github.com/jejjohnson/gaussx/commit/73d9c51c6ff0b4c05430f5da1b14948ccefe288d))
+
 ## [0.11.4](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.3...gaussx-linalg-v0.11.4) (2026-12-28)
 
 
