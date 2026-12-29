@@ -159,5 +159,10 @@ def test_an_unused_fallback_does_not_raise_under_vmap():
             jnp.zeros(n), covariance, key=jr.key(0), lanczos_order=5
         )[0]
 
-    scales = jnp.array([1.0, 2.0])
-    assert jnp.allclose(jax.vmap(draw)(scales)[1], draw(2.0), rtol=1e-4)
+    # one compilation for both, or this takes more than 5 s
+    @jax.jit
+    def draw_both(scales):
+        return jax.vmap(draw)(scales)[1], draw(scales[1])
+
+    batched, single = draw_both(jnp.array([1.0, 2.0]))
+    assert jnp.allclose(batched, single, rtol=1e-4)

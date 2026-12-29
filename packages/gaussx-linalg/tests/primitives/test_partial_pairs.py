@@ -51,7 +51,8 @@ def _slope_of_weighted_projector(matrix, direction, weights, chosen):
 
 @pytest.mark.parametrize("matrix", [LOW_RANK, DECAYING], ids=["low_rank", "decaying"])
 @pytest.mark.parametrize("which", ["largest", "smallest"])
-def test_eig_vectors(matrix, which):
+@pytest.mark.parametrize("mode", ["reverse", "forward"])
+def test_eig_vectors(matrix, which, mode):
     # the K = 2 smallest of −M are the largest of M
     sign = 1.0 if which == "largest" else -1.0
     weights = _symmetric(jr.key(2))
@@ -66,10 +67,11 @@ def test_eig_vectors(matrix, which):
     expected = _slope_of_weighted_projector(
         matrix, DIRECTION, weights, lambda i: i >= N - 2
     )
-    gradient = jax.jit(jax.grad(loss))(matrix)
-    assert jnp.allclose(jnp.sum(gradient * DIRECTION), expected, rtol=RTOL)
-    _, forward = jax.jit(lambda t: jax.jvp(loss, (matrix,), (t,)))(DIRECTION)
-    assert jnp.allclose(forward, expected, rtol=RTOL)
+    if mode == "reverse":
+        slope = jnp.sum(jax.jit(jax.grad(loss))(matrix) * DIRECTION)
+    else:
+        _, slope = jax.jit(lambda t: jax.jvp(loss, (matrix,), (t,)))(DIRECTION)
+    assert jnp.allclose(slope, expected, rtol=RTOL)
 
 
 def test_restarts_have_a_reverse_mode_derivative():
