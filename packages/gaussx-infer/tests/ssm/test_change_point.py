@@ -206,3 +206,18 @@ def test_float32_stays_float32():
     times = TIMES.astype(jnp.float32)
     out = (*kernel.discretise_times(times), kernel.initial_covariance_at(times[0]))
     assert {a.dtype for a in out} == {jnp.dtype("float32")}
+
+
+def test_a_first_regime_without_a_stationary_law_must_hold_at_the_start():
+    """Its variance at a later start depends on when it began, which is unknown."""
+    kernel = ChangePointSDE(
+        kernels=(
+            IntegratedWienerSDE(jnp.asarray(1.0), order=0),
+            MaternSDE(jnp.asarray(1.0), jnp.asarray(1.0), order=0),
+        ),
+        change_points=jnp.array([1.0]),
+    )
+    inside = kernel.initial_covariance_at(jnp.asarray(0.5))
+    assert jnp.allclose(inside, kernel.kernels[0].initial_covariance())
+    with pytest.raises(RuntimeError, match="must start before the first date"):
+        kernel.initial_covariance_at(jnp.asarray(2.0))

@@ -162,15 +162,30 @@ class ChangePointSDE(SDEKernel):
             Σ_x,0(t₁) = F(s, t₁) Σ_x,0^(1) F(s, t₁)ᵀ + Σ_η(s, t₁),
             s = min(t₁, c_1)
 
+        A first regime without a stationary law starts from its own Σ_x,0 at
+        the first time of the record, so that time must lie inside the regime:
+        after c_1, the variance it gained before the date is unknown.
+
         Args:
             time: The first time t₁ of the record.
 
         Returns:
             Initial state covariance Σ_x,0 at t₁.
+
+        Raises:
+            RuntimeError: If ``time`` is after the first date and the first
+                regime is not stationary.
         """
         initial = self.initial_covariance()
         if len(self.kernels) == 1:
             return initial
+        if not self.kernels[0].stationary:
+            time = eqx.error_if(
+                jnp.asarray(time),
+                time > self.change_points[0],
+                "ChangePointSDE: with a first regime that is not stationary, "
+                "the record must start before the first date.",
+            )
         # s = min(t₁, c_1)
         start = jnp.minimum(time, self.change_points[0])
         transition, noise = self._step(start, jnp.asarray(time))
