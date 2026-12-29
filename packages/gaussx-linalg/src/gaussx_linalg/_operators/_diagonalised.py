@@ -28,6 +28,7 @@ from jaxtyping import Array, ArrayLike, Float, Inexact, Shaped
 from gaussx_linalg._einx import rearrange
 from gaussx_linalg._operators._block_diag import _to_frozenset
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
+from gaussx_linalg._tags import ORTHONORMAL_TAGS
 
 
 if TYPE_CHECKING:
@@ -290,7 +291,8 @@ class DiagonalizedOperator(lx.AbstractLinearOperator):
         Structural tags are recomputed: the automatic ``symmetric_tag`` is
         re-derived, and definiteness tags (``positive_semidefinite_tag``,
         ``negative_semidefinite_tag``) are dropped because a shift or sign
-        change can invalidate them. Re-tag the result if you know it holds.
+        change can invalidate them, and so is ``orthonormal_tag``.
+        Re-tag the result if you know it holds.
 
         Args:
             eigenvalues: New eigenvalues γ′, in the layout of γ.
@@ -302,6 +304,7 @@ class DiagonalizedOperator(lx.AbstractLinearOperator):
             lx.symmetric_tag,
             lx.positive_semidefinite_tag,
             lx.negative_semidefinite_tag,
+            *ORTHONORMAL_TAGS,
         }
         return DiagonalizedOperator(
             jnp.asarray(eigenvalues),

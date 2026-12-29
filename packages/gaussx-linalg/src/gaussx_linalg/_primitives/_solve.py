@@ -43,6 +43,7 @@ from gaussx_linalg._operators._low_rank_update import (
     orthonormal_scaled_identity,
 )
 from gaussx_linalg._operators._masked import MaskedOperator
+from gaussx_linalg._operators._permutation import Permutation
 from gaussx_linalg._operators._sparse import SparseOperator
 from gaussx_linalg._operators._spectral_function import SpectralFunction
 from gaussx_linalg._operators._sum_kronecker import (
@@ -57,6 +58,7 @@ from gaussx_linalg._primitives._cholesky import (
     warn_dense_fallback,
 )
 from gaussx_linalg._primitives._inv import InverseOperator
+from gaussx_linalg._tags import is_orthogonal
 
 
 if TYPE_CHECKING:
@@ -89,9 +91,10 @@ def solve(
 
     Algorithm:
         1. Hand the whole solve to a gaussx strategy when one is given.
-        2. Otherwise take the first structural rule that matches A: a
-           diagonal divides, a Kronecker product solves per factor, a
-           low-rank update applies the Woodbury identity, a symmetric
+        2. Otherwise take the first structural rule that matches A: a square
+           operator with orthonormal columns applies Aᵀ, a diagonal
+           divides, a Kronecker product solves per factor, a low-rank
+           update applies the Woodbury identity, a symmetric
            Kronecker sum rotates into its factors' eigenbases, a
            block-tridiagonal operator runs a banded Cholesky, and scalar,
            tagged and composed wrappers recurse into their parts.
@@ -158,6 +161,9 @@ def solve(
     if isinstance(operator, lx.IdentityLinearOperator):
         # x = I⁻¹ b = b
         return vector
+    if isinstance(operator, Permutation) or is_orthogonal(operator):
+        # Q⁻¹ b = Qᵀ b
+        return operator.T.mv(vector)
     if isinstance(operator, InverseOperator):
         # (A⁻¹)⁻¹ b = A b: one matvec, no factorisation (gh-349).
         return operator.original.mv(vector)

@@ -154,6 +154,9 @@ branch, fails the test suite.
 | `DiagonalizedOperator` / `circulant` | transform pair | $\sum_i \log\lvert\gamma_i\rvert$ | dense (warns; use `sqrt`) | trace: $\sum_i \gamma_i$; diag: $\bar{\gamma}$ for the FFT pair, else dense (warns) | eigenvalues | eigenvalues |
 | `SparseOperator` | large and PSD: CG; else dense | large and PSD: SLQ estimate; else dense | sparse Cholesky | diag: stored diagonal; trace: dense | dense | lazy |
 | `MaskedOperator` | with a capacitance: capacitance solve; else dense | dense | dense | diag, same rows and columns: the base's diagonal at the kept rows; else dense | dense | lazy |
+| `Permutation` | orthonormal: one gather | orthonormal: 0 | dense | entries that stay in place | dense | orthonormal: the transpose |
+| `HadamardProduct` | dense | dense | dense | product of the diagonals, and its sum | dense | lazy |
+| `VStack` | dense | dense | dense | dense | dense | lazy |
 | `Toeplitz` | dense | dense | dense | $t_0$ (constant diagonal) | dense | lazy |
 | `InterpolatedOperator` | dense | dense | dense | dense | dense | lazy |
 | `KrylovFunction` (from `matrix_function`) | dense | dense | dense | dense | dense | lazy |
@@ -164,6 +167,13 @@ branch, fails the test suite.
 | `Composed` | $\mathbf{B}^{-1}(\mathbf{A}^{-1} \mathbf{b})$ | square factors: sum of logdets; else dense | dense | dense | dense | square factors: $\mathbf{B}^{-1} \mathbf{A}^{-1}$; else lazy |
 | `Add` | two Kronecker terms: eigen reduction; $\mathbf{K} + \operatorname{diag}(\mathbf{d})$: folded into $\mathbf{K}$; else dense | two Kronecker terms: eigenvalue sum; folded sum; else dense | folded sum; else dense | sum of the two parts | dense | lazy |
 | Everything else | dense, by the tags: triangular, Cholesky (PSD), else LU | dense, by the tags: triangular $\sum_n \log\lvert A_{nn}\rvert$, Cholesky (PSD), else `slogdet` | `jax.scipy` Cholesky | dense | dense eigh | lazy `InverseOperator` |
+
+A square operator whose columns are known to be orthonormal (`is_orthonormal`:
+`orthonormal_tag`, or a product, Kronecker product or block diagonal of such
+parts) comes before every row: `solve` applies $\mathbf{Q}^\top$, `inv`
+returns it and `logdet` is 0. A covariance written as
+$\mathbf{Q} \boldsymbol{\Lambda} \mathbf{Q}^\top$ is then solved with two
+products.
 
 **A covariance or precision plus noise** keeps the structure of its first part.
 A Kronecker product of any number of factors plus $c\,\mathbf{I}$ has a joint
@@ -228,6 +238,9 @@ flowchart LR
 
     K --> K1["InterpolatedOperator"]
     K --> K2["MaskedOperator"]
+    K --> K3["VStack"]
+    K --> K4["Permutation"]
+    K --> K5["HadamardProduct"]
 
     LZ --> Z1["sum_operator"]
     LZ --> Z2["scaled_operator"]
@@ -245,6 +258,9 @@ flowchart LR
 | `Toeplitz` | Symmetric Toeplitz | $O(n \log n)$ matvecs and sampling via FFT circulant embedding |
 | `InterpolatedOperator` | $\mathbf{W}_\text{interp} \mathbf{K}_{\mathcal{I}\mathcal{I}} \mathbf{W}_\text{interp}^\top$ (KISS-GP style) | Grid interpolation weights, sparse in effect |
 | `MaskedOperator` | Row/column sub-selection of a base operator | Irregular domains, held-out indices |
+| `VStack(H_1, H_2, ...)` | $[\mathbf{H}_1; \mathbf{H}_2; \ldots]$ | Several instruments that see one state, each part with its own structure |
+| `Permutation(index)` | $(\mathbf{P}\mathbf{x})_n = x_{i_n}$ | Reordering by one gather; `sandwich(P, A)` reorders a covariance |
+| `HadamardProduct(A, R)` | $\mathbf{A} \circ \mathbf{R}\mathbf{R}^\top$ | A localised ensemble covariance, at one product with $\mathbf{A}$ per member |
 
 Arithmetic composes with lineax's own operators, and the primitives unwrap the
 composition automatically:
@@ -283,6 +299,7 @@ only one import.
 | `block_diagonal_tag` | gaussx | all primitives (per block) |
 | `block_tridiagonal_tag` | gaussx | banded Cholesky |
 | `low_rank_tag` | gaussx | solve (Woodbury), logdet (determinant lemma) |
+| `orthonormal_tag` | gaussx | solve, inv (the transpose), logdet (0) |
 
 Query with `is_kronecker`, `is_low_rank`, `is_positive_semidefinite`, … to
 inspect an operator without knowing its concrete type. Full list in the

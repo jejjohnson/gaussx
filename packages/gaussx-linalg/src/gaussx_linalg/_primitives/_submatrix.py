@@ -21,8 +21,10 @@ from jaxtyping import Array, Float, Int
 
 from gaussx_linalg._einx import einsum
 from gaussx_linalg._operators._block_diag import BlockDiag
+from gaussx_linalg._operators._hadamard_product import HadamardProduct
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._low_rank_update import LowRankUpdate
+from gaussx_linalg._operators._permutation import Permutation
 
 
 @ft.singledispatch
@@ -116,6 +118,16 @@ def submatrix(
         # I[I, J]_rc = 1[i_r = j_c]
         match = einx.equal("row, col -> row col", row_idx, col_idx)
         return match.astype(dtype)
+    if isinstance(operator, Permutation):
+        # P[I, J]_rc = 1[i_{I_r} = J_c]
+        match = einx.equal("row, col -> row col", operator.index[row_idx], col_idx)
+        return match.astype(dtype)
+    if isinstance(operator, HadamardProduct) and _is_square(operator):
+        inner_block = submatrix(operator.operator, row_idx, col_idx)
+        # B[I, J] = R[I] S[J]ᵀ
+        low_rank_block = operator.root[row_idx] @ operator.right[col_idx].T
+        # (A ∘ B)[I, J] = A[I, J] ∘ B[I, J]
+        return inner_block * low_rank_block
     if isinstance(operator, lx.TaggedLinearOperator):
         return submatrix(operator.operator, row_idx, col_idx)
     if isinstance(operator, lx.MulLinearOperator):
@@ -174,7 +186,8 @@ def has_submatrix_rule(operator: lx.AbstractLinearOperator) -> bool:
         lx.TaggedLinearOperator
         | lx.MulLinearOperator
         | lx.DivLinearOperator
-        | lx.NegLinearOperator,
+        | lx.NegLinearOperator
+        | HadamardProduct,
     ):
         return has_submatrix_rule(operator.operator)
     if isinstance(operator, lx.AddLinearOperator):
@@ -183,7 +196,10 @@ def has_submatrix_rule(operator: lx.AbstractLinearOperator) -> bool:
         )
     return isinstance(
         operator,
-        lx.MatrixLinearOperator | lx.DiagonalLinearOperator | lx.IdentityLinearOperator,
+        lx.MatrixLinearOperator
+        | lx.DiagonalLinearOperator
+        | lx.IdentityLinearOperator
+        | Permutation,
     )
 
 

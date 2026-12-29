@@ -26,7 +26,9 @@ from gaussx_linalg._operators._diagonalised import DiagonalizedOperator
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
 from gaussx_linalg._operators._low_rank_update import LowRankUpdate
+from gaussx_linalg._operators._permutation import Permutation
 from gaussx_linalg._operators._sparse import SparseOperator
+from gaussx_linalg._operators._sum_kronecker import _unwrap_tagged
 from gaussx_linalg._operators._utils import diagonal_like
 from gaussx_linalg._primitives._cholesky import cholesky
 from gaussx_linalg._primitives._diag import diag
@@ -130,6 +132,9 @@ def sandwich(
     - Matched `gaussx_linalg.BlockDiag` blocks: block by block.
     - A diagonal A = diag(d): diag(d) Σ diag(d), which stays diagonal when
       Σ is.
+    - A `gaussx_linalg.Permutation` A: Σ with its rows and columns
+      reordered. A diagonal or stored Σ is reordered at once; any other one
+      stays a lazy product, whose ``solve`` and ``logdet`` are those of Σ.
     - A diagonal Σ = diag(d): (A diag(d)) Aᵀ, without materialising Σ.
 
     The result is tagged symmetric (and positive semi-definite when Σ is).
@@ -220,6 +225,9 @@ def sandwich(
         scaled = einx.multiply("row col, col -> row col", row_scaled, scale)
         return lx.MatrixLinearOperator(scaled, tags)
 
+    if isinstance(A, Permutation):
+        return lx.TaggedLinearOperator(_reordered(A, P), tags)
+
     if isinstance(P, lx.DiagonalLinearOperator):
         variances = lx.diagonal(P)
         linear_map = A.as_matrix()
@@ -236,6 +244,31 @@ def sandwich(
     # A Σ Aᵀ
     propagated = einsum(map_covariance, linear_map, "out col, other col -> out other")
     return lx.MatrixLinearOperator(propagated, tags)
+
+
+def _reordered(
+    permutation: Permutation, operator: lx.AbstractLinearOperator
+) -> lx.AbstractLinearOperator:
+    """The operator A with its rows and columns reordered.
+
+        [P A Pᵀ]_mn = A_{i_m i_n}
+
+    Args:
+        permutation: The permutation P, with index i.
+        operator: The square operator A.
+
+    Returns:
+        P A Pᵀ, of A's type for a diagonal or stored A, else a lazy product.
+    """
+    index = permutation.index
+    inner = _unwrap_tagged(operator)
+    if isinstance(inner, lx.DiagonalLinearOperator):
+        return lx.DiagonalLinearOperator(lx.diagonal(inner)[index])
+    if isinstance(inner, lx.MatrixLinearOperator):
+        return lx.MatrixLinearOperator(inner.as_matrix()[jnp.ix_(index, index)])
+    # lineax composes operators of equal dtypes only
+    matched = permutation.with_dtype(operator.in_structure().dtype)
+    return matched @ operator @ matched.T
 
 
 def _sandwich_tags(P: lx.AbstractLinearOperator) -> frozenset[object]:

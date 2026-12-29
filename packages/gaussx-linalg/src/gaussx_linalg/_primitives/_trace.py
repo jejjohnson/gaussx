@@ -29,11 +29,14 @@ from gaussx_linalg._operators._block_tridiag import (
     UpperBlockTriDiag,
 )
 from gaussx_linalg._operators._diagonalised import DiagonalizedOperator
+from gaussx_linalg._operators._hadamard_product import HadamardProduct
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
 from gaussx_linalg._operators._low_rank_update import LowRankUpdate
+from gaussx_linalg._operators._permutation import Permutation
 from gaussx_linalg._operators._sum_kronecker import SumOfKroneckers
 from gaussx_linalg._operators._toeplitz import Toeplitz
+from gaussx_linalg._primitives._diag import _exact_diagonal_leaf, diag
 from gaussx_linalg._primitives._estimate import (
     EstimateInfo,
     check_probe_options,
@@ -194,6 +197,9 @@ def trace(
         # tr(W⁻¹ diag(γ) W) = ∑_i γ_i
         total = jnp.sum(operator.eigenvalues)
         return jnp.real(total) if operator.real_output else total
+    if isinstance(operator, Permutation):
+        # tr(P), the number of entries that stay in place
+        return jnp.sum(operator.diagonal())
     if isinstance(operator, Toeplitz):
         # tr(A) = N c₀, from the constant diagonal c₀ (gh-373).
         return operator.in_size() * operator.column[0]
@@ -205,6 +211,16 @@ def trace(
         return ft.reduce(jnp.multiply, recurse_each(operator.operators))
     if isinstance(operator, BlockTriDiag | LowerBlockTriDiag | UpperBlockTriDiag):
         return _trace_block_tridiag(operator)
+    if isinstance(operator, HadamardProduct):
+        # tr(A ∘ B) = ∑_n A_nn B_nn
+        diagonal = diag(
+            operator,
+            stochastic=stochastic,
+            num_probes=num_probes,
+            key=key,
+            sampler=sampler or "signs",
+        )
+        return jnp.sum(diagonal)
     if isinstance(operator, LowRankUpdate):
         return _trace_low_rank(operator, recurse(operator.base))
     if isinstance(operator, KroneckerSum):
@@ -372,12 +388,15 @@ def _exact_trace_leaf(operator: lx.AbstractLinearOperator) -> bool:
     Returns:
         ``True`` for a leaf with a closed-form trace.
     """
+    if isinstance(operator, HadamardProduct):
+        return _exact_diagonal_leaf(operator)
     return isinstance(
         operator,
         lx.IdentityLinearOperator
         | lx.DiagonalLinearOperator
         | DiagonalizedOperator
         | Toeplitz
+        | Permutation
         | BlockTriDiag
         | LowerBlockTriDiag
         | UpperBlockTriDiag,

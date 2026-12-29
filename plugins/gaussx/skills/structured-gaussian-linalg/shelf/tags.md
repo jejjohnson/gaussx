@@ -26,6 +26,7 @@ The five gaussx tags and their predicates mark structure that lineax has no name
 | `block_diagonal_tag`, `is_block_diagonal(op)` | Block diagonal; `BlockDiag` adds it itself. |
 | `block_tridiagonal_tag`, `is_block_tridiagonal(op)` | Block tridiagonal; `BlockTriDiag` adds it itself. |
 | `low_rank_tag`, `is_low_rank(op)` | `L + U diag(d) Vᵀ`; `LowRankUpdate` adds it itself. |
+| `orthonormal_tag`, `is_orthonormal(op)` | Orthonormal columns, `Qᵀ Q = I` (eigenvectors, a QR factor). For a square Q, `solve` applies `Qᵀ` and `logdet` is 0. `Permutation` adds it itself. |
 
 ## Use it
 

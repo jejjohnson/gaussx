@@ -26,6 +26,7 @@ from jax.experimental import sparse as jsparse
 from jaxtyping import Array, ArrayLike, Float
 
 from gaussx_linalg._operators._block_diag import _to_frozenset
+from gaussx_linalg._tags import ORTHONORMAL_TAGS
 
 
 _PLAN_CACHE_SIZE = 128
@@ -608,7 +609,7 @@ class SparseOperator(lx.AbstractLinearOperator):
         # [A]_ij scattered onto the union, then [A]_ij + [B]_ij
         values = zeros.at[positions_a].add(values_a).at[positions_b].add(values_b)
         if tags is None:
-            tags = (self.tags & other.tags) - {lx.unit_diagonal_tag}
+            tags = (self.tags & other.tags) - {lx.unit_diagonal_tag} - ORTHONORMAL_TAGS
         return SparseOperator(values, pattern, tags=tags)
 
     def congruence(

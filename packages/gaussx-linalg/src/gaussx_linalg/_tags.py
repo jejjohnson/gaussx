@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import functools as ft
 
+import jax
+import jax.numpy as jnp
 import lineax as lx
 
 
@@ -45,6 +47,25 @@ kronecker_sum_tag = _Tag("kronecker_sum_tag")
 
 block_tridiagonal_tag = _Tag("block_tridiagonal_tag")
 """Operator is block tridiagonal."""
+
+orthonormal_tag = _Tag("orthonormal_tag")
+"""Operator has orthonormal columns, Qᵀ Q = I. A wrong tag is not detected."""
+
+# Q has orthonormal rows, Q Qᵀ = I: what the transpose of a tagged Q has.
+_orthonormal_rows_tag = _Tag("_orthonormal_rows_tag")
+
+# Tags that a sum, a shift or a scaling loses.
+ORTHONORMAL_TAGS = frozenset({orthonormal_tag, _orthonormal_rows_tag})
+
+
+@lx.transpose_tags_rules.append
+def _(tags: frozenset[object]) -> object | None:
+    return _orthonormal_rows_tag if orthonormal_tag in tags else None
+
+
+@lx.transpose_tags_rules.append
+def _(tags: frozenset[object]) -> object | None:
+    return orthonormal_tag if _orthonormal_rows_tag in tags else None
 
 
 # ---------------------------------------------------------------------------
@@ -192,6 +213,105 @@ def is_block_tridiagonal(operator: lx.AbstractLinearOperator) -> bool:
         False
     """
     return False
+
+
+@ft.singledispatch
+def is_orthonormal(operator: lx.AbstractLinearOperator) -> bool:
+    """Check whether ``operator`` is known to have orthonormal columns.
+
+        Qᵀ Q = I
+
+    Known from ``orthonormal_tag``, or from the parts: a product, a Kronecker
+    product and a block-diagonal operator of orthonormal parts are
+    orthonormal, and so are −Q and, for a square Q, Qᵀ. Only a **square** Q
+    also has Q Qᵀ = I. Then `gaussx_linalg.solve` applies Qᵀ,
+    `gaussx_linalg.inv` returns it and `gaussx_linalg.logdet` is 0, none of
+    them with a factorisation; a tall Q changes nothing there.
+
+    Q is real: for a complex Q the tag says QᵀQ = I, not QᴴQ = I, and the
+    primitives do not use it.
+
+    The tag is a promise that nobody checks at run time. In a test, compare
+    ``Q.T.as_matrix() @ Q.as_matrix()`` with the identity. Gradients follow
+    the promise too: ``logdet`` has gradient 0 in the entries of Q and
+    ``solve`` that of Qᵀ b, both exact for changes that keep Q orthonormal.
+
+    Args:
+        operator: Linear operator to inspect.
+
+    Returns:
+        ``True`` if the columns are known to be orthonormal, else ``False``.
+
+    Examples:
+        The eigenvectors of a symmetric matrix:
+
+        >>> import jax.numpy as jnp
+        >>> import lineax as lx
+        >>> import gaussx_linalg
+        >>> A = lx.MatrixLinearOperator(
+        ...     jnp.array([[2.0, 1.0], [1.0, 2.0]]), lx.symmetric_tag
+        ... )
+        >>> _, vectors = gaussx_linalg.eig(A)
+        >>> Q = lx.MatrixLinearOperator(vectors, gaussx_linalg.orthonormal_tag)
+        >>> gaussx_linalg.is_orthonormal(Q), gaussx_linalg.is_orthonormal(A)
+        (True, False)
+        >>> gaussx_linalg.logdet(Q).item()
+        0.0
+    """
+    return _has_orthonormal_tag(operator)
+
+
+def _has_orthonormal_tag(operator: lx.AbstractLinearOperator) -> bool:
+    """Whether the operator's own tags say that its columns are orthonormal.
+
+    Args:
+        operator: Linear operator to inspect.
+
+    Returns:
+        ``True`` with ``orthonormal_tag``, or for a square operator that is
+        the transpose of a tagged one.
+    """
+    tags = getattr(operator, "tags", frozenset())
+    return orthonormal_tag in tags or (
+        _orthonormal_rows_tag in tags and operator.in_size() == operator.out_size()
+    )
+
+
+def is_orthogonal(operator: lx.AbstractLinearOperator) -> bool:
+    """Whether ``operator`` is real, square and orthonormal, Q⁻¹ = Qᵀ.
+
+    Args:
+        operator: Linear operator to inspect.
+
+    Returns:
+        ``True`` when solves with it are products with its transpose.
+    """
+    if operator.in_size() != operator.out_size() or not is_orthonormal(operator):
+        return False
+    # a complex unitary Q has Q⁻¹ = Qᴴ, not Qᵀ
+    leaves = jax.tree.leaves((operator.in_structure(), operator.out_structure()))
+    return not any(jnp.issubdtype(leaf.dtype, jnp.complexfloating) for leaf in leaves)
+
+
+@is_orthonormal.register(lx.IdentityLinearOperator)
+def _(operator: lx.IdentityLinearOperator) -> bool:
+    # a rectangular identity pads or cuts, and only padding keeps the columns
+    return operator.in_size() <= operator.out_size()
+
+
+@is_orthonormal.register(lx.TaggedLinearOperator)
+def _(operator: lx.TaggedLinearOperator) -> bool:
+    return _has_orthonormal_tag(operator) or is_orthonormal(operator.operator)
+
+
+@is_orthonormal.register(lx.NegLinearOperator)
+def _(operator: lx.NegLinearOperator) -> bool:
+    return is_orthonormal(operator.operator)
+
+
+@is_orthonormal.register(lx.ComposedLinearOperator)
+def _(operator: lx.ComposedLinearOperator) -> bool:
+    return is_orthonormal(operator.operator1) and is_orthonormal(operator.operator2)
 
 
 # ---------------------------------------------------------------------------

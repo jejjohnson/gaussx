@@ -1615,3 +1615,46 @@ def test_obs_weights_float32_gradient_matches_float64(variance, output):
     assert jnp.abs(grad_at(jnp.float32) - reference).max() <= 1e-3 * (
         jnp.abs(reference).max()
     )
+
+
+def test_localized_gain_with_a_structured_taper():
+    """An operator ρ_yy gives the dense gain and forms no M × M array (gh-1047)."""
+    psd = lx.positive_semidefinite_tag
+    distance = jnp.abs(einx.subtract("i, j -> i j", jnp.arange(6.0), jnp.arange(6.0)))
+    axis = lx.MatrixLinearOperator(jnp.exp(-distance / 2.0), psd)
+    taper = gaussx_linalg.Kronecker(axis, axis)
+    obs_particles = jr.normal(jr.key(0), (10, 36))
+    particles = obs_particles[:, :5]
+    noise = lx.DiagonalLinearOperator(0.5 * jnp.ones(36))
+    dense_taper = taper.as_matrix()
+
+    def gain(rho_yy):
+        return gaussx_infer.localized_kalman_gain(
+            particles, obs_particles, noise, dense_taper[:5], rho_yy
+        )
+
+    # CG stops at its own tolerance, 1e-5 of the right-hand side
+    assert jnp.allclose(gain(taper), gain(dense_taper), atol=1e-3)
+    jaxpr = jax.make_jaxpr(lambda: gain(taper))()
+    assert max(v.aval.size for eqn in jaxpr.eqns for v in eqn.outvars) < 36 * 36
+    with pytest.raises(ValueError, match="rho_yy must have shape"):
+        gain(axis)
+
+
+@pytest.mark.x64_only(reason="mixes float32 and float64 inputs")
+@pytest.mark.parametrize("single", ["ensemble", "noise"])
+def test_structured_taper_takes_mixed_dtypes(single):
+    """The dense path promotes, so the operator path does too (review of gh-1047)."""
+    psd = lx.positive_semidefinite_tag
+    taper = gaussx_linalg.Toeplitz(jnp.array([1.0, 0.5, 0.2, 0.0]), tags=psd)
+    ensemble_dtype = jnp.float32 if single == "ensemble" else jnp.float64
+    noise_dtype = jnp.float32 if single == "noise" else jnp.float64
+    obs_particles = jr.normal(jr.key(0), (6, 4), dtype=ensemble_dtype)
+    noise = lx.DiagonalLinearOperator(0.5 * jnp.ones(4, noise_dtype))
+
+    def gain(rho_yy):
+        return gaussx_infer.localized_kalman_gain(
+            obs_particles, obs_particles, noise, taper.as_matrix(), rho_yy
+        )
+
+    assert jnp.allclose(gain(taper), gain(taper.as_matrix()), atol=1e-3)

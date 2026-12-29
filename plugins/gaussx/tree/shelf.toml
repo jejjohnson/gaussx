@@ -65,6 +65,7 @@ names = [
     "gaussx_linalg.as_diagonalized", "gaussx_linalg.BlockDiag", "gaussx_linalg.BlockTriDiag", "gaussx_linalg.CapacitanceSolver", "gaussx_linalg.circulant",
     "gaussx_linalg.circulant_from_symbol", "gaussx_linalg.create_grid",
     "gaussx_linalg.DiagonalizedOperator", "gaussx_linalg.DiagonalSplit", "gaussx_linalg.grid_coupling_indices", "gaussx_linalg.grid_data",
+    "gaussx_linalg.HadamardProduct", "gaussx_linalg.hadamard_product", "gaussx_linalg.Permutation", "gaussx_linalg.VStack",
     "gaussx_linalg.InterpolatedOperator", "gaussx_linalg.interpolation_operator", "gaussx_linalg.is_eigen_reducible", "gaussx_linalg.Kronecker",
     "gaussx_linalg.kronecker_sum_sample", "gaussx_linalg.KroneckerSum", "gaussx_linalg.KroneckerSumSqrt", "gaussx_linalg.KrylovFunction",
     "gaussx_linalg.low_rank_plus_diag", "gaussx_linalg.low_rank_plus_identity",
@@ -87,7 +88,7 @@ names = [
     "gaussx_linalg.is_block_tridiagonal", "gaussx_linalg.is_diagonal", "gaussx_linalg.is_kronecker", "gaussx_linalg.is_kronecker_sum",
     "gaussx_linalg.is_low_rank", "gaussx_linalg.is_lower_triangular", "gaussx_linalg.is_negative_semidefinite",
     "gaussx_linalg.is_positive_semidefinite", "gaussx_linalg.is_symmetric", "gaussx_linalg.is_upper_triangular",
-    "gaussx_linalg.kronecker_sum_tag", "gaussx_linalg.kronecker_tag", "gaussx_linalg.low_rank_tag", "gaussx_linalg.lower_triangular_tag",
+    "gaussx_linalg.kronecker_sum_tag", "gaussx_linalg.kronecker_tag", "gaussx_linalg.low_rank_tag", "gaussx_linalg.is_orthonormal", "gaussx_linalg.orthonormal_tag", "gaussx_linalg.lower_triangular_tag",
     "gaussx_linalg.negative_semidefinite_tag", "gaussx_linalg.positive_semidefinite_tag", "gaussx_linalg.symmetric_tag",
     "gaussx_linalg.tridiagonal_tag", "gaussx_linalg.unit_diagonal_tag", "gaussx_linalg.upper_triangular_tag",
 ]

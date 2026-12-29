@@ -285,6 +285,20 @@ ZOO: list[Case] = [
         structured=frozenset({"solve", "logdet", "diag", "trace", "inv"}),
         spy=gaussx_linalg.DiagonalizedOperator,
     ),
+    Case(
+        "hadamard_product",
+        _base("hadamard_product"),
+        structured=frozenset({"diag", "trace", "submatrix"}),
+        spy=gaussx_linalg.HadamardProduct,
+    ),
+    Case(
+        "permutation",
+        _base("permutation"),
+        prims=_SQUARE | {"submatrix"},
+        structured=frozenset({"solve", "logdet", "diag", "trace", "inv", "submatrix"}),
+        spy=gaussx_linalg.Permutation,
+    ),
+    Case("vstack", _base("vstack"), prims=frozenset()),
     Case("interpolated", _base("interpolated")),
     Case("krylov_function", _base("krylov_function")),
     Case(

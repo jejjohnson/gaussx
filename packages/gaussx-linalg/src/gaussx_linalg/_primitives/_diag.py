@@ -33,10 +33,12 @@ from gaussx_linalg._operators._diagonalised import (
     _fftn,
     _ifftn,
 )
+from gaussx_linalg._operators._hadamard_product import HadamardProduct
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
 from gaussx_linalg._operators._low_rank_update import LowRankUpdate
 from gaussx_linalg._operators._masked import MaskedOperator
+from gaussx_linalg._operators._permutation import Permutation
 from gaussx_linalg._operators._sparse import SparseOperator
 from gaussx_linalg._operators._spectral_function import SpectralFunction
 from gaussx_linalg._operators._sum_kronecker import SumOfKroneckers
@@ -171,8 +173,11 @@ def diag(
     ):
         # diag(A₀[m, m]) = diag(A₀)[m]
         return _keep_rows(operator, recurse(operator.base))
-    if isinstance(operator, SparseOperator | SpectralFunction):
+    if isinstance(operator, SparseOperator | SpectralFunction | Permutation):
         return operator.diagonal()
+    if isinstance(operator, HadamardProduct):
+        # diag(A ∘ B) = diag(A) ∘ diag(B)
+        return recurse(operator.operator) * operator.low_rank_diagonal()
     if isinstance(operator, Toeplitz):
         # A symmetric Toeplitz matrix has the constant diagonal c₀ (gh-373).
         return jnp.full(operator.in_size(), operator.column[0])
@@ -317,6 +322,7 @@ def _exact_diagonal_leaf(operator: lx.AbstractLinearOperator) -> bool:
         SparseOperator,
         SpectralFunction,
         Toeplitz,
+        Permutation,
     )
     if isinstance(operator, closed_form):
         return True
@@ -324,6 +330,8 @@ def _exact_diagonal_leaf(operator: lx.AbstractLinearOperator) -> bool:
         return operator._is_principal and structurally_exact(
             operator.base, _exact_diagonal_leaf
         )
+    if isinstance(operator, HadamardProduct):
+        return structurally_exact(operator.operator, _exact_diagonal_leaf)
     return isinstance(operator, DiagonalizedOperator) and _is_fft_pair(operator)
 
 
@@ -464,6 +472,7 @@ _CHEAP_DIAGONAL = (
     SparseOperator,
     SpectralFunction,
     SumOfKroneckers,
+    Permutation,
 )
 
 
@@ -492,6 +501,8 @@ def diagonal_is_exact(operator: lx.AbstractLinearOperator) -> bool:
         return diagonal_is_exact(operator.base)
     if isinstance(operator, MaskedOperator):
         return operator._is_principal and diagonal_is_exact(operator.base)
+    if isinstance(operator, HadamardProduct):
+        return diagonal_is_exact(operator.operator)
     return isinstance(operator, _CHEAP_DIAGONAL)
 
 
@@ -572,6 +583,9 @@ def matrix_free_diag(
     if isinstance(operator, MaskedOperator) and diagonal_is_exact(operator):
         # diag(A₀[m, m]) = diag(A₀)[m]
         return _keep_rows(operator, recurse(operator.base))
+    if isinstance(operator, HadamardProduct):
+        # diag(A ∘ B) = diag(A) ∘ diag(B)
+        return recurse(operator.operator) * operator.low_rank_diagonal()
     if isinstance(operator, _CHEAP_DIAGONAL):
         return diag(operator)
     if estimate:

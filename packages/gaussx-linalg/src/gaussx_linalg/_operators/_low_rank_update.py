@@ -570,3 +570,24 @@ def _safe_query(query, operator: lx.AbstractLinearOperator) -> bool:
         return bool(query(operator))
     except NotImplementedError:
         return False
+
+
+# W A Wᵀ preserves symmetry and semi-definiteness of A for any real W; it
+# does not preserve definiteness or diagonality (gh-352).
+_INHERITED_TAGS = (
+    (lx.is_symmetric, lx.symmetric_tag),
+    (lx.is_positive_semidefinite, lx.positive_semidefinite_tag),
+    (lx.is_negative_semidefinite, lx.negative_semidefinite_tag),
+)
+
+
+def inherited_tags(base: lx.AbstractLinearOperator) -> frozenset[object]:
+    """Tags W A Wᵀ, or A ∘ R Rᵀ, inherits from A (structural queries only).
+
+    Args:
+        base: The base operator A.
+
+    Returns:
+        The symmetric and semi-definite tags that hold for A.
+    """
+    return frozenset(tag for query, tag in _INHERITED_TAGS if _safe_query(query, base))
