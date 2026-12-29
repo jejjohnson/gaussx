@@ -23,7 +23,7 @@ from gaussx_linalg._operators._block_tridiag import LowerBlockTriDiag
 from gaussx_linalg._operators._diagonalised import DiagonalizedOperator
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._sparse import SparseOperator
-from gaussx_linalg._operators._utils import diagonal_like
+from gaussx_linalg._operators._utils import diagonal_like, split_scalar
 
 
 def scale_factor(
@@ -99,36 +99,6 @@ def scale_factor(
     return scale * operator
 
 
-def split_scalar(
-    operator: lx.AbstractLinearOperator,
-) -> tuple[ArrayLike | Array, lx.AbstractLinearOperator]:
-    """Peel nested ``Mul``, ``Div`` and ``Neg`` wrappers into A = c B.
-
-        A = c B,   B not a scalar wrapper
-
-    Args:
-        operator: The operator A, possibly wrapped in scalar operations.
-
-    Returns:
-        Tuple ``(scale, base)`` holding the accumulated scalar c and the
-        innermost operator B.
-    """
-    scale: ArrayLike | Array = 1.0
-    while True:
-        if isinstance(operator, lx.MulLinearOperator):
-            # c ← c s, for s B
-            scale = scale * operator.scalar
-        elif isinstance(operator, lx.DivLinearOperator):
-            # c ← c / s, for B / s
-            scale = scale / operator.scalar
-        elif isinstance(operator, lx.NegLinearOperator):
-            # c ← −c, for −B
-            scale = -scale
-        else:
-            return scale, operator
-        operator = operator.operator
-
-
 def _concretely_negative(scale: ArrayLike | Array) -> bool:
     """Whether a concrete (untraced) scalar has a negative real part."""
     if isinstance(scale, Tracer):
@@ -176,7 +146,7 @@ def scaled_root(
             f"{name} requires a positive semi-definite operator; got a "
             f"negative multiple of a {type(base).__name__}."
         )
-    if _contains_sparse(base):
+    if contains_sparse(base):
         # A sparse Cholesky is a permuted `SparseCholeskyFactor`, not an
         # operator, so it can neither be scaled nor sit in a BlockDiag.
         return dense(operator)
@@ -186,12 +156,12 @@ def scaled_root(
     return scale_factor(root(base), root_scale)
 
 
-def _contains_sparse(operator: lx.AbstractLinearOperator) -> bool:
+def contains_sparse(operator: lx.AbstractLinearOperator) -> bool:
     """Whether a `SparseOperator` sits anywhere inside tags, blocks or factors."""
     if isinstance(operator, SparseOperator):
         return True
     if isinstance(operator, lx.TaggedLinearOperator):
-        return _contains_sparse(operator.operator)
+        return contains_sparse(operator.operator)
     if isinstance(operator, BlockDiag | Kronecker):
-        return any(_contains_sparse(part) for part in operator.operators)
+        return any(contains_sparse(part) for part in operator.operators)
     return False

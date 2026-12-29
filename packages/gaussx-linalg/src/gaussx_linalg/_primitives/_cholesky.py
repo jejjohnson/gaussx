@@ -30,8 +30,9 @@ from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._low_rank_update import _safe_query
 from gaussx_linalg._operators._sparse import SparseOperator
 from gaussx_linalg._operators._sum_kronecker import SumOfKroneckers
+from gaussx_linalg._operators._sum_rules import fold_diagonal
 from gaussx_linalg._operators._utils import diagonal_like
-from gaussx_linalg._primitives._scale import scaled_root
+from gaussx_linalg._primitives._scale import contains_sparse, scaled_root
 from gaussx_linalg._sparse._factor import sparse_cholesky
 
 
@@ -200,6 +201,11 @@ def cholesky(
         return scaled_root(operator, cholesky, _cholesky_dense, "cholesky")
     if is_tridiagonal(operator):
         return _cholesky_tridiagonal(operator)
+    if isinstance(operator, lx.AddLinearOperator):
+        # K + diag(d), folded into one operator of K's type (gh-1029)
+        folded = fold_diagonal(operator)
+        if folded is not None and not contains_sparse(folded):
+            return cholesky(folded)
     return _cholesky_dense(operator)
 
 

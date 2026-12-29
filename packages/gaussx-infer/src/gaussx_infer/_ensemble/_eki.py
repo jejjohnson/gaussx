@@ -23,6 +23,7 @@ from gaussx_infer._ensemble._etkf import _etkf_increments
 from gaussx_infer._ensemble._localization import _check_localization_shapes
 from gaussx_linalg._linalg._linalg import solve_rows
 from gaussx_linalg._operators._block_diag import BlockDiag
+from gaussx_linalg._operators._definite import is_known_definite
 from gaussx_linalg._operators._lazy_algebra import scaled_operator
 from gaussx_linalg._strategies._base import AbstractSolverStrategy
 
@@ -240,6 +241,11 @@ def eki_step(
     positive_step = dt > 0.0
     safe_dt = jnp.where(positive_step, dt, 1.0)
     tempered_noise = scaled_operator(obs_noise, 1.0 / safe_dt)
+    if is_known_definite(obs_noise):
+        # 1 / Δt > 0 keeps the tag, which lineax can't see for a traced Δt
+        tempered_noise = lx.TaggedLinearOperator(
+            tempered_noise, lx.positive_semidefinite_tag
+        )
 
     if deterministic:
         # By the push-through identity G (y − h̄) = X̃ᵀ w̄, so the ETKF weights

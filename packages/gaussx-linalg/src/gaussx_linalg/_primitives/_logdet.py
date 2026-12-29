@@ -48,6 +48,7 @@ from gaussx_linalg._operators._sum_kronecker import (
     SumOfKroneckers,
     _sum_of_kroneckers_eigen,
 )
+from gaussx_linalg._operators._sum_rules import fold_diagonal
 from gaussx_linalg._primitives._cholesky import (
     cholesky,
     is_tridiagonal,
@@ -200,6 +201,10 @@ def logdet(operator: lx.AbstractLinearOperator) -> Float[Array, ""]:
         factorization = _sum_of_kroneckers_eigen(operator)
         if factorization is not None:
             return factorization.logdet()
+        # K + diag(d), folded into one operator of K's type (gh-1029)
+        folded = fold_diagonal(operator)
+        if folded is not None:
+            return logdet(folded)
     return _logdet_dense(operator)
 
 
@@ -240,7 +245,12 @@ def _has_structural_logdet(operator: lx.AbstractLinearOperator) -> bool:
     if isinstance(operator, BlockTriDiag):
         return operator.symmetric
     if isinstance(operator, SumOfKroneckers | lx.AddLinearOperator):
-        return _sum_of_kroneckers_eigen(operator) is not None
+        if _sum_of_kroneckers_eigen(operator) is not None:
+            return True
+        folded = fold_diagonal(operator)
+        if folded is not None:
+            return _has_structural_logdet(folded)
+        return is_tridiagonal(operator)
     if isinstance(
         operator,
         lx.TaggedLinearOperator
