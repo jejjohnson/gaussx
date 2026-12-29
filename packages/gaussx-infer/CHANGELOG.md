@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.7](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.6...gaussx-infer-v0.11.7) (2026-12-29)
+
+
+### Features
+
+* **gp:** bound the evidence of a sparse GP from both sides ([#1068](https://github.com/jejjohnson/gaussx/issues/1068)) ([478b4a9](https://github.com/jejjohnson/gaussx/commit/478b4a9ddc1e6ee60f278cd35ee2c983ba73eeb7))
+* **operators:** keep structure and tag when noise is added ([#1067](https://github.com/jejjohnson/gaussx/issues/1067)) ([9d3222e](https://github.com/jejjohnson/gaussx/commit/9d3222e2be2623620028852a6976dfd3083fad0a))
+* **ssm:** change-point kernels and the response to a known forcing ([#1066](https://github.com/jejjohnson/gaussx/issues/1066)) ([8b55814](https://github.com/jejjohnson/gaussx/commit/8b5581455bc63115d22f4a9c7add7406fd5b6944))
+* **strategies:** relative stopping, first guesses and looser probes ([#1058](https://github.com/jejjohnson/gaussx/issues/1058)) ([e05f2f6](https://github.com/jejjohnson/gaussx/commit/e05f2f6c1449a2fae8fc9b40e6a7dd7d0222a3fa))
+
 ## [0.11.6](https://github.com/jejjohnson/gaussx/compare/gaussx-infer-v0.11.5...gaussx-infer-v0.11.6) (2026-12-29)
 
 
