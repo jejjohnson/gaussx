@@ -13,11 +13,11 @@ from typing import NamedTuple
 
 import jax.numpy as jnp
 import lineax as lx
+from jax.scipy.linalg import solve_triangular
 from jaxtyping import Array, Float
 
 from gaussx_infer._einx import einsum, rearrange
 from gaussx_infer._gaussians._gaussian import _LOG_2PI
-from gaussx_infer._ssm._parallel_kalman_factor import _solve_lower
 from gaussx_linalg._linalg._linalg import solve_columns
 from gaussx_linalg._primitives._cholesky import cholesky
 from gaussx_linalg._primitives._logdet import cholesky_logdet
@@ -117,7 +117,7 @@ def collapsed_elbo(
     # log det(Q_XX + Σ_ε) = Σₙ log σ²_ε,n + log det B
     logdet = scaled.noise_logdet + cholesky_logdet(b_factor)
     # L_B⁻¹ A r
-    b_whitened_obs = _solve_lower(b_factor, scaled.projected_obs)
+    b_whitened_obs = solve_triangular(b_factor, scaled.projected_obs, lower=True)
     # yᵀ (Q_XX + Σ_ε)⁻¹ y = ‖r‖² − ‖L_B⁻¹ A r‖²
     mahalanobis = scaled.obs_norm - jnp.sum(b_whitened_obs**2)
     # log det(Q_XX + Σ_ε) + yᵀ (Q_XX + Σ_ε)⁻¹ y + N log 2π
@@ -196,7 +196,7 @@ def collapsed_upper_bound(
     # C = I + A Aᵀ / (1 + t) = L_C L_Cᵀ
     c_factor = _capacitance_factor(scaled.gram / inflation)
     # L_C⁻¹ A r
-    c_whitened_obs = _solve_lower(c_factor, scaled.projected_obs)
+    c_whitened_obs = solve_triangular(c_factor, scaled.projected_obs, lower=True)
     # ‖L_C⁻¹ A r‖² / (1 + t)
     explained_norm = jnp.sum(c_whitened_obs**2) / inflation
     # yᵀ (Q_XX + (1 + t) Σ_ε)⁻¹ y = (‖r‖² − ‖L_C⁻¹ A r‖² / (1 + t)) / (1 + t)
@@ -314,7 +314,7 @@ def collapsed_elbo_from_statistics(
     noise_logdet = num_values * (jnp.log(noise_var) + _LOG_2PI)
     logdet = noise_logdet + num_outputs * cholesky_logdet(b_factor)
     # C = L_B⁻¹ L_ℐℐ⁻¹ Ψ₁ᵀ Y / σ_ε²
-    b_whitened_obs = _solve_lower(b_factor, whitened_obs)
+    b_whitened_obs = solve_triangular(b_factor, whitened_obs, lower=True)
     # ‖Y‖_F² / σ_ε² − ‖C‖_F²
     mahalanobis = jnp.sum(Y**2) / noise_var - jnp.sum(b_whitened_obs**2)
     # P (Ψ₀ / σ_ε² − tr G)
