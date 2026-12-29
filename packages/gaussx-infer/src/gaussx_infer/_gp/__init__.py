@@ -20,6 +20,7 @@ Functions take no ``solver=`` they would ignore.
 """
 
 from gaussx_infer._gp._base_conditional import sparse_conditional
+from gaussx_infer._gp._cg_bounds import CGEvidenceBounds, cg_evidence_bounds
 from gaussx_infer._gp._collapsed_elbo import (
     collapsed_elbo,
     collapsed_elbo_from_statistics,
@@ -72,11 +73,13 @@ from gaussx_infer._gp._vif import vif_predict
 
 __all__ = [
     "BlockLOOResult",
+    "CGEvidenceBounds",
     "LOOResult",
     "LOVECache",
     "PartialInverse",
     "PredictionCache",
     "build_prediction_cache",
+    "cg_evidence_bounds",
     "collapsed_elbo",
     "collapsed_elbo_from_statistics",
     "collapsed_upper_bound",

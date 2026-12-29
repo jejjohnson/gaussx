@@ -12,6 +12,7 @@ The posterior-prediction and conditioning side is in [gp](gp.md).
 |---|---|
 | `collapsed_elbo(y, K_xx_diag, K_xz, K_zz, noise_var, *, jitter=1e-6)` | The Titsias collapsed bound for sparse GP regression, in `O(NM² + M³)`; `noise_var` is a scalar or one variance per observation. |
 | `collapsed_upper_bound(y, K_xx_diag, K_xz, K_zz, noise_var, *, jitter=1e-6)` | The bound from above, at the same cost: `collapsed_elbo` ≤ log evidence ≤ this, so a small distance says there are enough inducing points. |
+| `cg_evidence_bounds(y, K_xx, K_xz, K_zz, noise_var, *, K_xx_diag=None, weights=None, tolerance=1.0, max_steps=100, jitter=1e-6)` | Both bounds, tighter, from a CG solve that may stop early (CGLB); a `CGEvidenceBounds` with `lower` (maximise it), `upper`, `weights` (pass them to the next step of a fit) and `num_steps`. `K_xx` is an operator that is only multiplied with vectors; for a matrix-free one pass `K_xx_diag` too. |
 | `collapsed_elbo_from_statistics(Y, psi0, psi1, psi2, K_zz, noise_var, *, jitter=1e-6)` | The collapsed bound when the inputs are uncertain (Bayesian GP-LVM), from the kernel's expectations `Ψ₀`, `Ψ₁`, `Ψ₂`; `Y` is `(N, P)`, the noise a scalar. |
 | `variational_elbo_gaussian(y, f_loc, f_var, noise_var, kl)` | The uncollapsed (SVGP) ELBO for a Gaussian likelihood, given the marginals of `q(f)` and the KL term. |
 | `variational_elbo_mc(log_likelihood_fn, f_samples, kl)` | A Monte Carlo ELBO for any likelihood, from samples `f_samples` of shape `(S, N)`. |

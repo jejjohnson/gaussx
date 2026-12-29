@@ -104,6 +104,7 @@ def collapsed_elbo(
     See Also:
         `collapsed_upper_bound`: The bound from above, which says how far the
         ELBO can still be from the evidence.
+        `cg_evidence_bounds`: Tighter bounds, at a few products with K_XX.
         `variational_elbo_gaussian`: The uncollapsed (SVGP; Hensman et al.,
         2013) bound, which keeps q(f_ℐ) explicit.
 
@@ -332,6 +333,9 @@ class _ScaledProblem(NamedTuple):
         obs_norm: ‖r‖² = yᵀ Σ_ε⁻¹ y.
         noise_logdet: log det Σ_ε.
         trace_gap: tr(Σ_ε⁻¹ (K_XX − Q_XX)).
+        scaled_cross: A itself, N_ℐ × N.
+        scaled_obs: r itself.
+        noise_scale: σ_ε, one per observation.
     """
 
     gram: Float[Array, "M M"]
@@ -339,6 +343,9 @@ class _ScaledProblem(NamedTuple):
     obs_norm: Float[Array, ""]
     noise_logdet: Float[Array, ""]
     trace_gap: Float[Array, ""]
+    scaled_cross: Float[Array, "M N"]
+    scaled_obs: Float[Array, " N"]
+    noise_scale: Float[Array, " N"]
 
 
 def _scale_by_noise(
@@ -381,6 +388,9 @@ def _scale_by_noise(
         obs_norm=jnp.sum(scaled_obs**2),
         noise_logdet=jnp.sum(jnp.log(noise_vector)),
         trace_gap=trace_gap,
+        scaled_cross=scaled_cross,
+        scaled_obs=scaled_obs,
+        noise_scale=noise_scale,
     )
 
 
