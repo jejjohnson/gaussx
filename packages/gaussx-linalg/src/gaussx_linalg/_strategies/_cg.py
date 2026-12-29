@@ -19,6 +19,7 @@ import jax
 import lineax as lx
 from jaxtyping import Array, Float
 
+from gaussx_linalg._operators._definite import with_definite_tag
 from gaussx_linalg._preconditioners import AbstractPreconditioner
 from gaussx_linalg._strategies._base import (
     AbstractSolverStrategy,
@@ -187,6 +188,7 @@ class CGSolver(AbstractSolverStrategy):
         Returns:
             The solution and how CG ended.
         """
+        operator = with_definite_tag(operator)
         dtype = operator_dtype(operator, vector)
         # tol_abs and s = maxₙ |b_n| (s is None: no rescaling)
         atol, scale = rhs_scaling(self.atol, dtype, 1e-5, vector)

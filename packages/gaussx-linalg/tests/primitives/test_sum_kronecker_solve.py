@@ -398,7 +398,6 @@ def _signed_diagonal_sum(diagonal, scale=1.0):
 _NON_POSITIVE_ANCHORS = {
     "negative_entry": ([1.0, -1.0, 2.0], 1.0),
     "zero_entry": ([0.0, 1.0, 1.0], 1.0),
-    "negative_identity": ([1.0, 2.0, 3.0], -0.5),
 }
 
 
@@ -417,6 +416,14 @@ class TestNonPositiveDiagonalAnchor:
         factorization = _sum_of_kroneckers_eigen(operator)
         assert factorization is not None
         assert not isinstance(factorization.wa, _DiagonalWhitener)
+        _assert_matches_dense(operator, _rhs(jr.key(1)))
+
+    def test_a_negative_scalar_stays_out_of_the_whitening(self):
+        """γ_A ⊗ γ_B + c needs no root of c, so any sign is exact (gh-647)."""
+        operator = _signed_diagonal_sum(jnp.array([1.0, 2.0, 3.0]), -0.5)
+        factorization = _sum_of_kroneckers_eigen(operator)
+        assert factorization is not None
+        assert isinstance(factorization.wa, _DiagonalWhitener)
         _assert_matches_dense(operator, _rhs(jr.key(1)))
 
     def test_positive_diagonal_keeps_the_diagonal_whitener(self):

@@ -30,6 +30,7 @@ from gaussx_linalg._operators._diagonalised import (
 )
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import KroneckerSum
+from gaussx_linalg._operators._utils import split_scalar
 
 
 # One axis of the basis: the dense orthonormal eigenvectors Q_d of
@@ -243,6 +244,17 @@ def factored_eigen(operator: lx.AbstractLinearOperator) -> FactoredEigen | None:
         KroneckerSum | Kronecker | DiagonalizedOperator | SpectralFunction,
     ):
         return factored_eigen(operator.operator)
+    if isinstance(
+        operator, lx.MulLinearOperator | lx.DivLinearOperator | lx.NegLinearOperator
+    ):
+        # c A = W⁻¹ diag(c γ) W
+        scalar, base = split_scalar(operator)
+        inner = factored_eigen(base)
+        if inner is None:
+            return None
+        scaled = jnp.asarray(scalar * inner.eigenvalues)
+        eigenvalues = scaled.astype(inner.eigenvalues.dtype)
+        return FactoredEigen(inner.bases, eigenvalues)
     if isinstance(operator, SpectralFunction):
         return operator.factored_eigen()
     if isinstance(operator, lx.IdentityLinearOperator):

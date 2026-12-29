@@ -483,7 +483,7 @@ them.
 | `cramer_rao_bound` | `gaussx-infer` | function | The spread each parameter could reach from the data alone, with no prior. |
 | `CramerRaoBound` | `gaussx-infer` | class | Output of `cramer_rao_bound`. |
 | `joseph_update` | `gaussx-infer` | function | Joseph-form posterior covariance of a Kalman update, stable for any gain. |
-| `add_jitter` | `gaussx-linalg` | function | Diagonal jitter A + β I for numerical stability. |
+| `add_jitter` | `gaussx-linalg` | function | Add a non-negative diagonal, A + β I or A + diag(β). |
 | `project` | `gaussx-linalg` | function | Projection A_X = K_Xℐ K_ℐℐ⁻¹ onto the inducing inputs via Cholesky solves. |
 
 ### BayesCG
@@ -1091,7 +1091,7 @@ added here, not inline in one caller.
 | `gaussx_sketch._testing` | Test helpers that need no operator: tolerances, PRNG key streams and random matrices. | `default_tolerances`, `tree_allclose`, `_resolve_dtype`, `key_sequence`, `random_pd_matrix` |
 | `gaussx_linalg._testing` | Test utilities for gaussx. | `random_pd_operator`, `psd_operator`, `random_kronecker_pd`, `random_block_diag_pd`, `random_low_rank_update`, `random_sum_of_kroneckers_pd`, `random_spd_block_tridiag`, `empirical_moments`, `dense_solve`, `dense_logdet`, `dense_inv`, `dense_diag`, `dense_trace`, `assert_sample_moments` |
 | `gaussx_linalg._deprecation` | gaussx's own deprecation warning category and helper (gh-332). | `GaussxDeprecationWarning`, `warn_deprecated` |
-| `gaussx_linalg._operators._utils` | Lineax structure functions shared by every gaussx operator A. | `_ShapedDiagonal`, `diagonal_like`, `lineax_diagonal`, `_square_components`, `lineax_conj`, `register_lineax_structure_functions`, `_identity` |
+| `gaussx_linalg._operators._utils` | Lineax structure functions shared by every gaussx operator A. | `_ShapedDiagonal`, `diagonal_like`, `lineax_diagonal`, `_square_components`, `split_scalar`, `lineax_conj`, `register_lineax_structure_functions`, `_identity` |
 | `gaussx_linalg._strategies._dispatch` | Route x = A⁻¹ b and log \|det A\| through a strategy, or structural dispatch. | `dispatch_solve`, `dispatch_logdet` |
 | `gaussx_linalg._strategies._tolerances` | Dtype-aware default tolerances for the iterative strategies (gh-327). | `operator_dtype`, `resolve_tolerance`, `max_scale`, `rhs_scaling` |
 | `gaussx_linalg._strategies._lineax` | Adapter from a lineax solver to a gaussx solve strategy (gh-376). | `LineaxSolver`, `as_solve_strategy` |

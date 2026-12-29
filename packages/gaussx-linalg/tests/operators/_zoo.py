@@ -90,6 +90,11 @@ def _sum_kronecker_sqrt(key: jax.Array) -> gaussx_linalg.SumOfKroneckersSqrt:
     return gaussx_linalg.SumOfKroneckersSqrt(random_sum_of_kroneckers_pd(key, (2, 3)))
 
 
+def _plus_noise(operator: lx.AbstractLinearOperator) -> lx.AbstractLinearOperator:
+    """A structured operator plus a variance, which the primitives fold (gh-1029)."""
+    return gaussx_linalg.add_jitter(operator, 0.5)
+
+
 ZOO: dict[str, Callable[[jax.Array], lx.AbstractLinearOperator]] = {
     "block_diag": lambda k: random_block_diag_pd(k, (2, 3)),
     "block_tridiag": lambda k: random_spd_block_tridiag(k, 3, 2),
@@ -106,6 +111,16 @@ ZOO: dict[str, Callable[[jax.Array], lx.AbstractLinearOperator]] = {
     ),
     "interpolated": _interpolated,
     "kronecker": lambda k: random_kronecker_pd(k, (2, 3)),
+    "kronecker_plus_noise": lambda k: _plus_noise(random_kronecker_pd(k, (2, 3, 2))),
+    "block_diag_plus_noise": lambda k: _plus_noise(random_block_diag_pd(k, (2, 3))),
+    "low_rank_plus_noise": lambda k: _plus_noise(
+        gaussx_linalg.low_rank_plus_diag(
+            jnp.ones(5, _float()), jr.normal(k, (5, 2), dtype=_float())
+        )
+    ),
+    "block_tridiag_plus_noise": lambda k: _plus_noise(
+        random_spd_block_tridiag(k, 3, 2)
+    ),
     "kronecker_sum": lambda k: gaussx_linalg.KroneckerSum(
         random_pd_operator(jr.fold_in(k, 0), 2), random_pd_operator(jr.fold_in(k, 1), 3)
     ),

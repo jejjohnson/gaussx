@@ -27,25 +27,30 @@ from gaussx_infer._quadrature._unscented import UnscentedIntegrator
 from gaussx_infer._ssm._utils import _materialise
 from gaussx_linalg._linalg._linalg import solve_rows
 from gaussx_linalg._linalg._symmetrize import symmetrize
+from gaussx_linalg._operators._definite import concretely_at_least_zero
 from gaussx_linalg._strategies._base import AbstractSolverStrategy
 from gaussx_linalg._strategies._dispatch import dispatch_logdet, dispatch_solve
 
 
-def _symmetric(matrix: Float[Array, "N N"]) -> lx.AbstractLinearOperator:
-    """Wrap a dense covariance as a symmetric-tagged operator.
+def _covariance_operator(
+    matrix: Float[Array, "N N"], definite: bool
+) -> lx.AbstractLinearOperator:
+    """Wrap a dense covariance as an operator with the tags it deserves.
 
-    Deliberately *not* ``positive_semidefinite_tag``: every covariance in
-    this module is assembled by a quadrature rule, and a rule with negative
-    weights can return an indefinite one. Symmetry is guaranteed (it is
-    imposed); definiteness is not.
+    Every covariance in this module is assembled by a quadrature rule, and a
+    rule with negative weights can return an indefinite one. Symmetry is
+    guaranteed (it is imposed); definiteness is not, so the caller says
+    whether it holds. CG refuses an operator without that tag (gh-784).
 
     Args:
         matrix: A symmetric dense covariance.
+        definite: Whether the rule guarantees that it is PSD, or it was checked.
 
     Returns:
-        ``matrix`` as a symmetric-tagged lineax operator.
+        ``matrix`` as a lineax operator, tagged PSD or symmetric only.
     """
-    return lx.MatrixLinearOperator(matrix, lx.symmetric_tag)
+    tag = lx.positive_semidefinite_tag if definite else lx.symmetric_tag
+    return lx.MatrixLinearOperator(matrix, tag)
 
 
 def _check_noise_shape(
@@ -480,6 +485,7 @@ def _innovation_gain(
     residual: Float[Array, " M"],
     solver: AbstractSolverStrategy | None,
     validate: bool,
+    definite: bool,
 ) -> tuple[
     Float[Array, "M M"], Float[Array, "N M"], Float[Array, " M"], Float[Array, ""]
 ]:
@@ -492,6 +498,7 @@ def _innovation_gain(
         solver: Solver strategy for Σ_y,t; ``None`` factorises it once by
             Cholesky.
         validate: Reject a Σ_y,t that is not positive definite.
+        definite: Whether the rule guarantees Σ_h,t ⪰ 0.
 
     Returns:
         Tuple ``(obs_covariance, gain, whitened_residual, logdet)``.
@@ -547,7 +554,7 @@ def _innovation_gain(
                 smallest_eigenvalue <= 0.0,
                 innovation_message,
             )
-        obs_covariance_op = _symmetric(obs_covariance)
+        obs_covariance_op = _covariance_operator(obs_covariance, definite or validate)
         # G_t = Σ_xy,t Σ_y,t⁻¹, row by row since Σ_y,t is symmetric
         gain = solve_rows(obs_covariance_op, cross_covariance, solver=solver)
         # Σ_y,t⁻¹ r_t
@@ -808,6 +815,7 @@ def nonlinear_kalman_update(
         joseph=joseph,
         solver=solver,
         validate=validate,
+        definite=integrator.guarantees_psd(mean.shape[-1]),
     )
 
 
@@ -824,6 +832,7 @@ def _update_from_moments(
     joseph: bool,
     solver: AbstractSolverStrategy | None,
     validate: bool,
+    definite: bool,
 ) -> tuple[Float[Array, " N"], Float[Array, "N N"], Float[Array, ""]]:
     """The Kalman update that follows a moment match, however it was made.
 
@@ -839,6 +848,7 @@ def _update_from_moments(
         joseph: Use the Joseph form for the updated covariance.
         solver: Solver strategy for Σ_y,t.
         validate: Run the definiteness checks.
+        definite: Whether the rule guarantees Σ_h,t ⪰ 0.
 
     Returns:
         Tuple ``(mean, covariance, log_likelihood)``.
@@ -877,7 +887,7 @@ def _update_from_moments(
 
     # G_t = Σ_xy,t Σ_y,t⁻¹, Σ_y,t⁻¹ r_t, log det Σ_y,t
     obs_covariance, gain, whitened_residual, logdet = _innovation_gain(
-        obs_covariance, cross_covariance, residual, solver, validate
+        obs_covariance, cross_covariance, residual, solver, validate, definite
     )
 
     # μ_x,t|t = μ_x,t|t−1 + G_t r_t
@@ -1011,6 +1021,9 @@ def sigma_point_kalman_update(
         joseph=joseph,
         solver=solver,
         validate=validate,
+        definite=concretely_at_least_zero(
+            mean_weights if cov_weights is None else cov_weights
+        ),
     )
 
 

@@ -7,8 +7,15 @@ from __future__ import annotations
 
 import jax.numpy as jnp
 import lineax as lx
+from jax.core import Tracer
 from jaxtyping import Array, Float
 
+from gaussx_linalg._operators._definite import (
+    concretely_at_least_zero,
+    is_known_definite,
+)
+from gaussx_linalg._operators._low_rank_update import scaled_identity_like
+from gaussx_linalg._operators._sum_rules import fold_diagonal
 from gaussx_linalg._strategies._base import AbstractSolveStrategy
 from gaussx_linalg._strategies._dispatch import dispatch_solve
 
@@ -58,18 +65,32 @@ def quadratic_form(
 
 def add_jitter(
     operator: lx.AbstractLinearOperator,
-    jitter: float = 1e-6,
+    jitter: float | Float[Array, ""] | Float[Array, " N"] = 1e-6,
 ) -> lx.AbstractLinearOperator:
-    """Diagonal jitter A + β I for numerical stability.
+    """Add a non-negative diagonal, A + β I or A + diag(β).
 
-        A + β I
+        A + β I,   β ≥ 0
+
+    Use it for a noise variance as well as for jitter. The caller promises
+    β ≥ 0, so a positive semidefinite A gives a sum tagged positive
+    semidefinite, also when β is traced; ``A + β * I`` written by hand gets
+    no tag then, because nothing says that β is not negative. A β that is
+    not traced is checked. `solve`, `logdet` and `cholesky` keep the
+    structure of A: a Kronecker product (for a scalar β), a
+    `LowRankUpdate`, a `BlockTriDiag`, a `BlockDiag` or a diagonal.
 
     Args:
         operator: Square operator A.
-        jitter: Jitter β added to every diagonal entry. Default ``1e-6``.
+        jitter: The scalar β, or one value per diagonal entry. Default
+            ``1e-6``.
 
     Returns:
-        A + β I as a lineax ``AddLinearOperator``, in the dtype of A.
+        The sum in the dtype of A, tagged positive semidefinite when A is: an
+        operator of A's own structure where the sum has it, else a lineax
+        ``AddLinearOperator``.
+
+    Raises:
+        ValueError: If β is concretely negative.
 
     Examples:
         Jitter a singular matrix:
@@ -88,10 +109,31 @@ def add_jitter(
         >>> single = lx.MatrixLinearOperator(jnp.eye(2, dtype=jnp.float32))
         >>> gaussx_linalg.add_jitter(single).as_matrix().dtype
         dtype('float32')
+
+        A traced variance keeps the tag:
+
+        >>> import jax
+        >>> psd = lx.positive_semidefinite_tag
+        >>> K = lx.MatrixLinearOperator(jnp.ones((2, 2)), psd)
+        >>> def solve(variance):
+        ...     A = gaussx_linalg.add_jitter(K, variance)
+        ...     return gaussx_linalg.CGSolver().solve(A, jnp.ones(2))
+        >>> [round(float(x), 3) for x in jax.jit(solve)(2.0)]
+        [0.25, 0.25]
     """
-    size = operator.in_size()
     dtype = operator.out_structure().dtype
-    # β I, in the dtype of A
-    jitter_operator = lx.DiagonalLinearOperator(jnp.full(size, jitter, dtype=dtype))
-    # A + β I
-    return operator + jitter_operator
+    jitter = jnp.asarray(jitter, dtype=dtype)
+    if not isinstance(jitter, Tracer) and not concretely_at_least_zero(jitter):
+        raise ValueError("add_jitter needs a jitter that is >= 0 and not nan.")
+    if jitter.size == 1:
+        # β I
+        shift = scaled_identity_like(operator, jitter.reshape(()))
+    else:
+        # diag(β)
+        shift = lx.DiagonalLinearOperator(jitter)
+    jittered = operator + shift
+    # A chain or a low-rank update keeps its type, since β ≥ 0 is promised here.
+    jittered = fold_diagonal(jittered, nonnegative=True) or jittered
+    if is_known_definite(operator):
+        return lx.TaggedLinearOperator(jittered, lx.positive_semidefinite_tag)
+    return jittered

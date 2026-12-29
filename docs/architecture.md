@@ -162,8 +162,26 @@ branch, fails the test suite.
 | `Tagged` | unwrap + recurse; no rule inside: dense by the tags | unwrap + recurse; no rule inside: dense by the tags | unwrap + recurse | unwrap + recurse | unwrap + recurse | lazy |
 | `Mul` / `Div` / `Neg` | unwrap + recurse, fix up the scalar | unwrap + recurse, add $\pm n \log\lvert c\rvert$ | $\sqrt{c}$ folded into the factor; `-A` raises | unwrap + recurse, scale | $\sqrt{c}$ folded into the root; `-A` raises | unwrap + recurse, scale by $1/c$ |
 | `Composed` | $\mathbf{B}^{-1}(\mathbf{A}^{-1} \mathbf{b})$ | square factors: sum of logdets; else dense | dense | dense | dense | square factors: $\mathbf{B}^{-1} \mathbf{A}^{-1}$; else lazy |
-| `Add` | two Kronecker terms: eigen reduction; else dense | two Kronecker terms: eigenvalue sum; else dense | dense | sum of the two parts | dense | lazy |
+| `Add` | two Kronecker terms: eigen reduction; $\mathbf{K} + \operatorname{diag}(\mathbf{d})$: folded into $\mathbf{K}$; else dense | two Kronecker terms: eigenvalue sum; folded sum; else dense | folded sum; else dense | sum of the two parts | dense | lazy |
 | Everything else | dense, by the tags: triangular, Cholesky (PSD), else LU | dense, by the tags: triangular $\sum_n \log\lvert A_{nn}\rvert$, Cholesky (PSD), else `slogdet` | `jax.scipy` Cholesky | dense | dense eigh | lazy `InverseOperator` |
+
+**A covariance or precision plus noise** keeps the structure of its first part.
+A Kronecker product of any number of factors plus $c\,\mathbf{I}$ has a joint
+eigenbasis. For the others `solve`, `logdet` and `cholesky` first fold the
+diagonal into the operator (`_operators/_sum_rules.py`):
+
+| $\mathbf{K}$ | Added part | Result |
+|---|---|---|
+| `Diagonal` | any diagonal | `Diagonal` |
+| `LowRankUpdate` | any diagonal | `LowRankUpdate`, the diagonal goes into the base |
+| `BlockTriDiag` | a diagonal, or a `BlockDiag` of the same blocks | `BlockTriDiag`; a symmetric one only when the added part is known to be $\succeq 0$ |
+| `BlockDiag` | any diagonal | `BlockDiag`, block by block |
+| `SparseOperator` | any diagonal | `SparseOperator` on the same pattern |
+| `Toeplitz`, `KroneckerSum`, `DiagonalizedOperator` | $c\,\mathbf{I}$ | the same type |
+
+The sum is known to be positive semidefinite when both parts are, by a tag or
+by a concrete non-negative value. A traced noise variance has no known sign:
+`add_jitter(K, variance)` is how a caller promises that it is non-negative.
 
 Several of the dense cells have an opt-in matrix-free escape hatch backed by
 [matfree](https://github.com/pnkraemer/matfree):

@@ -338,3 +338,22 @@ def test_rejects_shapes_that_would_broadcast(changed, message):
     }
     with pytest.raises(ValueError, match=message):
         gaussx_infer.sigma_point_kalman_update(**(inputs | changed))
+
+
+def test_cg_solves_the_innovation_of_a_positive_weight_rule():
+    """gh-784: Σ_h ⪰ 0 is guaranteed, so the innovation covariance is tagged."""
+    H = jnp.array([[1.0, 0.0, 0.5], [0.0, 1.0, -1.0]])
+    noise = jnp.array([[0.5, 0.1], [0.1, 0.3]])
+    mean, y = jnp.array([0.3, -0.2, 0.5]), jnp.array([0.4, 0.1])
+
+    def update(solver, **options):
+        return gaussx_infer.nonlinear_kalman_update(
+            lambda x: H @ x, mean, jnp.eye(3) + 1.0, y, noise, solver=solver, **options
+        )[0]
+
+    cg = gaussx_linalg.CGSolver()
+    assert jnp.allclose(update(cg), update(None), atol=1e-2)
+    # a rule with negative weights promises nothing, and unchecked CG is refused
+    negative = gaussx_infer.UnscentedIntegrator(alpha=1e-1)
+    with pytest.raises(ValueError, match="definite"):
+        update(cg, integrator=negative, validate=False)

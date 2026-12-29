@@ -12,7 +12,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import lineax as lx
-from jaxtyping import Array, PyTree
+from jaxtyping import Array, ArrayLike, PyTree
 
 from gaussx_linalg._operators._block_diag import BlockDiag
 from gaussx_linalg._operators._kronecker import Kronecker
@@ -131,6 +131,38 @@ def _square_components(operator: lx.AbstractLinearOperator) -> bool:
     if isinstance(operator, LowRankUpdate):
         return _square_components(operator.base)
     return True
+
+
+def split_scalar(
+    operator: lx.AbstractLinearOperator, *, through_tags: bool = False
+) -> tuple[ArrayLike | Array, lx.AbstractLinearOperator]:
+    """Peel nested ``Mul``, ``Div`` and ``Neg`` wrappers into A = c B.
+
+        A = c B,   B not a scalar wrapper
+
+    Args:
+        operator: The operator A, possibly wrapped in scalar operations.
+        through_tags: Peel tags too, for a caller that reads B's type and
+            does not need them.
+
+    Returns:
+        Tuple ``(scale, base)`` holding the accumulated scalar c and the
+        innermost operator B.
+    """
+    scale: ArrayLike | Array = 1.0
+    while True:
+        if isinstance(operator, lx.MulLinearOperator):
+            # c ← c s, for s B
+            scale = scale * operator.scalar
+        elif isinstance(operator, lx.DivLinearOperator):
+            # c ← c / s, for B / s
+            scale = scale / operator.scalar
+        elif isinstance(operator, lx.NegLinearOperator):
+            # c ← −c, for −B
+            scale = -scale
+        elif not (through_tags and isinstance(operator, lx.TaggedLinearOperator)):
+            return scale, operator
+        operator = operator.operator
 
 
 _TAG_PREDICATES = (

@@ -38,6 +38,7 @@ from gaussx_linalg._einx import einsum, rearrange
 from gaussx_linalg._operators._block_diag import _resolve_dtype, _to_frozenset
 from gaussx_linalg._operators._factored_eigen import FactoredEigen, kronecker_eigen
 from gaussx_linalg._operators._kronecker import Kronecker
+from gaussx_linalg._operators._utils import split_scalar
 from gaussx_linalg._primitives._eig import eig
 
 
@@ -553,7 +554,7 @@ def _scaled_identity(
 
 
 def _whitener_kind(
-    operator: lx.AbstractLinearOperator,
+    operator: lx.AbstractLinearOperator, *, scaled: bool = False
 ) -> type[_Whitener] | None:
     """Static classification of an anchor factor, or ``None`` if unusable.
 
@@ -570,6 +571,8 @@ def _whitener_kind(
 
     Args:
         operator: An anchor factor A_2 or B_2.
+        scaled: Whether a scalar was peeled off the factor. Its sign belongs
+            to a diagonal's too, so a traced diagonal is not usable then.
 
     Returns:
         The `_Whitener` subclass to build, or ``None``.
@@ -577,6 +580,9 @@ def _whitener_kind(
     inner = _unwrap_tagged(operator)
     if isinstance(inner, lx.IdentityLinearOperator):
         return _IdentityWhitener
+    if scaled and isinstance(inner, lx.DiagonalLinearOperator):
+        traced = isinstance(_anchor_diagonal(inner), Tracer)
+        return None if traced else _DiagonalWhitener
     if (
         isinstance(inner, lx.DiagonalLinearOperator)
         or _scaled_identity(operator) is not None
@@ -664,6 +670,9 @@ def _kronecker_terms(
 
         ∑_j A_j ⊗ B_j + ∑_m c_m I  ↦  ((A_1, B_1), …, (I, (∑_m c_m) I))
 
+    A product of more factors is read as A_1 ⊗ (A_2 ⊗ … ⊗ A_D), and a scalar
+    multiple c (A ⊗ B) as (c A) ⊗ B.
+
     Accepts a `SumOfKroneckers`, a `Kronecker`, or an ``AddLinearOperator``
     chain (the shape `sum_operator` produces) whose leaves are `Kronecker` /
     `SumOfKroneckers` operators plus any number of scalar-identity shifts.
@@ -685,18 +694,29 @@ def _kronecker_terms(
         if isinstance(leaf, SumOfKroneckers):
             krons.extend(leaf.operators)
             continue
-        if isinstance(leaf, Kronecker):
-            krons.append(leaf)
+        scale, base = split_scalar(leaf, through_tags=True)
+        if isinstance(base, Kronecker):
+            first, *rest = base.operators
+            dtype = first.in_structure().dtype
+            if jnp.iscomplexobj(scale) and not jnp.issubdtype(
+                dtype, jnp.complexfloating
+            ):
+                return None
+            # c (A ⊗ B) = (c A) ⊗ B
+            scaled = jnp.asarray(scale, dtype) * first
+            krons.append(base if base is leaf else Kronecker(scaled, *rest))
             continue
         scalar = _scaled_identity(leaf)
         if scalar is None:
             return None
         shifts.append(scalar)
-    if not krons or any(len(kron.operators) != 2 for kron in krons):
+    if not krons or any(len(kron.operators) < 2 for kron in krons):
         return None
 
+    # A_1 ⊗ (A_2 ⊗ … ⊗ A_D), a pair whatever the number of factors
     terms: list[_KroneckerTerm] = [
-        (kron.operators[0], kron.operators[1]) for kron in krons
+        (first, rest[0] if len(rest) == 1 else Kronecker(*rest))
+        for first, *rest in (kron.operators for kron in krons)
     ]
     n_a = terms[0][0].in_size()
     n_b = terms[0][1].in_size()
@@ -764,6 +784,39 @@ def _is_concretely_nonpositive(operator: lx.AbstractLinearOperator) -> bool:
     return bool(np.any(np.asarray(diagonal) <= 0))
 
 
+def _anchor_condition(terms: tuple[_KroneckerTerm, ...], plan: _AnchorPlan) -> float:
+    """How badly conditioned the Cholesky factors of a concrete anchor are.
+
+        max_n L_nn / min_n L_nn,   the worse of the two factors
+
+    A positive semidefinite tag allows a singular factor, such as a
+    coregionalisation matrix of rank one, and whitening by it gives NaN.
+
+    Args:
+        terms: The factor pairs from `_kronecker_terms`.
+        plan: The plan to judge.
+
+    Returns:
+        The ratio, infinite for a singular factor, and 1 for a traced factor
+        or a plan without a Cholesky, about which nothing is known.
+    """
+    if plan.kinds is None:
+        return 1.0
+    worst = 1.0
+    for kind, factor in zip(plan.kinds, terms[plan.index], strict=True):
+        if kind is not _CholeskyWhitener:
+            continue
+        _, base = split_scalar(factor)
+        if any(isinstance(leaf, Tracer) for leaf in jax.tree.leaves(base)):
+            continue
+        with jax.ensure_compile_time_eval():
+            pivots = np.diagonal(np.asarray(jnp.linalg.cholesky(base.as_matrix())))
+        if not np.all(np.isfinite(pivots)) or np.any(pivots <= 0):
+            return np.inf
+        worst = max(worst, float(pivots.max() / pivots.min()))
+    return worst
+
+
 def _select_anchor(
     terms: tuple[_KroneckerTerm, ...], *, check_values: bool = False
 ) -> _AnchorPlan | None:
@@ -801,20 +854,31 @@ def _select_anchor(
             # than inverting it, which keeps a negative c exact.
             plans.append(_AnchorPlan(anchor_index, None))
             continue
-        kind_a = _whitener_kind(anchor[0])
-        kind_b = _whitener_kind(anchor[1])
+        # The scalars of c_A A_2 and c_B B_2 stay out of the whitening, so
+        # neither a lost tag nor an unknown sign rules the anchor out (gh-647).
+        _, base_a = split_scalar(anchor[0])
+        _, base_b = split_scalar(anchor[1])
+        kind_a = _whitener_kind(base_a, scaled=base_a is not anchor[0])
+        kind_b = _whitener_kind(base_b, scaled=base_b is not anchor[1])
         if kind_a is None or kind_b is None:
             continue
         if check_values and any(
             kind is _DiagonalWhitener and _is_concretely_nonpositive(factor)
-            for kind, factor in zip((kind_a, kind_b), anchor, strict=True)
+            for kind, factor in zip((kind_a, kind_b), (base_a, base_b), strict=True)
         ):
             continue
         plans.append(_AnchorPlan(anchor_index, (kind_a, kind_b)))
+    if check_values:
+        plans = [plan for plan in plans if _anchor_condition(terms, plan) < np.inf]
     if not plans:
         return None
     # ``min`` is stable, so equally safe plans keep the term-1-first order.
-    return min(plans, key=_AnchorPlan.rank)
+    best = min(plans, key=_AnchorPlan.rank)
+    if not check_values:
+        return best
+    # Two Cholesky anchors: the better conditioned one, where that is known.
+    ties = [plan for plan in plans if plan.rank() == best.rank()]
+    return min(ties, key=lambda plan: _anchor_condition(terms, plan))
 
 
 def is_eigen_reducible(operator: lx.AbstractLinearOperator) -> bool:
@@ -917,10 +981,12 @@ def _sum_of_kroneckers_eigen(
     if plan.kinds is None:
         return _shifted_factorization(main, anchor)
     kind_a, kind_b = plan.kinds
-    # A_2 = L_A L_Aᵀ
-    wa = _build_whitener(kind_a, anchor[0])
-    # B_2 = L_B L_Bᵀ
-    wb = _build_whitener(kind_b, anchor[1])
+    scale_a, base_a = split_scalar(anchor[0])
+    scale_b, base_b = split_scalar(anchor[1])
+    # A_2 = c_A L_A L_Aᵀ
+    wa = _build_whitener(kind_a, base_a)
+    # B_2 = c_B L_B L_Bᵀ
+    wb = _build_whitener(kind_b, base_b)
     # Ã_1 = L_A⁻¹ A_1 L_A⁻ᵀ
     A1 = wa.conjugate(main[0].as_matrix())
     # B̃_1 = L_B⁻¹ B_1 L_B⁻ᵀ
@@ -930,10 +996,9 @@ def _sum_of_kroneckers_eigen(
     evals_a, U = jnp.linalg.eigh(A1)
     # B̃_1 = Q_B diag(γ_B) Q_Bᵀ
     evals_b, V = jnp.linalg.eigh(B1)
-    # γ = γ_A ⊗ γ_B + 1
-    evals = einx.multiply("a, b -> a b", evals_a, evals_b) + jnp.ones(
-        (), dtype=evals_a.dtype
-    )
+    # γ = γ_A ⊗ γ_B + c_A c_B
+    shift = jnp.asarray(scale_a * scale_b, dtype=evals_a.dtype)
+    evals = einx.multiply("a, b -> a b", evals_a, evals_b) + shift
     return _SumOfKroneckersEigen(wa=wa, wb=wb, U=U, V=V, evals=evals)
 
 
