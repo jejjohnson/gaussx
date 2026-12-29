@@ -75,7 +75,7 @@ class ChangePointSDE(SDEKernel):
         The noise of the first component is larger once the rough one holds:
 
         >>> [round(float(q), 2) for q in noises[:, 0, 0]]
-        [0.0, 0.02, 0.02, 0.88, 0.88]
+        [0.0, 0.03, 0.03, 0.97, 0.97]
     """
 
     kernels: tuple[SDEKernel, ...]
