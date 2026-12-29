@@ -33,6 +33,9 @@ Every operator is a `lineax.AbstractLinearOperator`, so `op.mv(x)`, `op.as_matri
 | `KrylovFunction(base, fn, *, lanczos_order=None)` | `f(B)` for any symmetric `B`, applied to a vector by Lanczos. |
 | `MaskedOperator(base, row_mask, col_mask)` | A row and column masked view, for missing observations. |
 | `InterpolatedOperator(base_operator, interp_indices, interp_values)` | Structured kernel interpolation, `K ≈ W K_uu Wᵀ`. |
+| `VStack(*ops)` | Operators under each other, `[H₁; H₂; …]`: several instruments, one state. Side by side is `VStack(A.T, B.T).T`. |
+| `Permutation(index)` | `(P x)[n] = x[index[n]]`; `solve` undoes it, `sandwich(P, A)` reorders a covariance. |
+| `HadamardProduct(op, root)`, `hadamard_product(A, B)` | `A ∘ R Rᵀ` without forming either, for a localised ensemble covariance (solve it with `CGSolver`); and `A ∘ B` with the structure that survives. |
 | `create_grid`, `grid_data` | The grid for an `InterpolatedOperator`. |
 | `interpolation_operator(indices, weights, grid_size)` | The interpolation matrix `W` as a matrix-free operator, acting on the flattened grid values. |
 | `masked_obs_covariance(obs_cov, mask)` | An observation-error covariance with the masked entries marginalised out; diagonal and block-diagonal inputs keep their structure. |

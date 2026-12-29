@@ -14,6 +14,8 @@ register in their own module instead (`SparseOperator`, `SpectralFunction`,
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import lineax as lx
 
 from gaussx_linalg._operators._block_diag import BlockDiag
@@ -34,6 +36,7 @@ from gaussx_linalg._operators._grid import (
     grid_data,
     interpolation_operator,
 )
+from gaussx_linalg._operators._hadamard_product import HadamardProduct
 from gaussx_linalg._operators._interpolated import InterpolatedOperator
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._kronecker_sum import (
@@ -59,10 +62,12 @@ from gaussx_linalg._operators._masked import (
     masked_obs_covariance,
 )
 from gaussx_linalg._operators._nystrom import randomized_nystrom
+from gaussx_linalg._operators._permutation import Permutation
 from gaussx_linalg._operators._row_kron import row_kron
 from gaussx_linalg._operators._sparse import SparseOperator, SparsityPattern
 from gaussx_linalg._operators._spectral_function import SpectralFunction
 from gaussx_linalg._operators._split import DiagonalSplit, split_diagonal
+from gaussx_linalg._operators._stack import VStack, _VStackTranspose
 from gaussx_linalg._operators._sum_kronecker import (
     SumOfKroneckers,
     is_eigen_reducible as is_eigen_reducible,
@@ -79,11 +84,13 @@ from gaussx_linalg._operators._utils import (
     register_lineax_structure_functions,
 )
 from gaussx_linalg._tags import (
+    _has_orthonormal_tag,
     is_block_diagonal,
     is_block_tridiagonal,
     is_kronecker,
     is_kronecker_sum,
     is_low_rank,
+    is_orthonormal,
 )
 
 
@@ -115,6 +122,14 @@ def _(operator: KroneckerSum) -> bool:
 @is_block_tridiagonal.register(BlockTriDiag)
 def _(operator: BlockTriDiag) -> bool:
     return True
+
+
+@is_orthonormal.register(BlockDiag)
+@is_orthonormal.register(Kronecker)
+def _(operator: BlockDiag | Kronecker) -> bool:
+    return _has_orthonormal_tag(operator) or all(
+        is_orthonormal(part) for part in operator.operators
+    )
 
 
 # lineax's is_symmetric, is_diagonal and is_positive_semidefinite, so that
@@ -427,6 +442,21 @@ def _(operator: InterpolatedOperator) -> bool:
 # for LowerBlockTriDiag and UpperBlockTriDiag. A class in
 # _ALL_TRIDIAG_DEFAULTS also gets the lineax structure functions below.
 
+# HadamardProduct, Permutation and VStack: symmetry and definiteness from
+# their tags. A swap, a permutation that is its own inverse, is symmetric.
+
+
+def _tag_query(tag: object) -> Callable[[lx.AbstractLinearOperator], bool]:
+    return lambda operator: tag in getattr(operator, "tags", ())
+
+
+for _cls in (HadamardProduct, Permutation, VStack, _VStackTranspose):
+    lx.is_symmetric.register(_cls)(_tag_query(lx.symmetric_tag))
+    lx.is_diagonal.register(_cls)(_tag_query(lx.diagonal_tag))
+    lx.is_positive_semidefinite.register(_cls)(_tag_query(lx.positive_semidefinite_tag))
+    lx.is_negative_semidefinite.register(_cls)(_tag_query(lx.negative_semidefinite_tag))
+
+
 _ALL_TRIDIAG_DEFAULTS = (
     BlockDiag,
     DiagonalizedOperator,
@@ -441,6 +471,10 @@ _ALL_TRIDIAG_DEFAULTS = (
     Toeplitz,
     SumOfKroneckers,
     InterpolatedOperator,
+    HadamardProduct,
+    Permutation,
+    VStack,
+    _VStackTranspose,
 )
 
 _TRI_DEFAULTS = (
@@ -455,6 +489,10 @@ _TRI_DEFAULTS = (
     Toeplitz,
     SumOfKroneckers,
     InterpolatedOperator,
+    HadamardProduct,
+    Permutation,
+    VStack,
+    _VStackTranspose,
 )
 
 for _cls in _ALL_TRIDIAG_DEFAULTS:
@@ -509,6 +547,7 @@ __all__ = [
     "CapacitanceSolver",
     "DiagonalSplit",
     "DiagonalizedOperator",
+    "HadamardProduct",
     "InterpolatedOperator",
     "Kronecker",
     "KroneckerSum",
@@ -517,6 +556,7 @@ __all__ = [
     "LowRankUpdate",
     "LowerBlockTriDiag",
     "MaskedOperator",
+    "Permutation",
     "SparseOperator",
     "SparsityPattern",
     "SpectralFunction",
@@ -524,6 +564,7 @@ __all__ = [
     "Toeplitz",
     "ToeplitzCholesky",
     "UpperBlockTriDiag",
+    "VStack",
     "as_diagonalized",
     "circulant",
     "circulant_from_symbol",

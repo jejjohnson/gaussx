@@ -38,6 +38,7 @@ from gaussx_linalg._operators._low_rank_update import (
     LowRankUpdate,
     orthonormal_scaled_identity,
 )
+from gaussx_linalg._operators._permutation import Permutation
 from gaussx_linalg._operators._sparse import (
     _PLAN_CACHE_SIZE,
     SparseOperator,
@@ -56,6 +57,7 @@ from gaussx_linalg._primitives._cholesky import (
     warn_dense_fallback,
 )
 from gaussx_linalg._primitives._solve import _has_tag, _low_rank_capacitance
+from gaussx_linalg._tags import is_orthogonal
 
 
 if TYPE_CHECKING:
@@ -147,6 +149,10 @@ def logdet(operator: lx.AbstractLinearOperator) -> Float[Array, ""]:
     if isinstance(operator, lx.IdentityLinearOperator):
         # log det I = 0
         return jnp.zeros((), dtype=operator.in_structure().dtype)
+    if isinstance(operator, Permutation) or is_orthogonal(operator):
+        # log ∣det Q∣ = 0
+        leaves = jax.tree.leaves(operator.out_structure())
+        return jnp.real(jnp.zeros((), dtype=jnp.result_type(*leaves)))
     if isinstance(operator, lx.DiagonalLinearOperator):
         return _logdet_diagonal(operator)
     if isinstance(operator, lx.TridiagonalLinearOperator):
@@ -240,7 +246,7 @@ def _has_structural_logdet(operator: lx.AbstractLinearOperator) -> bool:
         | SpectralFunction
         | LowerBlockTriDiag
         | UpperBlockTriDiag,
-    ):
+    ) or is_orthogonal(operator):
         return True
     if isinstance(operator, BlockTriDiag):
         return operator.symmetric

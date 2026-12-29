@@ -158,7 +158,7 @@ On a single axis the source is `functax.geometry.Axis(g)` itself. For multilinea
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [InterpolatedOperator, MaskedOperator, masked_obs_covariance, grid_coupling_indices, create_grid, grid_data, interpolation_operator]
+      members: [InterpolatedOperator, MaskedOperator, VStack, Permutation, HadamardProduct, masked_obs_covariance, grid_coupling_indices, create_grid, grid_data, interpolation_operator]
 
 ## Lazy algebra & sampling
 
@@ -191,6 +191,7 @@ re-exported from lineax so user code only needs one import.
         - is_block_diagonal
         - is_block_tridiagonal
         - is_low_rank
+        - is_orthonormal
         - is_eigen_reducible
         - is_diagonal
         - is_symmetric
@@ -203,6 +204,7 @@ re-exported from lineax so user code only needs one import.
         - block_diagonal_tag
         - block_tridiagonal_tag
         - low_rank_tag
+        - orthonormal_tag
         - diagonal_tag
         - symmetric_tag
         - positive_semidefinite_tag

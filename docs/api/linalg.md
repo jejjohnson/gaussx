@@ -37,7 +37,7 @@ accepted.
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [woodbury_solve, schur_complement, conditional_variance, diag_conditional_variance, cov_transform, sandwich, trace_product]
+      members: [woodbury_solve, schur_complement, conditional_variance, diag_conditional_variance, cov_transform, sandwich, hadamard_product, trace_product]
 
 ## Marginal variances & selected inverses
 

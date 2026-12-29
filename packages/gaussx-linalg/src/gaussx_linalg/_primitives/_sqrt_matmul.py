@@ -28,6 +28,7 @@ from gaussx_linalg._operators._kronecker_sum import KroneckerSum
 from gaussx_linalg._operators._low_rank_update import LowRankUpdate
 from gaussx_linalg._primitives._eig import eigvals
 from gaussx_linalg._primitives._solve import solve
+from gaussx_linalg._tags import ORTHONORMAL_TAGS
 
 
 # The arithmetic-geometric mean converges quadratically, so 12 steps take a
@@ -610,7 +611,7 @@ def _shift_operator(
         # blockdiag(A_d + σ I), block by block
         return BlockDiag(
             *(_shift_operator(block, shift) for block in operator.operators),
-            tags=operator.tags,
+            tags=operator.tags - ORTHONORMAL_TAGS,
         )
     if isinstance(operator, LowRankUpdate):
         # (A₀ + σ I) + U D Vᵀ
@@ -619,13 +620,15 @@ def _shift_operator(
             operator.U,
             operator.d,
             operator.V,
-            tags=operator.tags,
+            tags=operator.tags - ORTHONORMAL_TAGS,
             orthonormal=operator.orthonormal,
         )
     if isinstance(operator, KroneckerSum):
         # (A_1 ⊕ A_2) + σ I = (A_1 + σ I) ⊕ A_2, since I = I_1 ⊗ I_2 (gh-337).
         return KroneckerSum(
-            _shift_operator(operator.A, shift), operator.B, tags=operator.tags
+            _shift_operator(operator.A, shift),
+            operator.B,
+            tags=operator.tags - ORTHONORMAL_TAGS,
         )
     if isinstance(operator, BlockTriDiag):
         # Only the diagonal blocks change (gh-337).
@@ -642,7 +645,7 @@ def _shift_operator(
             shifted_diagonal,
             operator.sub_diagonal,
             symmetric=operator.symmetric,
-            tags=operator.tags,
+            tags=operator.tags - ORTHONORMAL_TAGS,
         )
     identity = lx.IdentityLinearOperator(operator.in_structure())
     # A + σ I, re-tagged symmetric PSD

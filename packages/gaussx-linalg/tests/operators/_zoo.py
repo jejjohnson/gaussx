@@ -90,6 +90,10 @@ def _sum_kronecker_sqrt(key: jax.Array) -> gaussx_linalg.SumOfKroneckersSqrt:
     return gaussx_linalg.SumOfKroneckersSqrt(random_sum_of_kroneckers_pd(key, (2, 3)))
 
 
+def _interpolation_part(key: jax.Array) -> lx.AbstractLinearOperator:
+    return lx.MatrixLinearOperator(jr.normal(key, (3, 4), dtype=_float()))
+
+
 def _plus_noise(operator: lx.AbstractLinearOperator) -> lx.AbstractLinearOperator:
     """A structured operator plus a variance, which the primitives fold (gh-1029)."""
     return gaussx_linalg.add_jitter(operator, 0.5)
@@ -108,6 +112,9 @@ ZOO: dict[str, Callable[[jax.Array], lx.AbstractLinearOperator]] = {
     "circulant": lambda k: gaussx_linalg.circulant(_toeplitz_column(5)),
     "circulant_complex": lambda k: gaussx_linalg.circulant(
         jr.normal(k, (4,), dtype=_float()) * (1.0 + 0.5j)
+    ),
+    "hadamard_product": lambda k: gaussx_linalg.HadamardProduct(
+        random_kronecker_pd(k, (2, 3)), jr.normal(k, (6, 8), dtype=_float())
     ),
     "interpolated": _interpolated,
     "kronecker": lambda k: random_kronecker_pd(k, (2, 3)),
@@ -130,6 +137,7 @@ ZOO: dict[str, Callable[[jax.Array], lx.AbstractLinearOperator]] = {
     "krylov_function": _krylov_function,
     "low_rank_update": lambda k: random_low_rank_update(k, 4, 2),
     "masked": _masked,
+    "permutation": lambda k: gaussx_linalg.Permutation(jr.permutation(k, 5)),
     "sparse": _sparse,
     "spectral_function": _spectral_function,
     "sum_of_kroneckers": lambda k: random_sum_of_kroneckers_pd(k, (2, 3)),
@@ -141,6 +149,11 @@ ZOO: dict[str, Callable[[jax.Array], lx.AbstractLinearOperator]] = {
             3.0 + jr.uniform(k, (5,), dtype=_float()), *(-jnp.ones((2, 4), _float()))
         ),
         lx.positive_semidefinite_tag,
+    ),
+    # Rectangular, as an observation operator is.
+    "vstack": lambda k: gaussx_linalg.VStack(
+        _interpolation_part(k),
+        random_kronecker_pd(k, (2, 2)),
     ),
     "toeplitz_cholesky": lambda k: gaussx_linalg.ToeplitzCholesky(_toeplitz_column(4)),
 }

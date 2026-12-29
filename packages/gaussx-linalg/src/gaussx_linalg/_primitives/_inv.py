@@ -29,11 +29,13 @@ from gaussx_linalg._operators._low_rank_update import (
     orthonormal_scaled_identity,
     scaled_identity_like,
 )
+from gaussx_linalg._operators._permutation import Permutation
 from gaussx_linalg._operators._utils import (
     diagonal_like,
     register_lineax_structure_functions,
 )
 from gaussx_linalg._primitives._cholesky import cholesky
+from gaussx_linalg._tags import is_orthogonal
 
 
 def inv(
@@ -112,6 +114,9 @@ def inv(
     if isinstance(operator, lx.IdentityLinearOperator):
         # I⁻¹ = I
         return operator
+    if isinstance(operator, Permutation) or is_orthogonal(operator):
+        # Q⁻¹ = Qᵀ
+        return operator.T
     if isinstance(operator, InverseOperator):
         # (A⁻¹)⁻¹ = A (gh-349).
         return operator.original

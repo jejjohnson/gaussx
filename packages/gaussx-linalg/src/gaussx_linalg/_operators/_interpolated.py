@@ -16,7 +16,7 @@ import lineax as lx
 from jaxtyping import Array, Float, Int
 
 from gaussx_linalg._operators._block_diag import _resolve_dtype, _to_frozenset
-from gaussx_linalg._operators._low_rank_update import _safe_query
+from gaussx_linalg._operators._low_rank_update import inherited_tags
 
 
 class InterpolatedOperator(lx.AbstractLinearOperator):
@@ -120,7 +120,7 @@ class InterpolatedOperator(lx.AbstractLinearOperator):
                 self.interp_values.dtype,
             )
         )
-        self.tags = _to_frozenset(tags) | _inherited_tags(base_operator)
+        self.tags = _to_frozenset(tags) | inherited_tags(base_operator)
 
     def mv(self, vector: Float[Array, " n"]) -> Float[Array, " n"]:
         """Apply A to a vector by scatter, base matvec and gather.
@@ -216,24 +216,3 @@ class InterpolatedOperator(lx.AbstractLinearOperator):
         # [W_interp]_n,j_n,p += w_n,p
         W = W.at[rows, self.interp_indices].add(self.interp_values)
         return W
-
-
-# W A Wᵀ preserves symmetry and semi-definiteness of A for any real W; it
-# does not preserve definiteness or diagonality (gh-352).
-_INHERITED_TAGS = (
-    (lx.is_symmetric, lx.symmetric_tag),
-    (lx.is_positive_semidefinite, lx.positive_semidefinite_tag),
-    (lx.is_negative_semidefinite, lx.negative_semidefinite_tag),
-)
-
-
-def _inherited_tags(base: lx.AbstractLinearOperator) -> frozenset[object]:
-    """Tags W A Wᵀ inherits from A = ``base`` (structural queries only).
-
-    Args:
-        base: The base operator A.
-
-    Returns:
-        The symmetric and semi-definite tags that hold for A.
-    """
-    return frozenset(tag for query, tag in _INHERITED_TAGS if _safe_query(query, base))

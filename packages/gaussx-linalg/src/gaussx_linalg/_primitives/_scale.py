@@ -24,6 +24,7 @@ from gaussx_linalg._operators._diagonalised import DiagonalizedOperator
 from gaussx_linalg._operators._kronecker import Kronecker
 from gaussx_linalg._operators._sparse import SparseOperator
 from gaussx_linalg._operators._utils import diagonal_like, split_scalar
+from gaussx_linalg._tags import ORTHONORMAL_TAGS
 
 
 def scale_factor(
@@ -74,10 +75,12 @@ def scale_factor(
         return diagonal_like(scale * ones)
     if isinstance(operator, lx.MatrixLinearOperator):
         # s R, entry by entry
-        return lx.MatrixLinearOperator(scale * operator.matrix, operator.tags)
+        return lx.MatrixLinearOperator(
+            scale * operator.matrix, operator.tags - ORTHONORMAL_TAGS
+        )
     if isinstance(operator, lx.TaggedLinearOperator):
         return lx.TaggedLinearOperator(
-            scale_factor(operator.operator, scale), operator.tags
+            scale_factor(operator.operator, scale), operator.tags - ORTHONORMAL_TAGS
         )
     if isinstance(operator, Kronecker):
         first, *rest = operator.operators
@@ -91,7 +94,7 @@ def scale_factor(
         return LowerBlockTriDiag(
             scale * operator.diagonal,
             scale * operator.sub_diagonal,
-            tags=operator.tags,
+            tags=operator.tags - ORTHONORMAL_TAGS,
         )
     if isinstance(operator, DiagonalizedOperator):
         # s W⁻¹ diag(γ) W = W⁻¹ diag(s γ) W

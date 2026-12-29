@@ -6,23 +6,28 @@ distances: `kernellib.localization_matrix` and kernellib's tapers build them.
 
 from __future__ import annotations
 
+import jax
+import jax.numpy as jnp
 import lineax as lx
 from jaxtyping import Array, Float
 
 from gaussx_infer._ensemble._ensemble_stats import (
     _check_obs_noise_shape,
+    ensemble_covariance,
     ensemble_cross_covariance,
 )
 from gaussx_linalg._linalg._linalg import solve_rows
 from gaussx_linalg._linalg._symmetrize import symmetrize
+from gaussx_linalg._operators._hadamard_product import HadamardProduct
 from gaussx_linalg._strategies._base import AbstractSolverStrategy
+from gaussx_linalg._strategies._cg import CGSolver
 
 
 def _check_localization_shapes(
     state_size: int,
     obs_size: int,
     localization: Float[Array, "N M"] | None,
-    obs_localization: Float[Array, "M M"] | None,
+    obs_localization: Float[Array, "M M"] | lx.AbstractLinearOperator | None,
     *,
     localization_name: str = "localization",
     obs_localization_name: str = "obs_localization",
@@ -52,10 +57,16 @@ def _check_localization_shapes(
             f"{localization_name} must have shape ({state_size}, {obs_size}) to "
             f"match particles and obs_particles, got {localization.shape}."
         )
-    if obs_localization is not None and obs_localization.shape != (obs_size, obs_size):
+    if obs_localization is None:
+        return
+    if isinstance(obs_localization, lx.AbstractLinearOperator):
+        obs_shape = (obs_localization.out_size(), obs_localization.in_size())
+    else:
+        obs_shape = obs_localization.shape
+    if obs_shape != (obs_size, obs_size):
         raise ValueError(
             f"{obs_localization_name} must have shape ({obs_size}, {obs_size}) to "
-            f"match obs_particles, got {obs_localization.shape}."
+            f"match obs_particles, got {obs_shape}."
         )
 
 
@@ -64,7 +75,7 @@ def localized_kalman_gain(
     obs_particles: Float[Array, "J M"],
     obs_noise: lx.AbstractLinearOperator,
     rho_xy: Float[Array, "N M"],
-    rho_yy: Float[Array, "M M"],
+    rho_yy: Float[Array, "M M"] | lx.AbstractLinearOperator,
     *,
     solver: AbstractSolverStrategy | None = None,
     bessel: bool = True,
@@ -80,9 +91,15 @@ def localized_kalman_gain(
     so the observation covariance stays invertible.
 
     This is the localized counterpart of `ensemble_kalman_gain`. The Hadamard
-    product destroys the low-rank structure, so Σ_y is materialised and the
-    solve costs O(D_x D_y + D_y³). The unlocalized gain is the c → ∞ limit,
-    ρ_xy = ρ_yy = 1.
+    product destroys the low-rank structure, so with an array ρ_yy, Σ_y is
+    materialised and the solve costs O(D_x D_y + D_y³). The unlocalized gain
+    is the c → ∞ limit, ρ_xy = ρ_yy = 1.
+
+    With a structured operator ρ_yy (a `gaussx_linalg.Kronecker` or
+    `gaussx_linalg.Toeplitz` taper on a grid of observations, say) no
+    D_y × D_y matrix is formed: ρ_yy ⊙ Σ̂_h is a
+    `gaussx_linalg.HadamardProduct` and the rows of the gain are solved by
+    conjugate gradients, at N_ℰ products with ρ_yy per step.
 
     Algorithm:
         1. Form the sample covariances Σ̂_xy and Σ̂_h.
@@ -95,9 +112,10 @@ def localized_kalman_gain(
         obs_particles: Its image h⁽ᵉ⁾ = h(x⁽ᵉ⁾) in observation space.
         obs_noise: Observation-error covariance Σ_ε.
         rho_xy: State-observation taper ρ_xy.
-        rho_yy: Observation-observation taper ρ_yy.
-        solver: Solver strategy for the dense Σ_y; ``None`` uses structural
-            dispatch.
+        rho_yy: Observation-observation taper ρ_yy, a matrix or a positive
+            semidefinite operator.
+        solver: Solver strategy for Σ_y; ``None`` uses structural dispatch
+            for a matrix ρ_yy and `gaussx_linalg.CGSolver` for an operator.
         bessel: Use the 1 / (N_ℰ − 1) divisor (the EnKF convention, default).
 
     Returns:
@@ -155,13 +173,23 @@ def localized_kalman_gain(
     cross_covariance = ensemble_cross_covariance(
         particles, obs_particles, bessel=bessel
     )
+    # ρ_xy ⊙ Σ̂_xy
+    localized_cross = rho_xy * cross_covariance
+    if isinstance(rho_yy, lx.AbstractLinearOperator):
+        obs_covariance_op = _localized_obs_covariance(
+            obs_particles, obs_noise, rho_yy, bessel
+        )
+        solver = CGSolver() if solver is None else solver
+        dtype = obs_covariance_op.in_structure().dtype
+        # G = (ρ_xy ⊙ Σ̂_xy) Σ_y⁻¹, row by row since Σ_y is symmetric
+        return solve_rows(
+            obs_covariance_op, localized_cross.astype(dtype), solver=solver
+        )
+
     # Σ̂_h
     obs_ensemble_covariance = ensemble_cross_covariance(
         obs_particles, obs_particles, bessel=bessel
     )
-
-    # ρ_xy ⊙ Σ̂_xy
-    localized_cross = rho_xy * cross_covariance
     # Σ_y = ρ_yy ⊙ Σ̂_h + Σ_ε
     obs_covariance = rho_yy * obs_ensemble_covariance + obs_noise.as_matrix()
     obs_covariance = symmetrize(obs_covariance)
@@ -170,3 +198,42 @@ def localized_kalman_gain(
     )
     # G = (ρ_xy ⊙ Σ̂_xy) Σ_y⁻¹, row by row since Σ_y is symmetric
     return solve_rows(obs_covariance_op, localized_cross, solver=solver)
+
+
+def _localized_obs_covariance(
+    obs_particles: Float[Array, "J M"],
+    obs_noise: lx.AbstractLinearOperator,
+    rho_yy: lx.AbstractLinearOperator,
+    bessel: bool,
+) -> lx.AbstractLinearOperator:
+    """Localized observation covariance as an operator, without forming it.
+
+        Σ_y = ρ_yy ⊙ (R Rᵀ) + Σ_ε,   R_me = (h_m⁽ᵉ⁾ − h̄_m) / √(N_ℰ − 1)
+
+    Args:
+        obs_particles: Ensemble h⁽ᵉ⁾ in observation space.
+        obs_noise: Observation-error covariance Σ_ε.
+        rho_yy: Observation-observation taper ρ_yy.
+        bessel: Use the 1 / (N_ℰ − 1) divisor, else 1 / N_ℰ.
+
+    Returns:
+        The operator Σ_y, tagged positive semidefinite.
+    """
+    # Σ̂_h = R Rᵀ
+    root = ensemble_covariance(obs_particles, bessel=bessel).U
+    # ρ_yy ⊙ (R Rᵀ)
+    localized = HadamardProduct(rho_yy, root)
+    dtype = localized.in_structure().dtype
+    noise_dtype = obs_noise.in_structure().dtype
+    if dtype == noise_dtype:
+        # ρ_yy ⊙ (R Rᵀ) + Σ_ε
+        return lx.TaggedLinearOperator(
+            localized + obs_noise, lx.positive_semidefinite_tag
+        )
+    # lineax adds operators of equal dtypes only
+    dtype = jnp.result_type(dtype, noise_dtype)
+    return lx.FunctionLinearOperator(
+        lambda v: (localized.mv(v) + obs_noise.mv(v)).astype(dtype),
+        jax.ShapeDtypeStruct((localized.in_size(),), dtype),
+        lx.positive_semidefinite_tag,
+    )
