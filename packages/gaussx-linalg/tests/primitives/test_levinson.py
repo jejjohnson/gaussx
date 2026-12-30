@@ -47,40 +47,52 @@ def test_solve_and_logdet_match_the_dense_ones(size):
     assert jnp.allclose(logdet_toeplitz(column), reference, rtol=tolerance)
 
 
-def test_the_gradients_match_the_dense_ones():
+_RHS = jr.normal(jr.key(0), (60,))
+
+
+def _score(column):
+    return logdet_toeplitz(column) + _RHS @ solve_toeplitz(column, _RHS)
+
+
+def _dense_score(column):
+    dense = Toeplitz(column).as_matrix()
+    return jnp.linalg.slogdet(dense)[1] + _RHS @ jnp.linalg.solve(dense, _RHS)
+
+
+def test_the_gradient_matches_the_dense_one():
     column = _column(60, noise=0.1)
-    rhs = jr.normal(jr.key(0), (60,))
-
-    def score(column):
-        return logdet_toeplitz(column) + rhs @ solve_toeplitz(column, rhs)
-
-    def exact(column):
-        dense = Toeplitz(column).as_matrix()
-        return jnp.linalg.slogdet(dense)[1] + rhs @ jnp.linalg.solve(dense, rhs)
-
     tolerance = 1e-9 if _x64() else 1e-2
-    slope, reference = jax.grad(score)(column), jax.grad(exact)(column)
+    slope = jax.jit(jax.grad(_score))(column)
+    reference = jax.jit(jax.grad(_dense_score))(column)
     assert jnp.linalg.norm(slope - reference) < tolerance * jnp.linalg.norm(reference)
-    if _x64():
-        along = jnp.cos(jnp.arange(60.0))
-        curve, curve_exact = (
-            jax.jvp(jax.grad(function), (column,), (along,))[1]
-            for function in (score, exact)
-        )
-        assert tree_allclose(curve, curve_exact, rtol=1e-6)
+
+
+@pytest.mark.x64_only(reason="a second derivative loses too many digits in float32")
+def test_the_second_derivative_matches_the_dense_one():
+    column, along = _column(60, noise=0.1), jnp.cos(jnp.arange(60.0))
+
+    def curve(function):
+        return jax.jit(lambda t: jax.jvp(jax.grad(function), (t,), (along,))[1])(column)
+
+    assert tree_allclose(curve(_score), curve(_dense_score), rtol=1e-6)
 
 
 def test_batches_and_jit():
     columns = jnp.stack([_column(40, 0.1), _column(40, 0.3, 5.0)])
     batch = jr.normal(jr.key(0), (2, 40))
     solutions = jax.jit(jax.vmap(solve_toeplitz))(columns, batch)
-    values = jax.jit(jax.vmap(jax.grad(logdet_toeplitz)))(columns)
-    for index in range(2):
-        single = solve_toeplitz(columns[index], batch[index])
-        slope = jax.grad(logdet_toeplitz)(columns[index])
-        tolerance = 1e-10 if _x64() else 1e-3
-        assert jnp.allclose(solutions[index], single, atol=tolerance)
-        assert jnp.allclose(values[index], slope, atol=100 * tolerance)
+    tolerance = 1e-10 if _x64() else 1e-3
+    for column, rhs, solution in zip(columns, batch, solutions, strict=True):
+        assert jnp.allclose(solution, solve_toeplitz(column, rhs), atol=tolerance)
+
+
+def test_batches_of_gradients():
+    columns = jnp.stack([_column(40, 0.1), _column(40, 0.3, 5.0)])
+    slope = jax.grad(logdet_toeplitz)
+    batch = jax.jit(jax.vmap(slope))(columns)
+    tolerance = 1e-8 if _x64() else 1e-1
+    for column, expected in zip(columns, batch, strict=True):
+        assert jnp.allclose(jax.jit(slope)(column), expected, atol=tolerance)
 
 
 def _wrapped(name, column):
