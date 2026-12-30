@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.8](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.7...gaussx-linalg-v0.11.8) (2026-12-30)
+
+
+### Features
+
+* **linalg:** add FITCPreconditioner.lazy, built from the columns of each system ([#1085](https://github.com/jejjohnson/gaussx/issues/1085)) ([b9d9ea9](https://github.com/jejjohnson/gaussx/commit/b9d9ea9c4ebfcb35c03133bfd657862425bf3c50))
+* **linalg:** add products, powers and stacks of sparse matrices ([#1083](https://github.com/jejjohnson/gaussx/issues/1083)) ([bf67764](https://github.com/jejjohnson/gaussx/commit/bf6776406bda12dec7af8e8ab17b048eea209681))
+
 ## [0.11.7](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.6...gaussx-linalg-v0.11.7) (2026-12-30)
 
 
