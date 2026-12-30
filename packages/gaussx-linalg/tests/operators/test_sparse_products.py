@@ -10,6 +10,7 @@ import pytest
 
 import gaussx_linalg
 from gaussx_linalg import SparseOperator, SparsityPattern
+from gaussx_linalg._einx import rearrange
 
 
 def _random(seed: int, shape: tuple[int, int], density: float = 0.3) -> SparseOperator:
@@ -40,6 +41,7 @@ def _dense_from_entries(op, **kwargs):
 
 
 def _close(actual, expected):
+    # sums of at most tens of terms of order 1 to 10, so tens of roundings of size eps
     eps = float(jnp.finfo(expected.dtype).eps)
     np.testing.assert_allclose(actual, expected, rtol=0, atol=200 * eps)
 
@@ -98,6 +100,7 @@ def test_power_matches_dense(power, symmetric):
     result = gaussx_linalg.sparse_power(A, power)
     assert result.pattern.symmetric == symmetric
     expected = jnp.linalg.matrix_power(A.as_matrix(), power)
+    # as `_close`, with two more products
     np.testing.assert_allclose(
         result.as_matrix(), expected, rtol=0, atol=1e3 * jnp.finfo(expected.dtype).eps
     )
@@ -131,14 +134,16 @@ STRUCTURED = {
     "tridiagonal": lambda: lx.TridiagonalLinearOperator(
         jnp.ones(4), jnp.arange(3.0), -jnp.arange(1.0, 4.0)
     ),
-    "matrix": lambda: lx.MatrixLinearOperator(jnp.arange(6.0).reshape(2, 3)),
+    "matrix": lambda: lx.MatrixLinearOperator(
+        rearrange(jnp.arange(6.0), "(m n) -> m n", m=2)
+    ),
     "symmetric_sparse": lambda: _path(4),
     "block_tridiag": _block_tridiag,
     "one_block": lambda: gaussx_linalg.BlockTriDiag(
         jnp.ones((1, 2, 2)), jnp.zeros((0, 2, 2))
     ),
     "lower_block_tridiag": lambda: gaussx_linalg.LowerBlockTriDiag(
-        jnp.ones((3, 2, 2)), jnp.arange(8.0).reshape(2, 2, 2)
+        jnp.ones((3, 2, 2)), rearrange(jnp.arange(8.0), "(b r s) -> b r s", b=2, r=2)
     ),
     "block_diag": lambda: gaussx_linalg.BlockDiag(_random(9, (3, 2)), _path(3)),
     "kronecker": lambda: gaussx_linalg.Kronecker(
@@ -189,6 +194,33 @@ def test_block_diag_keeps_the_psd_tag_only_if_every_block_has_it():
     one = gaussx_linalg.sparse_block_diag([_path(2), untagged])
     assert lx.is_positive_semidefinite(both)
     assert not lx.is_positive_semidefinite(one)
+
+
+def test_hermitian_block_is_not_mirrored():
+    """A stored triangle mirrors without the conjugate, so both are stored."""
+    H = jnp.array([[2.0, 1.0j], [-1.0j, 2.0]])
+    rows, cols = np.divmod(np.arange(4), 2)
+    A = SparseOperator.from_coo(
+        rows, cols, H[rows, cols], (2, 2), tags=lx.positive_semidefinite_tag
+    )
+    _close(gaussx_linalg.sparse_block_diag([A]).as_matrix(), H)
+
+
+def test_rectangular_identity_stays_in_its_block():
+    small, large = (jax.ShapeDtypeStruct((n,), jnp.float32) for n in (3, 4))
+    for eye in (
+        lx.IdentityLinearOperator(large, small),
+        lx.IdentityLinearOperator(small, large),
+    ):
+        stacked = gaussx_linalg.sparse_block_diag([eye, _path(2)])
+        dense = jax.scipy.linalg.block_diag(eye.as_matrix(), _path(2).as_matrix())
+        _close(stacked.as_matrix(), dense)
+
+
+def test_shape_beyond_32_bit_indices_raises():
+    wide = SparseOperator.from_coo([0], [5], jnp.ones(1), (1, 2**30))
+    with pytest.raises(ValueError, match="32-bit"):
+        gaussx_linalg.sparse_hstack([wide, wide, wide])
 
 
 def test_hstack_matches_dense():

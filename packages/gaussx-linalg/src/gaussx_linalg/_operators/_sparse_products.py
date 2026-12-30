@@ -31,6 +31,7 @@ from gaussx_linalg._operators._sparse import (
     SparseOperator,
     SparsityPattern,
     _canonicalise,
+    _pair_with_row,
     _positions,
 )
 from gaussx_linalg._operators._utils import split_scalar
@@ -101,10 +102,11 @@ def sparse_entries(
         rows, cols, _ = operator.pattern._full
         return rows, cols, operator._full_values()
     if isinstance(operator, lx.DiagonalLinearOperator | lx.IdentityLinearOperator):
-        index = np.arange(operator.in_size())
+        # lineax accepts a rectangular identity
+        index = np.arange(min(operator.out_size(), operator.in_size()))
         # lx.diagonal(I) has the default dtype, not the dtype of I
         dtype = jnp.result_type(*jax.tree.leaves(operator.out_structure()))
-        return index, index, lx.diagonal(operator).astype(dtype)
+        return index, index, lx.diagonal(operator)[: index.size].astype(dtype)
     if isinstance(operator, lx.TridiagonalLinearOperator):
         index = np.arange(operator.in_size())
         above, below = index[:-1], index[1:]
@@ -282,8 +284,8 @@ def sparse_block_diag(
 
     Returns:
         The block-diagonal matrix. Its lower triangle is stored when every block is
-        symmetric by ``lx.is_symmetric``; it is tagged positive semidefinite when
-        every block is.
+        real and symmetric by ``lx.is_symmetric``; it is tagged positive semidefinite
+        when every block is.
 
     Raises:
         ValueError: If ``blocks`` is empty.
@@ -307,7 +309,9 @@ def sparse_block_diag(
     _require_blocks(blocks)
     rows, cols, values = _concatenate(_offset_blocks(blocks, densify, by_row=True))
     shape = (sum(b.out_size() for b in blocks), sum(b.in_size() for b in blocks))
+    # one stored triangle mirrors as A = Aᵀ, which a complex Hermitian block is not
     symmetric = all(lx.is_symmetric(block) for block in blocks)
+    symmetric = symmetric and not jnp.iscomplexobj(values)
     if symmetric:
         # both triangles are listed; keep i ≥ j
         keep = np.flatnonzero(rows >= cols)
@@ -420,6 +424,8 @@ def _offset_blocks(
     parts, row_start, col_start = [], 0, 0
     for block in blocks:
         rows, cols, values = sparse_entries(block, densify=densify)
+        # 64-bit positions: a large stack must not wrap before it is range-checked
+        rows, cols = rows.astype(np.int64), cols.astype(np.int64)
         parts.append((rows + row_start, cols + col_start, values))
         row_start += block.out_size() if by_row else 0
         col_start += block.in_size()
@@ -507,16 +513,8 @@ def _product_plan(
     """
     a_rows, a_cols, _ = a._full
     b_rows, b_cols, _ = b._full
-    # B's entries are row-major, so those of row k are starts[k], starts[k] + 1, …
-    counts = np.bincount(b_rows, minlength=b.shape[0])
-    starts = np.cumsum(counts) - counts
-    # one contribution per entry of A and per entry of the matching row of B
-    repeats = counts[a_cols]
-    a_entry = np.repeat(np.arange(a_rows.shape[0]), repeats)
-    offset = np.arange(a_entry.shape[0]) - np.repeat(
-        np.cumsum(repeats) - repeats, repeats
-    )
-    b_entry = starts[a_cols[a_entry]] + offset
+    # one contribution per entry (i, k) of A and per entry of row k of B
+    a_entry, b_entry = _pair_with_row(a_cols, b_rows, b.shape[0])
     row, col = a_rows[a_entry], b_cols[b_entry]
     if symmetric:
         keep = row >= col

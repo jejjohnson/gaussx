@@ -742,8 +742,8 @@ def _canonicalise(
 
     Raises:
         TypeError: If the indices are traced or are not integers.
-        ValueError: If the indices are malformed or out of range, or
-            ``symmetric`` with a non-square shape.
+        ValueError: If the indices are malformed or out of range, the shape
+            exceeds 32-bit indices, or ``symmetric`` with a non-square shape.
     """
     try:
         r = np.asarray(rows)
@@ -764,6 +764,10 @@ def _canonicalise(
     r = r.astype(np.int64)
     c = c.astype(np.int64)
     n_rows, n_cols = int(shape[0]), int(shape[1])
+    if max(n_rows, n_cols) > np.iinfo(np.int32).max:
+        raise ValueError(
+            f"Shape {(n_rows, n_cols)} is larger than a 32-bit index holds."
+        )
     if r.size and (
         r.min() < 0 or r.max() >= n_rows or c.min() < 0 or c.max() >= n_cols
     ):
@@ -876,6 +880,31 @@ def _union_plan(
     return union, _positions(union, rows_a, cols_a), _positions(union, rows_b, cols_b)
 
 
+def _pair_with_row(
+    keys: np.ndarray, rows: np.ndarray, n_rows: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Every pair (p, q) of a given key p and an entry q of the row it names.
+
+        {(p, q) : rows[q] = keys[p]}
+
+    Args:
+        keys: The row each entry p asks for.
+        rows: Row index of each entry q, sorted.
+        n_rows: Number of rows.
+
+    Returns:
+        Tuple ``(p, q)``, sorted by p, then q.
+    """
+    # number of entries in each row, and the position of the first of them
+    counts = np.bincount(rows, minlength=n_rows)
+    starts = np.cumsum(counts) - counts
+    reps = counts[keys]
+    p = np.repeat(np.arange(keys.shape[0]), reps)
+    # rank of each partner q within its row
+    offset = np.arange(p.shape[0]) - np.repeat(np.cumsum(reps) - reps, reps)
+    return p, starts[keys[p]] + offset
+
+
 @ft.lru_cache(maxsize=_PLAN_CACHE_SIZE)
 def _congruence_plan(
     base: SparsityPattern, a: SparsityPattern
@@ -903,17 +932,8 @@ def _congruence_plan(
         target entry in the result.
     """
     a_rows, a_cols, _ = a._full
-    n_entries = a_rows.shape[0]
-    # number of stored entries in each row k of A
-    counts = np.bincount(a_rows, minlength=a.shape[0])
-    # position of the first entry of each row
-    starts = np.concatenate([[0], np.cumsum(counts)[:-1]])
     # entry p pairs with every entry of its own row
-    reps = counts[a_rows]
-    p = np.repeat(np.arange(n_entries), reps)
-    # rank of each partner q within its row
-    offset = np.arange(p.shape[0]) - np.repeat(np.cumsum(reps) - reps, reps)
-    q = starts[a_rows[p]] + offset
+    p, q = _pair_with_row(a_rows, a_rows, a.shape[0])
     # target entry (i, j) = (col_p, col_q)
     i, j = a_cols[p], a_cols[q]
     if base.symmetric:
