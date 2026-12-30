@@ -222,7 +222,8 @@ def test_sample_moments_match_p():
 
 
 @pytest.mark.slow
-def test_fitc_beats_unpreconditioned_cg():
+@pytest.mark.parametrize("lazy", [False, True])
+def test_fitc_beats_unpreconditioned_cg(lazy):
     """Matérn-3/2, n = 512, small noise: the iteration count is the signal."""
     n, rank = 512, 64
     X = jr.uniform(jr.key(0), (n, 1), dtype=jnp.zeros(()).dtype)
@@ -231,6 +232,8 @@ def test_fitc_beats_unpreconditioned_cg():
     diagonal = jnp.full(n, 1e-2, dtype=X.dtype)
     system = _system(kernel, X, diagonal)
     pre = gaussx_linalg.FITCPreconditioner.from_kernel(kernel, X, Z)
+    if lazy:
+        pre = gaussx_linalg.FITCPreconditioner.lazy(rank)
     vector = jr.normal(jr.key(2), (n,), dtype=X.dtype)
     dense = lx.MatrixLinearOperator(kernel(X, X) + jnp.diag(diagonal), _PSD)
 
@@ -247,3 +250,115 @@ def test_fitc_beats_unpreconditioned_cg():
     plain = steps({})
     preconditioned = steps({"preconditioner": pre.as_operator(system)})
     assert preconditioned * 2 <= plain, (preconditioned, plain)
+
+
+class _EntriesOnly(lx.AbstractLinearOperator):
+    """A kernel matrix that can be applied and read by entry, never built."""
+
+    lengthscale: jax.Array
+    X: jax.Array
+
+    def mv(self, vector):
+        return _matern32(self.lengthscale)(self.X, self.X) @ vector
+
+    def as_matrix(self):
+        raise AssertionError("the kernel part was densified")
+
+    def transpose(self):
+        return self
+
+    def in_structure(self):
+        return jax.ShapeDtypeStruct((self.X.shape[0],), self.X.dtype)
+
+    def out_structure(self):
+        return self.in_structure()
+
+
+@gaussx_linalg.submatrix.register(_EntriesOnly)
+def _(operator, row_idx, col_idx):
+    X = operator.X
+    return _matern32(operator.lengthscale)(X[row_idx], X[col_idx])
+
+
+for _predicate in (lx.is_symmetric, lx.is_positive_semidefinite):
+    _predicate.register(_EntriesOnly)(lambda _operator: True)
+for _predicate in (lx.is_diagonal, lx.is_negative_semidefinite):
+    _predicate.register(_EntriesOnly)(lambda _operator: False)
+
+
+def test_lazy_equals_from_kernel_at_the_drawn_rows():
+    """The same P as from the kernel function, for a dense and a matrix-free K."""
+    key, n = jr.key(3), 30
+    X = _inputs(n)[0]
+    diagonal = jnp.linspace(0.1, 0.5, n, dtype=X.dtype)
+    drawn = X[jr.choice(key, n, (_R,), replace=False)]
+    expected = gaussx_linalg.FITCPreconditioner.from_kernel(
+        _matern32(0.3), X, drawn, diagonal_shift=diagonal
+    ).approximation()
+    lazy = gaussx_linalg.FITCPreconditioner.lazy(_R, key=key)
+    matrix_free = _EntriesOnly(jnp.asarray(0.3, X.dtype), X)
+    noise = lx.DiagonalLinearOperator(diagonal)
+    # a prior with its own jitter is one tagged summand; the jitter counts as noise
+    half = lx.DiagonalLinearOperator(0.5 * diagonal)
+    nested = lx.TaggedLinearOperator(matrix_free + half, _PSD) + half
+    for system in (_system(_matern32(0.3), X, diagonal), matrix_free + noise, nested):
+        got = lazy.approximation(lx.TaggedLinearOperator(system, _PSD))
+        assert jnp.allclose(
+            got.as_matrix(), expected.as_matrix(), rtol=0, atol=10 * _rtol(X.dtype)
+        )
+
+
+def test_lazy_does_not_depend_on_the_units():
+    """s K + s diag(λ) has the preconditioner s P, also far below the jitter 1e-6."""
+    X = _inputs(30)[0]
+    lazy = gaussx_linalg.FITCPreconditioner.lazy(_R)
+    diagonal = jnp.full(30, 0.1, X.dtype)
+
+    def dense(scale):
+        system = _system(_matern32(0.3, scale), X, scale * diagonal)
+        return lazy.approximation(system).as_matrix() / scale
+
+    assert jnp.allclose(dense(1e-8), dense(1.0), rtol=0, atol=10 * _rtol(X.dtype))
+
+
+def test_lazy_reads_a_kronecker_kernel_by_entry():
+    """A grid of two matrix-free factors, neither of them built."""
+    X, T = _inputs(6, 1)[0], _inputs(5, 1)[0]
+    grid = gaussx_linalg.Kronecker(
+        _EntriesOnly(jnp.asarray(0.3, X.dtype), X),
+        _EntriesOnly(jnp.asarray(0.5, X.dtype), T),
+    )
+    K = jnp.kron(_matern32(0.3)(X, X), _matern32(0.5)(T, T))
+    system = lx.TaggedLinearOperator(
+        grid + lx.DiagonalLinearOperator(jnp.ones(30, X.dtype)), _PSD
+    )
+    P = gaussx_linalg.FITCPreconditioner.lazy(_R).approximation(system).as_matrix()
+    tolerance = 10 * _rtol(X.dtype)
+    # P equals A on the diagonal, and K on the rows it drew
+    assert jnp.allclose(jnp.diag(P), jnp.diag(K) + 1.0, atol=tolerance)
+    drawn = jr.choice(jr.PRNGKey(0), 30, (_R,), replace=False)
+    off_diagonal = ~jnp.eye(30, dtype=bool)[drawn]
+    gap = jnp.where(off_diagonal, P[drawn] - K[drawn], 0.0)
+    assert jnp.allclose(gap, 0.0, atol=tolerance)
+
+
+def test_lazy_errors():
+    lazy = gaussx_linalg.FITCPreconditioner.lazy(5)
+    X = _inputs(8)[0]
+    matrix = lx.MatrixLinearOperator(_matern32(0.3)(X, X), _PSD)
+    noise = lx.DiagonalLinearOperator(jnp.ones(8, X.dtype))
+    with pytest.raises(ValueError, match="requires the system"):
+        lazy.as_operator()
+    with pytest.raises(ValueError, match="no kernel part plus a diagonal"):
+        lazy.as_operator(matrix)
+    with pytest.raises(ValueError, match="exceeds the 8 rows"):
+        gaussx_linalg.FITCPreconditioner.lazy(9).as_operator(matrix + noise)
+    function = lx.FunctionLinearOperator(matrix.mv, matrix.in_structure(), _PSD)
+    with pytest.raises(ValueError, match="no rule for FunctionLinearOperator"):
+        lazy.as_operator(function + noise)
+    with pytest.raises(ValueError, match="at least 1"):
+        gaussx_linalg.FITCPreconditioner.lazy(0)
+    with pytest.raises(ValueError, match="or neither"):
+        gaussx_linalg.FITCPreconditioner(U=jnp.ones((8, 2)))
+    with pytest.raises(ValueError, match="must be None"):
+        gaussx_linalg.FITCPreconditioner(diagonal_shift=jnp.asarray(5.0))
