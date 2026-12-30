@@ -204,7 +204,9 @@ $d_\text{eff}(\sigma^2) = \mathrm{tr}(\mathbf{K}(\mathbf{K} + \sigma^2 \mathbf{I
 needs a number of iterations that does not grow with $n$ (Frangella, Tropp &
 Udell, 2023).
 
-[`FITCPreconditioner`](#gaussx.FITCPreconditioner) is the Nyström approximation from $R$ inducing inputs plus the prior variance it misses, $\mathbf{P} = \mathbf{U}\mathbf{U}^\top + \mathrm{diag}(\mathbf{r} + \boldsymbol{\lambda})$ with $\mathbf{U} = \mathbf{K}_{XZ}\mathbf{L}_{ZZ}^{-\top}$ and $\mathbf{r} = \mathrm{diag}(\mathbf{K}_{XX} - \mathbf{U}\mathbf{U}^\top)$, a rank-$R$ update of a diagonal with a Woodbury solve (Gyger, Furrer & Sigrist, 2026, §4.3.2). Build it with `from_kernel(kernel, X, Z)`; with `diagonal_shift=None` it reads $\boldsymbol{\lambda}$ from each system with `split_diagonal`, so one object serves every Newton step of a Laplace fit.
+[`FITCPreconditioner`](#gaussx.FITCPreconditioner) is the Nyström approximation from $R$ inducing inputs plus the prior variance it misses, $\mathbf{P} = \mathbf{U}\mathbf{U}^\top + \mathrm{diag}(\mathbf{r} + \boldsymbol{\lambda})$ with $\mathbf{U} = \mathbf{K}_{XZ}\mathbf{L}_{ZZ}^{-\top}$ and $\mathbf{r} = \mathrm{diag}(\mathbf{K}_{XX} - \mathbf{U}\mathbf{U}^\top)$, a rank-$R$ update of a diagonal with a Woodbury solve (Gyger, Furrer & Sigrist, 2026, §4.3.2). Build it with `from_kernel(kernel, X, Z)`; with `diagonal_shift=None` it reads $\boldsymbol{\lambda}$ from each system with `split_diagonal`, so one object serves every Newton step of a Laplace fit. `FITCPreconditioner.lazy(rank)` needs no inputs: at each solve it draws its inducing points among the rows of $\mathbf{K}$ and reads their columns with `submatrix`.
+
+**A diagonal that changes at every step.** When the noise is learned, or set anew by each Newton step, read it from the system $\mathbf{A} = \mathbf{K} + \mathrm{diag}(\mathbf{d})$ instead of rebuilding the object: `NystromPreconditioner.lazy(rank)`, `PartialCholeskyPreconditioner(rank, shift=None)`, `FITCPreconditioner.lazy(rank)`, and `NystromLogdet(shift=None, rank=rank)` for the log-determinant.
 
 ### A grid with uneven noise or holes
 

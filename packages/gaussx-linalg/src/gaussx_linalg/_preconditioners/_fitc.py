@@ -16,22 +16,90 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import lineax as lx
-from jaxtyping import Array, Float, PRNGKeyArray
+from jaxtyping import Array, Float, Int, PRNGKeyArray
 
 from gaussx_linalg._einx import rearrange, reduce
 from gaussx_linalg._linalg._kernel_diagonal import kernel_diagonal
 from gaussx_linalg._operators import LowRankUpdate, low_rank_plus_diag
+from gaussx_linalg._operators._split import split_diagonal
 from gaussx_linalg._preconditioners._base import AbstractPreconditioner, batched_draws
-from gaussx_linalg._preconditioners._scaled import checked_shift, resolve_shift
+from gaussx_linalg._preconditioners._scaled import (
+    checked_shift,
+    resolve_shift,
+    system_split,
+)
 from gaussx_linalg._primitives._gaussian_draws import (
     diagonal_draws,
     low_rank_update_draws,
 )
 from gaussx_linalg._primitives._inv import inv
 from gaussx_linalg._primitives._logdet import logdet as _logdet
+from gaussx_linalg._primitives._submatrix import has_submatrix_rule, submatrix
+
+
+# Jitter β added to K_ZZ before its Cholesky factor.
+_JITTER = 1e-6
+
+
+def _whitened_cross(
+    gram: Float[Array, "r r"],
+    cross_covariance: Float[Array, "n r"],
+    jitter: float | Float[Array, ""],
+) -> Float[Array, "n r"]:
+    """U = K_XZ L_ZZ⁻ᵀ with L_ZZ L_ZZᵀ = K_ZZ + β I.
+
+    Args:
+        gram: K_ZZ.
+        cross_covariance: K_XZ.
+        jitter: β.
+
+    Returns:
+        The factor U of the Nyström approximation Q = U Uᵀ.
+    """
+    # lazy import, cycle: _linalg -> _primitives -> _preconditioners
+    from gaussx_linalg._linalg._safe_cholesky import safe_cholesky
+
+    # β I, in the kernel's dtype
+    jitter_operator = lx.DiagonalLinearOperator(
+        jnp.full(gram.shape[0], jitter, dtype=gram.dtype)
+    )
+    # K_ZZ + β I, the jitter folded into the diagonal
+    inducing_gram = lx.TaggedLinearOperator(
+        lx.MatrixLinearOperator(gram) + jitter_operator,
+        lx.positive_semidefinite_tag,
+    )
+    # L_ZZ L_ZZᵀ = K_ZZ + β I
+    inducing_factor = safe_cholesky(inducing_gram)
+    # L_ZZ⁻¹ K_ZX
+    whitened = jax.scipy.linalg.solve_triangular(
+        inducing_factor,
+        rearrange(cross_covariance, "point inducing -> inducing point"),
+        lower=True,
+    )
+    # U = K_XZ L_ZZ⁻ᵀ
+    return rearrange(whitened, "inducing point -> point inducing")
+
+
+def _entrywise_diagonal(operator: lx.AbstractLinearOperator) -> Float[Array, " n"]:
+    """diag(K) in O(N) entries, for an operator `submatrix` can read.
+
+    Args:
+        operator: The kernel part K.
+
+    Returns:
+        Its exact diagonal.
+    """
+
+    def entry(index: Int[Array, ""]) -> Float[Array, ""]:
+        # K_nn, a 1 × 1 block
+        position = jnp.atleast_1d(index)
+        return submatrix(operator, position, position)[0, 0]
+
+    return jax.vmap(entry)(jnp.arange(operator.in_size()))
 
 
 class FITCPreconditioner(AbstractPreconditioner):
@@ -60,7 +128,8 @@ class FITCPreconditioner(AbstractPreconditioner):
     object serves every Newton step of a Laplace fit, where Λ = W⁻¹ moves.
     A scalar or a vector fixes it, as for Gaussian noise σ². A kernel whose
     hyperparameters have moved since `from_kernel` gives a stale U: CG then
-    takes more steps to the same answer.
+    takes more steps to the same answer. `lazy` stores only the rank and a key and
+    builds U from the kernel part of each system, so it is never stale.
 
     **Measured (gh-824).** At the Laplace mode of a Bernoulli GP (Matérn-3/2,
     N = 400, R = 60) reading the current Λ took CG from 20 to 6 steps on a
@@ -71,10 +140,14 @@ class FITCPreconditioner(AbstractPreconditioner):
     replacement.
 
     Attributes:
-        U: Whitened cross-covariance factor K_XZ L_ZZ⁻ᵀ, N × R.
-        prior_residual: r = diag(K_XX − Q), clamped at zero, length N.
+        U: Whitened cross-covariance factor K_XZ L_ZZ⁻ᵀ, N × R; ``None`` for a lazy
+            one.
+        prior_residual: r = diag(K_XX − Q), clamped at zero, length N; ``None`` for a
+            lazy one.
         diagonal_shift: λ as a scalar or a length-N vector, or ``None`` to
             read it from the system.
+        rank: Number of inducing inputs R of a lazy preconditioner.
+        key: PRNG key that draws them. ``None`` means ``jax.random.PRNGKey(0)``.
 
     Examples:
         One object, built once, for two systems with different diagonals:
@@ -115,6 +188,14 @@ class FITCPreconditioner(AbstractPreconditioner):
         ... )
         0.0
 
+        A lazy one needs no inputs. It draws its inducing inputs among the rows of
+        the system and reads their columns:
+
+        >>> lazy = gaussx_linalg.FITCPreconditioner.lazy(rank=10)
+        >>> x = gaussx_linalg.CGSolver(preconditioner=lazy).solve(system, jnp.ones(60))
+        >>> bool(jnp.allclose(system.mv(x), 1.0, atol=1e-3))
+        True
+
         Without a fixed shift, P needs the system:
 
         >>> pre.as_operator()  # doctest: +IGNORE_EXCEPTION_DETAIL
@@ -128,9 +209,51 @@ class FITCPreconditioner(AbstractPreconditioner):
         sparse approximate Gaussian process regression. JMLR 6, 1939-1959.
     """
 
-    U: Float[Array, "n r"]
-    prior_residual: Float[Array, " n"]
+    U: Float[Array, "n r"] | None = None
+    prior_residual: Float[Array, " n"] | None = None
     diagonal_shift: Float[Array, ""] | Float[Array, " n"] | None = None
+    rank: int = eqx.field(static=True, default=50)
+    key: jax.Array | None = None
+
+    def __check_init__(self) -> None:
+        lazy = self.U is None
+        if lazy != (self.prior_residual is None):
+            raise ValueError(
+                "FITCPreconditioner needs both U and prior_residual, or neither."
+            )
+        if lazy and self.diagonal_shift is not None:
+            raise ValueError(
+                "FITCPreconditioner without U reads its shift from each system, so "
+                "diagonal_shift must be None."
+            )
+
+    @classmethod
+    def lazy(
+        cls, rank: int = 50, *, key: jax.Array | None = None
+    ) -> FITCPreconditioner:
+        """A preconditioner that builds U from the kernel part of each system.
+
+            A = K_XX + diag(λ),   U = K_XX[:, J] L_JJ⁻ᵀ
+
+        At every solve, `gaussx_linalg.split_diagonal` reads the system back into
+        K_XX and λ. The inducing inputs are R rows J of the system, drawn uniformly
+        without replacement, and `gaussx_linalg.submatrix` reads their columns: N R
+        entries of K_XX, plus its diagonal. A matrix-free kernel operator needs a
+        rule registered with ``gaussx_linalg.submatrix.register``.
+
+        Args:
+            rank: Number of inducing inputs R, at most N.
+            key: PRNG key that draws them. ``None`` means ``jax.random.PRNGKey(0)``.
+
+        Returns:
+            A lazy `FITCPreconditioner`.
+
+        Raises:
+            ValueError: If ``rank < 1``.
+        """
+        if rank < 1:
+            raise ValueError(f"rank must be at least 1, got {rank}.")
+        return cls(rank=rank, key=key)
 
     @classmethod
     def from_kernel(
@@ -140,7 +263,7 @@ class FITCPreconditioner(AbstractPreconditioner):
         Z: Float[Array, "r d"],
         *,
         diagonal_shift: float | Float[Array, ""] | Float[Array, " n"] | None = None,
-        jitter: float = 1e-6,
+        jitter: float = _JITTER,
     ) -> FITCPreconditioner:
         """Build U and r from a kernel, the inputs X and inducing inputs Z.
 
@@ -160,29 +283,7 @@ class FITCPreconditioner(AbstractPreconditioner):
         Returns:
             The `FITCPreconditioner`.
         """
-        # lazy import, cycle: _linalg -> _primitives -> _preconditioners
-        from gaussx_linalg._linalg._safe_cholesky import safe_cholesky
-
-        gram = kernel(Z, Z)
-        # β I, in the kernel's dtype
-        jitter_operator = lx.DiagonalLinearOperator(
-            jnp.full(gram.shape[0], jitter, dtype=gram.dtype)
-        )
-        # K_ZZ + β I, the jitter folded into the diagonal
-        inducing_gram = lx.TaggedLinearOperator(
-            lx.MatrixLinearOperator(gram) + jitter_operator,
-            lx.positive_semidefinite_tag,
-        )
-        # L_ZZ L_ZZᵀ = K_ZZ + β I
-        inducing_factor = safe_cholesky(inducing_gram)
-        # K_ZX
-        cross_covariance = rearrange(kernel(X, Z), "point inducing -> inducing point")
-        # L_ZZ⁻¹ K_ZX
-        whitened = jax.scipy.linalg.solve_triangular(
-            inducing_factor, cross_covariance, lower=True
-        )
-        # U = K_XZ L_ZZ⁻ᵀ
-        factor = rearrange(whitened, "inducing point -> point inducing")
+        factor = _whitened_cross(kernel(Z, Z), kernel(X, Z), jitter)
         return cls.from_factors(factor, kernel_diagonal(kernel, X), diagonal_shift)
 
     @classmethod
@@ -232,6 +333,10 @@ class FITCPreconditioner(AbstractPreconditioner):
                 does not split into a kernel part plus a diagonal.
         """
         shift = self.diagonal_shift
+        if self.U is None or self.prior_residual is None:
+            factor, diagonal = self._read_system(operator)
+            # P = diag(r + λ) + U Uᵀ
+            return low_rank_plus_diag(diagonal, factor, psd=True)
         if shift is not None:
             # λ > 0, so that D = r + λ is positive
             shift = checked_shift(jnp.asarray(shift), "FITCPreconditioner")
@@ -247,6 +352,63 @@ class FITCPreconditioner(AbstractPreconditioner):
         diagonal = self.prior_residual + shift
         # P = diag(D) + U Uᵀ
         return low_rank_plus_diag(diagonal, self.U, psd=True)
+
+    def _read_system(
+        self, operator: lx.AbstractLinearOperator | None
+    ) -> tuple[Float[Array, "n r"], Float[Array, " n"]]:
+        """U and r + λ of a lazy preconditioner, from the system.
+
+        Algorithm:
+            1. Split A = K_XX + diag(λ). A kernel part that is itself such a sum,
+               like a prior with a jitter, is split again, and its diagonal joins λ.
+            2. Draw J, R rows without replacement.
+            3. Read K_XX[:, J] and diag(K_XX), and whiten.
+
+        Args:
+            operator: The system A.
+
+        Returns:
+            Tuple ``(U, r + λ)``.
+
+        Raises:
+            ValueError: If ``operator`` is ``None``, does not split into a kernel
+                part plus a diagonal, has fewer than R rows, or has a kernel part
+                whose columns can only be read by building it.
+        """
+        if operator is None:
+            raise ValueError(
+                "A lazy FITCPreconditioner requires the system operator "
+                "A = K + diag(λ) to read its kernel part."
+            )
+        split = system_split(operator, "FITCPreconditioner.lazy")
+        base, shift = split.base, split.diagonal
+        while (inner := split_diagonal(base)) is not None:
+            base, shift = inner.base, shift + inner.diagonal
+        size = base.in_size()
+        if self.rank > size:
+            raise ValueError(
+                f"FITCPreconditioner.lazy: rank {self.rank} exceeds the {size} rows "
+                "of the system it draws its inducing inputs from."
+            )
+        if not has_submatrix_rule(base):
+            raise ValueError(
+                "FITCPreconditioner.lazy reads columns of the kernel part, and "
+                f"gaussx_linalg.submatrix has no rule for {type(base).__name__}. "
+                "Register one with gaussx_linalg.submatrix.register."
+            )
+        key = jax.random.PRNGKey(0) if self.key is None else self.key
+        inducing = jax.random.choice(key, size, (self.rank,), replace=False)
+        rows = jnp.arange(size)
+        # K_XZ
+        cross_covariance = submatrix(base, rows, inducing)
+        # U = K_XZ L_ZZ⁻ᵀ
+        kernel_diagonal = _entrywise_diagonal(base)
+        # β in the units of K, so P / s is the same for every variance s
+        jitter = _JITTER * jnp.mean(kernel_diagonal[inducing])
+        factor = _whitened_cross(cross_covariance[inducing], cross_covariance, jitter)
+        built = self.from_factors(factor, kernel_diagonal)
+        assert built.prior_residual is not None
+        return factor, built.prior_residual + shift
 
     def as_operator(
         self,
