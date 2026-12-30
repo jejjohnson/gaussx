@@ -101,7 +101,7 @@ Open the one the task needs; do not read them all.
 |---|---|---|---|
 | ⓪ structure | [Structured operators](shelf/operators.md) | the Kronecker family, block, low-rank, Toeplitz and circulant, masked and interpolated operators | 41 |
 | ⓪ structure | [Tags and predicates](shelf/tags.md) | PSD, symmetric, Kronecker and the other tags, and what each unlocks | 26 |
-| ⓪ structure | [Sparse operators](shelf/sparse.md) | `SparseOperator`, patterns, symbolic and numeric sparse Cholesky | 7 |
+| ⓪ structure | [Sparse operators](shelf/sparse.md) | `SparseOperator`, patterns, symbolic and numeric sparse Cholesky | 12 |
 | ⓪ structure | [GMRF precisions](shelf/gmrf.md) | SPDE, random-walk, AR1, Besag and BYM2 precision builders | 10 |
 | ⓪ structure | [Vecchia approximation](shelf/vecchia.md) | each point conditioned on a few earlier ones: order, neighbours, factors, sparse precision | 7 |
 | ⓪ structure | [Inducing points plus neighbours](shelf/vif.md) | a low rank for the large scale and a few neighbours for what it leaves (VIF, full-scale) | 5 |

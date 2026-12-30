@@ -48,6 +48,8 @@ enough for a graph Laplacian plus a diagonal shift.
 
 **Products of fields.** `row_kron(A, B)` is the row-wise Kronecker product, row $m$ being $[\mathbf{A}]_{m,:} \otimes [\mathbf{B}]_{m,:}$: the observation operator of a Kronecker-structured field read at scattered points.
 
+**Products and stacks.** `sparse_matmul(A, B)` is $\mathbf{A}\mathbf{B}$, or $\mathbf{A} \, \mathrm{diag}(\mathbf{w}) \, \mathbf{B}$ with `weights=w`, and `sparse_power(A, p)` is $\mathbf{A}^p$: the precision of a smoother SPDE field. `sparse_block_diag(blocks)` puts the precisions of several fields on one pattern, and `sparse_hstack(blocks)` puts their observation operators side by side. `sparse_entries(op)` lists the entries of a structured operator (Kronecker, block-tridiagonal, diagonal and so on) without building it densely, and raises for an operator whose structure it can't read unless you pass `densify=True`. In all five the positions are found on the host and only the values are traced.
+
 **Example.** An ICAR structure matrix from an edge list, then the Laplace
 Hessian rebuilt on its precomputed pattern at each Newton step:
 
@@ -202,4 +204,4 @@ jax.grad(logdet)(0.0)  # d log det Λ / d log κ, through one Takahashi sweep
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [SparseOperator, SparsityPattern, row_kron, symbolic_cholesky, SymbolicCholesky, sparse_cholesky, SparseCholeskyFactor]
+      members: [SparseOperator, SparsityPattern, row_kron, sparse_entries, sparse_matmul, sparse_power, sparse_block_diag, sparse_hstack, symbolic_cholesky, SymbolicCholesky, sparse_cholesky, SparseCholeskyFactor]

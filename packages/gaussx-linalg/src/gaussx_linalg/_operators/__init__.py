@@ -65,6 +65,13 @@ from gaussx_linalg._operators._nystrom import randomized_nystrom
 from gaussx_linalg._operators._permutation import Permutation
 from gaussx_linalg._operators._row_kron import row_kron
 from gaussx_linalg._operators._sparse import SparseOperator, SparsityPattern
+from gaussx_linalg._operators._sparse_products import (
+    sparse_block_diag,
+    sparse_entries,
+    sparse_hstack,
+    sparse_matmul,
+    sparse_power,
+)
 from gaussx_linalg._operators._spectral_function import SpectralFunction
 from gaussx_linalg._operators._split import DiagonalSplit, split_diagonal
 from gaussx_linalg._operators._stack import VStack, _VStackTranspose
@@ -581,6 +588,11 @@ __all__ = [
     "randomized_nystrom",
     "row_kron",
     "scaled_operator",
+    "sparse_block_diag",
+    "sparse_entries",
+    "sparse_hstack",
+    "sparse_matmul",
+    "sparse_power",
     "split_diagonal",
     "sum_of_kroneckers_sample",
     "sum_operator",

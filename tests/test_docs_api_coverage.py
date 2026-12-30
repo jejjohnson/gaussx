@@ -84,6 +84,11 @@ _PAGE_EXCEPTIONS = {
     "SparseOperator": "sparse.md",
     "SparsityPattern": "sparse.md",
     "row_kron": "sparse.md",
+    "sparse_block_diag": "sparse.md",
+    "sparse_entries": "sparse.md",
+    "sparse_hstack": "sparse.md",
+    "sparse_matmul": "sparse.md",
+    "sparse_power": "sparse.md",
     # Defined next to SqrtOperator in _primitives (which imports _operators),
     # documented next to KroneckerSumSqrt and SumOfKroneckers (gh-297).
     "SumOfKroneckersSqrt": "operators.md",

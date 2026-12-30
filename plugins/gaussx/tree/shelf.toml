@@ -103,6 +103,8 @@ covers = "`SparseOperator`, patterns, symbolic and numeric sparse Cholesky"
 names = [
     "gaussx_linalg.row_kron", "gaussx_linalg.sparse_cholesky", "gaussx_linalg.SparseCholeskyFactor", "gaussx_linalg.SparseOperator",
     "gaussx_linalg.SparsityPattern", "gaussx_linalg.symbolic_cholesky", "gaussx_linalg.SymbolicCholesky",
+    "gaussx_linalg.sparse_block_diag", "gaussx_linalg.sparse_entries", "gaussx_linalg.sparse_hstack", "gaussx_linalg.sparse_matmul",
+    "gaussx_linalg.sparse_power",
 ]
 
 [[entries]]
