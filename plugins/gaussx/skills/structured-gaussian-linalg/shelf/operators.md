@@ -24,7 +24,7 @@ Every operator is a `lineax.AbstractLinearOperator`, so `op.mv(x)`, `op.as_matri
 | `low_rank_plus_identity(U, d=None, V=None, scale=...)` | `scale · I + U diag(d) Vᵀ`. |
 | `svd_low_rank_plus_diag(diag, U, S, V)` | The same from a truncated SVD. |
 | `LowRankUpdate(base, U, d, V)` | `L + U diag(d) Vᵀ` on any base operator `L`. |
-| `Toeplitz(column)` | A symmetric Toeplitz matrix from its first column: a stationary kernel on a regular 1-D grid. |
+| `Toeplitz(column)` | A symmetric Toeplitz matrix from its first column: a stationary kernel on a regular 1-D grid. Tag it PSD for an O(N²) `solve` and `logdet` that form no matrix when N > 1000; they raise when rounding spoils them (a periodic series with little noise in float32). |
 | `ToeplitzCholesky(column, embedding_factor=2)` | A circulant-embedding sample factor for a `Toeplitz`. |
 | `circulant(first_column, *, symmetric=False)`, `circulant_from_symbol(symbol)` | A circulant or block-circulant operator, diagonal in the Fourier basis. |
 | `DiagonalizedOperator(eigenvalues, forward, inverse, ...)` | `A x = V⁻¹(Λ ⊙ V x)` from a transform pair. |

@@ -82,13 +82,13 @@ The whitened parameterization $\mathbf{f}_{\mathcal{I}} = \mathbf{L}_{\mathcal{I
 ELBOs for Gaussian and Monte-Carlo variational families, the collapsed
 (Titsias) sparse bound, and the Gaussian-to-Gaussian KL term.
 
-`collapsed_elbo` lies below the log evidence and `collapsed_upper_bound` above it, at the same $O(N M^2)$ cost, so the distance between them says whether the inducing points are enough. Both take one noise variance, or one per observation. `collapsed_elbo_from_statistics` is the same lower bound when the inputs are uncertain: it takes the kernel's expectations $\Psi_0, \Psi_1, \Psi_2$.
+`collapsed_elbo` lies below the log evidence and `collapsed_upper_bound` above it, at the same $O(N M^2)$ cost, so the distance between them says whether the inducing points are enough. Both take one noise variance, or one per observation. `collapsed_elbo_from_statistics` is the same lower bound when the inputs are uncertain: it takes the kernel's expectations $\Psi_0, \Psi_1, \Psi_2$. `cg_evidence_bounds` gives a tighter pair for a few products with the full kernel matrix, from a CG solve that may stop early.
 
 ::: gaussx
     options:
       show_root_heading: false
       show_root_toc_entry: false
-      members: [variational_elbo_gaussian, variational_elbo_mc, collapsed_elbo, collapsed_upper_bound, collapsed_elbo_from_statistics, gauss_kl]
+      members: [variational_elbo_gaussian, variational_elbo_mc, collapsed_elbo, collapsed_upper_bound, cg_evidence_bounds, CGEvidenceBounds, collapsed_elbo_from_statistics, gauss_kl]
 
 ## Cross-validation & diagnostics
 

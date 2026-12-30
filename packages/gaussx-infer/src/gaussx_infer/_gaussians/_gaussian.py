@@ -17,7 +17,9 @@ import lineax as lx
 from jaxtyping import Array, Float
 
 from gaussx_infer._einx import rearrange
+from gaussx_linalg._operators import Toeplitz
 from gaussx_linalg._primitives._inv_quad_logdet import inv_quad_logdet
+from gaussx_linalg._primitives._levinson import definite_toeplitz
 from gaussx_linalg._primitives._logdet import _cholesky_logdet, _dense_psd_matrix
 from gaussx_linalg._primitives._trace import trace
 from gaussx_linalg._strategies._auto import AutoSolver
@@ -68,6 +70,11 @@ def _gaussian_log_prob_residual(
         The scalar log 𝒩(x; μ, Σ).
     """
     event_size = residual.shape[-1]
+    if isinstance(cov_operator, Toeplitz):
+        # Σ is a covariance, so a long one may take the recursions of a definite one
+        tagged = Toeplitz(cov_operator.column, tags=lx.positive_semidefinite_tag)
+        if definite_toeplitz(tagged) is not None:
+            cov_operator = tagged
     matrix = _dense_psd_matrix(cov_operator)
     if matrix is not None and _uses_structural_dispatch(cov_operator, solver):
         # Factor once (gh-329): one Cholesky gives both the quadratic form

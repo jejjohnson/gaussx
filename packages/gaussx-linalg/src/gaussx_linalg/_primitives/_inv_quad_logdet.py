@@ -861,7 +861,7 @@ def _mbcg(
         curvature = matmul(direction)
         # d_jᵀ A d_j
         denominator = reduce(direction * curvature, "row col -> col", "sum")
-        active = alive & (rz > thresholds) & (denominator > 0.0)
+        active = alive & (denominator > 0.0)
         # α_j = r_jᵀ z_j / d_jᵀ A d_j, zero once frozen
         alpha = jnp.where(active, rz / jnp.where(active, denominator, 1.0), 0.0)
         # x_j+1 = x_j + α_j d_j
@@ -891,7 +891,7 @@ def _mbcg(
             preconditioned,
             direction,
             rz_next,
-            active,
+            active & (rz_next > thresholds),
             record,
         )
 
@@ -912,7 +912,7 @@ def _mbcg(
         preconditioned,
         preconditioned,
         rz,
-        jnp.ones((num_columns,), dtype=bool),
+        rz > thresholds,
         record,
     )
     _, solutions, *_, (alphas, betas, active) = jax.lax.while_loop(

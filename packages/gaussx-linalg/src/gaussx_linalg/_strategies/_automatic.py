@@ -24,10 +24,12 @@ from gaussx_linalg._operators._split import split_diagonal
 from gaussx_linalg._operators._utils import split_scalar
 from gaussx_linalg._preconditioners._base import AbstractPreconditioner
 from gaussx_linalg._preconditioners._kronecker_noise import KroneckerNoisePreconditioner
+from gaussx_linalg._preconditioners._operator import OperatorPreconditioner
 from gaussx_linalg._preconditioners._partial_cholesky import (
     PartialCholeskyPreconditioner,
 )
 from gaussx_linalg._primitives._diag import diag, diagonal_is_exact
+from gaussx_linalg._primitives._levinson import definite_toeplitz, inverse_circulant
 from gaussx_linalg._primitives._submatrix import has_submatrix_rule, submatrix
 from gaussx_linalg._strategies._base import stop_gradient
 
@@ -52,6 +54,7 @@ def automatic_preconditioner(
         key: PRNG key of random pivots; ``None`` is a fixed one.
 
     Returns:
+        T. Chan's circulant for a `Toeplitz` system;
         `KroneckerNoisePreconditioner` when K is a Kronecker product, on all
         cells of a grid or on some; `PartialCholeskyPreconditioner` when K
         gives its diagonal and its columns without a full product; else
@@ -59,6 +62,9 @@ def automatic_preconditioner(
         much as a step of CG, and for a sparse one, which is mostly a
         precision and hard at the other end of its spectrum.
     """
+    toeplitz = definite_toeplitz(operator)
+    if toeplitz is not None:
+        return OperatorPreconditioner(inverse_circulant(stop_gradient(toeplitz.column)))
     split = split_diagonal(operator)
     if split is None:
         return None

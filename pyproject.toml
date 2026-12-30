@@ -158,6 +158,7 @@ paths = [
     "packages/gaussx-linalg/tests/linalg/test_quadratic.py",
     "packages/gaussx-infer/tests/approximate/test_site_posterior.py",
     "packages/gaussx-infer/tests/approximate/test_site_evidence.py",
+    "packages/gaussx-infer/tests/gp/test_cg_bounds.py",
     "packages/gaussx-infer/tests/gp/test_experts.py",
     "packages/gaussx-infer/tests/gp/test_leave_block_out.py",
     "packages/gaussx-infer/tests/gp/test_partial_inverse.py",

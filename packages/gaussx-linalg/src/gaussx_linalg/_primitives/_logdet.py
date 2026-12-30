@@ -50,12 +50,14 @@ from gaussx_linalg._operators._sum_kronecker import (
     _sum_of_kroneckers_eigen,
 )
 from gaussx_linalg._operators._sum_rules import fold_diagonal
+from gaussx_linalg._operators._toeplitz import Toeplitz
 from gaussx_linalg._primitives._cholesky import (
     cholesky,
     is_tridiagonal,
     tridiagonal_parts,
     warn_dense_fallback,
 )
+from gaussx_linalg._primitives._levinson import definite_toeplitz, logdet_toeplitz
 from gaussx_linalg._primitives._solve import _has_tag, _low_rank_capacitance
 from gaussx_linalg._tags import is_orthogonal
 
@@ -109,7 +111,8 @@ def logdet(operator: lx.AbstractLinearOperator) -> Float[Array, ""]:
            its logs, a Kronecker product scales its factors' log-determinants,
            a low-rank update applies the matrix determinant lemma, a Kronecker
            sum adds its factors' eigenvalues, a block-tridiagonal operator
-           runs a banded Cholesky, and scalar, tagged and composed wrappers
+           runs a banded Cholesky, a positive definite Toeplitz matrix
+           Durbin's recursion, and scalar, tagged and composed wrappers
            recurse into their parts.
         2. A large positive-semidefinite `SparseOperator` takes a stochastic
            SLQ estimate.
@@ -146,6 +149,10 @@ def logdet(operator: lx.AbstractLinearOperator) -> Float[Array, ""]:
         >>> round(float(gaussx_linalg.logdet(scaled)), 4)  # 3 log 2
         2.0794
     """
+    if isinstance(operator, Toeplitz | lx.TaggedLinearOperator | lx.AddLinearOperator):
+        toeplitz = definite_toeplitz(operator)
+        if toeplitz is not None:
+            return logdet_toeplitz(toeplitz.column)
     if isinstance(operator, lx.IdentityLinearOperator):
         # log det I = 0
         return jnp.zeros((), dtype=operator.in_structure().dtype)
@@ -222,8 +229,9 @@ def _has_structural_logdet(operator: lx.AbstractLinearOperator) -> bool:
     ``DivLinearOperator`` / ``NegLinearOperator`` (and composing square
     factors), is one whose log-determinant is computed without materialising
     it and without a stochastic estimate. A large `SparseOperator`'s default
-    logdet is a stochastic SLQ estimate, and a `Toeplitz` or a non-reducible
-    sum of Kronecker products is materialised, so those are ``False``.
+    logdet is a stochastic SLQ estimate, and a `Toeplitz` not known to be
+    positive definite or a non-reducible sum of Kronecker products is
+    materialised, so those are ``False``.
 
     Kept beside `logdet` so the two lists cannot drift apart; `AutoSolver`
     and `inv_quad_logdet` route on it.
@@ -234,19 +242,23 @@ def _has_structural_logdet(operator: lx.AbstractLinearOperator) -> bool:
     Returns:
         Whether the structural path applies.
     """
-    if isinstance(
-        operator,
-        lx.IdentityLinearOperator
-        | lx.DiagonalLinearOperator
-        | DiagonalizedOperator
-        | BlockDiag
-        | Kronecker
-        | LowRankUpdate
-        | KroneckerSum
-        | SpectralFunction
-        | LowerBlockTriDiag
-        | UpperBlockTriDiag,
-    ) or is_orthogonal(operator):
+    if (
+        definite_toeplitz(operator) is not None
+        or isinstance(
+            operator,
+            lx.IdentityLinearOperator
+            | lx.DiagonalLinearOperator
+            | DiagonalizedOperator
+            | BlockDiag
+            | Kronecker
+            | LowRankUpdate
+            | KroneckerSum
+            | SpectralFunction
+            | LowerBlockTriDiag
+            | UpperBlockTriDiag,
+        )
+        or is_orthogonal(operator)
+    ):
         return True
     if isinstance(operator, BlockTriDiag):
         return operator.symmetric

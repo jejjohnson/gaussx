@@ -13,7 +13,12 @@ import lineax as lx
 import pytest
 
 import gaussx_linalg
-from gaussx_infer import gaussian_entropy, gaussian_log_prob, kl_standard_normal
+from gaussx_infer import (
+    gaussian_entropy,
+    gaussian_log_prob,
+    kl_standard_normal,
+    sample_mvn,
+)
 from gaussx_linalg._testing import psd_operator, random_pd_matrix, tree_allclose
 
 
@@ -212,3 +217,35 @@ def test_entropy_and_kl_thread_the_key():
     kl = kl_standard_normal(y, op, solver=cg, key=k)
     expected = 0.5 * (jnp.trace(op.as_matrix()) + y @ y - 12 - cg.logdet(op, key=k))
     assert tree_allclose(kl, expected)
+
+
+def test_a_toeplitz_covariance_forms_no_dense_matrix():
+    """gh-906: neither the density nor the draws of a long stationary series."""
+    size = 4096
+    column = jnp.exp(-jnp.arange(size) / 50.0).at[0].add(0.1)
+
+    def log_prob(column):
+        covariance = gaussx_linalg.Toeplitz(column)
+        return gaussian_log_prob(jnp.zeros(size), covariance, jnp.ones(size))
+
+    def draw(column):
+        covariance = gaussx_linalg.Toeplitz(column)
+        return sample_mvn(jnp.zeros(size), covariance, key=jr.key(0), num_samples=1)
+
+    for function in (log_prob, jax.grad(log_prob), draw):
+        assert f"{size},{size}" not in str(jax.make_jaxpr(function)(column))
+
+
+def test_a_toeplitz_density_matches_the_dense_one():
+    size = 256
+    column = jnp.exp(-jnp.arange(size) / 50.0).at[0].add(0.1)
+    covariance = gaussx_linalg.Toeplitz(column)
+    dense = lx.MatrixLinearOperator(
+        covariance.as_matrix(), lx.positive_semidefinite_tag
+    )
+    value = jr.normal(jr.key(0), (size,))
+    result, exact = (
+        gaussian_log_prob(jnp.zeros(size), operator, value)
+        for operator in (covariance, dense)
+    )
+    assert jnp.allclose(result, exact, rtol=1e-5)

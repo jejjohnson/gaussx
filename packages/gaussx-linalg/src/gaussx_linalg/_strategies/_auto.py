@@ -15,6 +15,7 @@ import lineax as lx
 from jaxtyping import Array, Float
 
 from gaussx_linalg._preconditioners import AbstractPreconditioner
+from gaussx_linalg._primitives._levinson import definite_toeplitz
 from gaussx_linalg._primitives._logdet import _has_structural_logdet
 from gaussx_linalg._primitives._matrix_free import holds_full_matrix
 from gaussx_linalg._strategies._automatic import automatic_preconditioner
@@ -30,6 +31,11 @@ from gaussx_linalg._strategies._blockwise import (
 )
 from gaussx_linalg._strategies._cg import CGSolver
 from gaussx_linalg._strategies._dense import DenseSolver
+
+
+# The N up to which a Toeplitz system takes the exact O(N²) recursions, a few
+# seconds on one core, rather than CG with its O(N log N) steps.
+_LONG_SERIES = 20_000
 
 
 class AutoSolver(AbstractSolverStrategy):
@@ -230,7 +236,8 @@ class AutoSolver(AbstractSolverStrategy):
                matrix: these rules on each part, by `BlockwiseSolver`.
             2. An exact structural solve and log-determinant: `DenseSolver`.
             3. N ≤ ``size_threshold``: `DenseSolver`.
-            4. A large PSD A: `CGSolver`, preconditioned where A splits.
+            4. A large PSD A: `CGSolver`, preconditioned where A splits; so
+               does a `Toeplitz` with N > 20,000, instead of rule 2.
             5. Otherwise: `DenseSolver`.
 
         Args:
@@ -243,6 +250,10 @@ class AutoSolver(AbstractSolverStrategy):
         if self._takes_parts(operator) and self._iterates(operator):
             # a preconditioner of the whole A does not fit its parts
             return BlockwiseSolver(dataclasses.replace(self, preconditioner=None))
+
+        toeplitz = definite_toeplitz(operator)
+        if toeplitz is not None and toeplitz.in_size() > _LONG_SERIES:
+            return CGSolver(throw=self.throw, preconditioner=self.preconditioner)
 
         # Exact structural solve + logdet (gh-321). A sum of Kronecker
         # products only counts when the exact two-term reduction applies;
