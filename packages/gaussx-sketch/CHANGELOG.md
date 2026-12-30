@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.2](https://github.com/jejjohnson/gaussx/compare/gaussx-sketch-v0.10.1...gaussx-sketch-v0.10.2) (2026-12-30)
+
+
+### Features
+
+* **strategies:** preconditioners picked by AutoSolver, for grids with uneven noise, for lineax solvers and per block ([#1077](https://github.com/jejjohnson/gaussx/issues/1077)) ([d3afdcd](https://github.com/jejjohnson/gaussx/commit/d3afdcdd1279b81d87d3ceb703d1a366da44f3e5))
+
 ## [0.10.1](https://github.com/jejjohnson/gaussx/compare/gaussx-sketch-v0.10.0...gaussx-sketch-v0.10.1) (2026-12-26)
 
 
