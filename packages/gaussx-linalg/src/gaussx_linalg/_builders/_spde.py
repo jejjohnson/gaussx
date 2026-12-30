@@ -22,7 +22,6 @@ periodic axes of a grid (longitude on a global raster) have no boundary.
 
 from __future__ import annotations
 
-import functools as ft
 import math
 
 import equinox as eqx
@@ -35,13 +34,8 @@ from jaxtyping import Array, ArrayLike, Float
 
 from gaussx_linalg._builders._temporal import _as_float
 from gaussx_linalg._linalg._eigen_factorization import EigenDecomposition
-from gaussx_linalg._operators._sparse import (
-    _PLAN_CACHE_SIZE,
-    SparseOperator,
-    SparsityPattern,
-    _canonicalise,
-    _positions,
-)
+from gaussx_linalg._operators._sparse import SparseOperator
+from gaussx_linalg._operators._sparse_products import sparse_matmul
 from gaussx_linalg._operators._spectral_function import SpectralFunction
 
 
@@ -131,7 +125,9 @@ def spde_precision(
         # C̃⁻¹
         inverse_mass = 1.0 / mass_diagonal
         # Λ ← K C̃⁻¹ Λ
-        precision = _sandwich(shifted_stiffness, inverse_mass, precision)
+        precision = sparse_matmul(
+            shifted_stiffness, precision, weights=inverse_mass, symmetric=True
+        )
     # τ² K (C̃⁻¹ K)^(α−1), on the stored values
     values = tau**2 * precision.values
     return SparseOperator(
@@ -384,74 +380,3 @@ def _cast(factor: EigenDecomposition, dtype: jnp.dtype) -> EigenDecomposition:
         The same factor, in ``dtype``.
     """
     return jax.tree.map(lambda leaf: leaf.astype(dtype), factor)
-
-
-def _sandwich(
-    A: SparseOperator, d: Float[Array, " n"], B: SparseOperator
-) -> SparseOperator:
-    """Sparse product A diag(d) B for symmetric A, B with a symmetric product.
-
-        [A diag(d) B]_ij = ∑_k [A]_ik d_k [B]_kj
-
-    The pattern of the product and the index triples feeding each stored entry come
-    from `_sandwich_plan` (host, cached); the values are one ``segment_sum``.
-
-    Args:
-        A: The left factor.
-        d: The diagonal.
-        B: The right factor.
-
-    Returns:
-        The product, on its lower-triangle pattern.
-    """
-    pattern, a_entry, b_entry, middle, target = _sandwich_plan(A.pattern, B.pattern)
-    # [A]_ik d_k
-    left_terms = A._full_values()[a_entry] * d[middle]
-    # [A]_ik d_k [B]_kj
-    contributions = left_terms * B._full_values()[b_entry]
-    # ∑_k [A]_ik d_k [B]_kj
-    values = jax.ops.segment_sum(contributions, target, num_segments=pattern.nnz)
-    return SparseOperator(values, pattern)
-
-
-@ft.lru_cache(maxsize=_PLAN_CACHE_SIZE)
-def _sandwich_plan(
-    a: SparsityPattern, b: SparsityPattern
-) -> tuple[SparsityPattern, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Pattern of A diag(d) B (lower triangle) and its index triples.
-
-    Entry p = (i, k) of the full A meets every entry q = (k, j) of the full B in
-    row k, contributing [A]_p d_k [B]_q to (i, j); only i ≥ j is kept, since the
-    product is symmetric.
-
-    Args:
-        a: Pattern of A.
-        b: Pattern of B.
-
-    Returns:
-        Tuple ``(pattern, p, q, k, target)``: the pattern of the product, the
-        indices p, q and k of each contribution, and the stored position it lands
-        on.
-    """
-    a_rows, a_cols, _ = a._full
-    b_rows, b_cols, _ = b._full
-    counts = np.bincount(b_rows, minlength=b.shape[0])
-    starts = np.concatenate([[0], np.cumsum(counts)[:-1]])
-    repeats = counts[a_cols]
-    a_entry = np.repeat(np.arange(a_rows.shape[0]), repeats)
-    offset = np.arange(a_entry.shape[0]) - np.repeat(
-        np.cumsum(repeats) - repeats, repeats
-    )
-    b_entry = starts[a_cols[a_entry]] + offset
-    row, col = a_rows[a_entry], b_cols[b_entry]
-    keep = row >= col
-    a_entry, b_entry, row, col = a_entry[keep], b_entry[keep], row[keep], col[keep]
-    rows, cols, _ = _canonicalise(row, col, a.shape, True)
-    pattern = SparsityPattern._from_canonical(rows, cols, a.shape, True)
-    return (
-        pattern,
-        a_entry.astype(np.int32),
-        b_entry.astype(np.int32),
-        a_cols[a_entry].astype(np.int32),
-        _positions(pattern, row, col),
-    )

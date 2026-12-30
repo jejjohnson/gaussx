@@ -15,6 +15,11 @@ The pattern is fixed on the host and only the values are traced, so one analysis
 | `SparseOperator.from_coo(rows, cols, values, shape, *, symmetric=False)` | Builds from triplets. Duplicates are summed. With `symmetric=True` give each off-diagonal pair once. |
 | `SparseOperator.add_diagonal(d)`, `.union(other)`, `.congruence(A, w)` | `A + diag(d)`, `A + B` on the union pattern, and `Aᵀ diag(w) A`. |
 | `row_kron(A, B)` | The row-wise Kronecker product, shape `(M, P Q)`: row `m` is `kron(A[m], B[m])`, the observation operator of a Kronecker-structured field at scattered points. |
+| `sparse_matmul(A, B, *, weights=None, symmetric=False)` | `A B`, or `A diag(weights) B`. With `symmetric=True` you state that the product is symmetric, and its lower triangle is stored. |
+| `sparse_power(A, power)` | `A^p` for a Python integer `p ≥ 1`, in the storage of `A`. |
+| `sparse_block_diag(blocks)` | One `SparseOperator` with the given operators on its diagonal, such as the precisions of a trend, a season and a map. |
+| `sparse_hstack(blocks)` | `[A_1, …, A_D]`, the observation operator of the stacked fields. |
+| `sparse_entries(op, *, densify=False)` | `(rows, cols, values)` of a structured operator, for `SparseOperator.from_coo`. Raises `TypeError` for a structure it cannot read, unless `densify=True`. |
 | `SymbolicCholesky` | The host-side analysis of a pattern: ordering, elimination tree and the pattern of the factor. Build it with `symbolic_cholesky`. |
 | `symbolic_cholesky(pattern, *, ordering="rcm", backend="jax")` | The cached symbolic analysis. Orderings are `"rcm"`, `"natural"` and `"amd"`; backends are `"jax"` and `"cholmod"`. |
 | `sparse_cholesky(op, symbolic=None)` | The numeric factorisation of a symmetric positive-definite `SparseOperator`. It `jit`s, `vmap`s and differentiates. |

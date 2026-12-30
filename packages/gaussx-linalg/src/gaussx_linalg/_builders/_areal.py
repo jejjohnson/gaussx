@@ -30,6 +30,7 @@ from gaussx_linalg._operators._sparse import (
     _canonicalise,
 )
 from gaussx_linalg._operators._spectral_function import SpectralFunction
+from gaussx_linalg._operators._utils import split_scalar
 from gaussx_linalg._primitives._diag import diag
 
 
@@ -396,16 +397,7 @@ def _as_sparse(
     Raises:
         TypeError: If no `SparseOperator` is found under the wrappers.
     """
-    scale = None
-    while isinstance(
-        operator, lx.TaggedLinearOperator | lx.MulLinearOperator | lx.DivLinearOperator
-    ):
-        if isinstance(operator, lx.MulLinearOperator):
-            scale = operator.scalar if scale is None else scale * operator.scalar
-        elif isinstance(operator, lx.DivLinearOperator):
-            inverse_scalar = 1.0 / operator.scalar
-            scale = inverse_scalar if scale is None else scale * inverse_scalar
-        operator = operator.operator
+    scale, operator = split_scalar(operator, through_tags=True)
     if not isinstance(operator, SparseOperator):
         raise TypeError(
             "bym2_precision needs the structure as a SparseOperator (or a scalar "
@@ -414,9 +406,7 @@ def _as_sparse(
     values, pattern = operator.values, operator.pattern
     if not pattern.symmetric:
         values, pattern = _lower_storage(operator)
-    if scale is not None:
-        values = scale * values
-    return values, pattern
+    return jnp.asarray(scale * values), pattern
 
 
 def _lower_storage(

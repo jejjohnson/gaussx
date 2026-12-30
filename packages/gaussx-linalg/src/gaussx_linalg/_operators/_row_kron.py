@@ -11,6 +11,7 @@ from gaussx_linalg._operators._sparse import (
     _PLAN_CACHE_SIZE,
     SparseOperator,
     SparsityPattern,
+    _pair_with_row,
     _positions,
 )
 
@@ -107,13 +108,8 @@ def _row_kron_plan(
     num_rows, num_right = right.shape
     left_rows, left_cols, _ = left._full
     right_rows, right_cols, _ = right._full
-    counts = np.bincount(right_rows, minlength=num_rows)
-    starts = np.cumsum(counts) - counts
     # each entry of A pairs with every entry of B in its row
-    reps = counts[left_rows]
-    entry_left = np.repeat(np.arange(left_rows.size), reps)
-    offset = np.arange(entry_left.size) - np.repeat(np.cumsum(reps) - reps, reps)
-    entry_right = starts[left_rows[entry_left]] + offset
+    entry_left, entry_right = _pair_with_row(left_rows, right_rows, num_rows)
     rows = left_rows[entry_left]
     cols = left_cols[entry_left].astype(np.int64) * num_right + right_cols[entry_right]
     pattern = SparsityPattern(rows, cols, (num_rows, left.shape[1] * num_right))
