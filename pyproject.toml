@@ -146,6 +146,8 @@ paths = [
     "packages/gaussx-infer/tests/structured",
     "packages/gaussx-linalg/tests/strategies/test_preconditioner_protocol.py",
     "packages/gaussx-linalg/tests/strategies/test_preconditioner_shift.py",
+    "packages/gaussx-linalg/tests/strategies/test_automatic_preconditioner.py",
+    "packages/gaussx-linalg/tests/strategies/test_lineax_preconditioner.py",
     "packages/gaussx-linalg/tests/strategies/test_compose_solver.py",
     "packages/gaussx-linalg/tests/strategies/test_scale_and_guess.py",
     "packages/gaussx-linalg/tests/strategies/test_fitc_preconditioner.py",

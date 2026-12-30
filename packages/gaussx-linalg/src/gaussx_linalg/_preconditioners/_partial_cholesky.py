@@ -56,7 +56,11 @@ class PartialCholeskyPreconditioner(AbstractPreconditioner):
     factor L_k of the PSD part, K ≈ L_k L_kᵀ, and applies M⁻¹ through the
     Woodbury identity. At full rank this is exactly A⁻¹. Pivots are greedy
     (``argmax`` of the residual diagonal) or random (`gaussx_sketch.rp_cholesky`,
-    proportional to it).
+    proportional to it). Greedy pivots fail on clustered data with isolated
+    points (ship tracks and a few lone buoys): every lone point has a larger
+    remaining diagonal than any cluster, so the rank goes to them and none of
+    it to the clusters, where K is ill-conditioned. Pass
+    ``pivoting="random"`` there.
 
     Two ways to build it:
 
@@ -213,6 +217,7 @@ class PartialCholeskyPreconditioner(AbstractPreconditioner):
         key: jax.Array | None = None,
         diagonal: Float[Array, " n"] | None = None,
         column: Callable[[Int[Array, ""]], Float[Array, " n"]] | None = None,
+        trace_rtol: float = 0.0,
     ) -> PartialCholeskyPreconditioner:
         """Factor the PSD part K once and store the preconditioner.
 
@@ -241,6 +246,11 @@ class PartialCholeskyPreconditioner(AbstractPreconditioner):
                 kernel evaluations, where ``mv(e_n)`` is a full matvec. With
                 ``column`` and ``diagonal`` both given, the build never
                 applies ``operator``.
+            trace_rtol: Stop adding pivots once the trace of what is left,
+                tr(K − L Lᵀ), is below this multiple of σ² (for a per-point
+                shift: once the trace of the scaled rest is below it). All
+                eigenvalues of M⁻¹ A are then in [1, 1 + trace_rtol]. The
+                rest of L_k is zero, and its columns are not computed.
 
         Returns:
             A built `PartialCholeskyPreconditioner` whose `as_operator`
@@ -254,10 +264,13 @@ class PartialCholeskyPreconditioner(AbstractPreconditioner):
         rank = min(rank, operator.in_size())
         if jnp.ndim(shift) == 1:
             return _scaled_from_operator(
-                cls, operator, rank, shift, pivoting, key, diagonal, column
+                cls, operator, rank, shift, pivoting, key, diagonal, column, trace_rtol
             )
         # K ≈ L_k L_kᵀ
-        factor = _factor(operator, rank, 0.0, pivoting, key, diagonal, column)
+        stop_at = 0.0
+        if trace_rtol > 0:
+            stop_at = trace_rtol * jax.lax.stop_gradient(jnp.asarray(shift))
+        factor = _factor(operator, rank, 0.0, pivoting, key, diagonal, column, stop_at)
         noise_variance = jnp.asarray(shift, dtype=factor.dtype)
         return cls(
             rank=rank,
@@ -536,6 +549,7 @@ def _scaled_from_operator(
     key: jax.Array | None,
     diagonal: Float[Array, " n"] | None,
     column: Callable[[Int[Array, ""]], Float[Array, " n"]] | None,
+    trace_rtol: float,
 ) -> PartialCholeskyPreconditioner:
     """`from_operator` for a per-point shift d: factor K_B = D^(−½) K D^(−½).
 
@@ -550,6 +564,7 @@ def _scaled_from_operator(
         key: PRNG key for random pivots and the diagonal estimate.
         diagonal: diag(K), or ``None``.
         column: ``n -> K[:, n]``, or ``None``.
+        trace_rtol: Trace of the scaled rest at which to stop.
 
     Returns:
         The preconditioner, with ``factor_shift`` = d.
@@ -576,7 +591,14 @@ def _scaled_from_operator(
 
     # K_B ≈ L_B L_Bᵀ
     factor = _factor(
-        scaled_kernel, rank, 0.0, pivoting, key, kernel_diagonal, scaled_column
+        scaled_kernel,
+        rank,
+        0.0,
+        pivoting,
+        key,
+        kernel_diagonal,
+        scaled_column,
+        trace_rtol,
     )
     unit = jnp.ones((), dtype=factor.dtype)
     return cls(
@@ -633,6 +655,7 @@ def _factor(
     key: jax.Array | None,
     diagonal: Float[Array, " n"] | None,
     column: Callable[[Int[Array, ""]], Float[Array, " n"]] | None,
+    trace_tolerance: float | Float[Array, ""] = 0.0,
 ) -> Float[Array, "n k"]:
     """Pivoted partial Cholesky of B − σ² I, one column per pivot.
 
@@ -649,6 +672,7 @@ def _factor(
         key: PRNG key for random pivots and the Hutchinson diagonal.
         diagonal: diag(B), or ``None`` to read or estimate it.
         column: ``n -> B[:, n]``, or ``None`` to use ``operator.mv(e_n)``.
+        trace_tolerance: Stop once the trace of the rest is below this.
 
     Returns:
         The factor L_k, N × k, with exactly zero surplus columns past the
@@ -679,6 +703,7 @@ def _factor(
         pivoting,
         key,
         approximate_diagonal=approximate,
+        trace_tolerance=trace_tolerance,
     )
     return factor
 

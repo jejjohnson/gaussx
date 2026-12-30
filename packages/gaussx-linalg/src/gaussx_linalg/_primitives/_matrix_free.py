@@ -41,10 +41,22 @@ def is_large_matrix_free(operator: lx.AbstractLinearOperator) -> bool:
     # lazy import, cycle: _strategies._auto -> _primitives._sqrt_matmul
     from gaussx_linalg._strategies._auto import AutoSolver
 
-    size = operator.in_size()
+    large = operator.in_size() > AutoSolver().size_threshold
+    return large and not holds_full_matrix(operator)
+
+
+def holds_full_matrix(operator: lx.AbstractLinearOperator) -> bool:
+    """Whether A already stores an array with as many entries as A.
+
+    Args:
+        operator: The operator A, N × N.
+
+    Returns:
+        ``True`` when some array inside has N² entries or more.
+    """
     leaves = jax.tree.leaves(eqx.filter(operator, eqx.is_array))
     largest = max((math.prod(leaf.shape) for leaf in leaves), default=0)
-    return size > AutoSolver().size_threshold and largest < size**2
+    return largest >= operator.in_size() ** 2
 
 
 def _root(value: Array) -> Array:

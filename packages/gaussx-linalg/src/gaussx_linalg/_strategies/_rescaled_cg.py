@@ -19,6 +19,35 @@ from jaxtyping import Array, Float
 from gaussx_linalg._strategies._tolerances import max_scale
 
 
+# In float32: the true residual may exceed the tolerance, or the rounding of b
+# where that is larger, by this factor.
+_FLOAT32_SLACK = 10
+
+
+def stabilise_every(dtype) -> int | None:
+    """How often lineax's CG replaces its running residual by b − A x_j.
+
+    In float32 the rounding error of A x_j is often above the tolerance.
+    Taking it for the residual then undoes the convergence, and as
+    β_j = r_j+1ᵀ z_j+1 / r_jᵀ z_j jumps with it the steps can diverge, more so
+    with a good preconditioner. The running residual keeps falling, and
+    `RescaledCG` checks the true one at the end.
+
+    Args:
+        dtype: The floating dtype of the solve.
+
+    Returns:
+        ``None``, never, in float32 and lineax's 10 in float64.
+
+    Examples:
+        >>> import jax.numpy as jnp
+        >>> from gaussx_linalg._strategies._rescaled_cg import stabilise_every
+        >>> print(stabilise_every(jnp.float32), stabilise_every(jnp.float64))
+        None 10
+    """
+    return 10 if jnp.finfo(dtype).bits == 64 else None
+
+
 def first_guess(
     guess: Float[Array, " N"], vector: Float[Array, " N"]
 ) -> Float[Array, " N"]:
@@ -147,6 +176,21 @@ class RescaledCG(lx.AbstractLinearSolver):
             guess = usable_guess(guess, rhs - operator.mv(guess), rhs)
             options = {**options, "y0": guess}
         solution, result, stats = self.cg.compute(state, rhs, options)
+        has_tolerance = self.cg.atol > 0 or self.cg.rtol > 0
+        if self.cg.stabilise_every is None and has_tolerance:
+            operator, is_negative = state
+            image = operator.mv(solution)
+            # b / s − A y
+            residual = rhs + image if is_negative.value else rhs - image
+            size = jnp.max(jnp.abs(rhs))
+            # float32 cannot reach a tolerance below its own rounding
+            rounding = jnp.finfo(rhs.dtype).eps * size
+            bound = jnp.maximum(self.cg.atol + self.cg.rtol * size, rounding)
+            result = lx.RESULTS.where(
+                jnp.max(jnp.abs(residual)) <= _FLOAT32_SLACK * bound,
+                result,
+                lx.RESULTS.max_steps_reached,
+            )
         # x = s y
         return scale * solution, result, stats
 

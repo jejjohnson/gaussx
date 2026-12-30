@@ -229,6 +229,7 @@ covers = "Jacobi, Nyström, partial Cholesky, FITC, and wrapping your own"
 names = [
     "gaussx_linalg.AbstractPreconditioner", "gaussx_linalg.FITCPreconditioner", "gaussx_linalg.JacobiPreconditioner",
     "gaussx_linalg.NystromPreconditioner", "gaussx_linalg.OperatorPreconditioner",
+    "gaussx_linalg.KroneckerNoisePreconditioner",
     "gaussx_linalg.PartialCholeskyPreconditioner",
 ]
 
