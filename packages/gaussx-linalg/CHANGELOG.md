@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.7](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.6...gaussx-linalg-v0.11.7) (2026-12-30)
+
+
+### Features
+
+* **operators:** elementwise products, stacks, permutations and an orthonormal tag ([#1070](https://github.com/jejjohnson/gaussx/issues/1070)) ([6cfbcff](https://github.com/jejjohnson/gaussx/commit/6cfbcff53b37669a0998aad91100e2b592f46285))
+* **primitives:** exp(tG)c, nonsymmetric partial eig, matrix-free roots and draws, and gradients of partial pairs ([#1076](https://github.com/jejjohnson/gaussx/issues/1076)) ([60af780](https://github.com/jejjohnson/gaussx/commit/60af78028421639572ca7b04b99f704b2f88cb1b))
+* solve long Toeplitz systems without a dense matrix, and bound the evidence from an unfinished CG solve ([#1079](https://github.com/jejjohnson/gaussx/issues/1079)) ([358cdf0](https://github.com/jejjohnson/gaussx/commit/358cdf0bf40a0bb54a344dfa6e98a66acc1bf384))
+* **strategies:** preconditioners picked by AutoSolver, for grids with uneven noise, for lineax solvers and per block ([#1077](https://github.com/jejjohnson/gaussx/issues/1077)) ([d3afdcd](https://github.com/jejjohnson/gaussx/commit/d3afdcdd1279b81d87d3ceb703d1a366da44f3e5))
+
 ## [0.11.6](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.5...gaussx-linalg-v0.11.6) (2026-12-29)
 
 
