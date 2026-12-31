@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.9](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.8...gaussx-linalg-v0.11.9) (2026-12-31)
+
+
+### Performance Improvements
+
+* **sparse:** keep the dense rows of fixed effects out of the band ([#1088](https://github.com/jejjohnson/gaussx/issues/1088)) ([1ce2969](https://github.com/jejjohnson/gaussx/commit/1ce2969385d913d27a091797feba03ddb0207165))
+
 ## [0.11.8](https://github.com/jejjohnson/gaussx/compare/gaussx-linalg-v0.11.7...gaussx-linalg-v0.11.8) (2026-12-30)
 
 
