@@ -1,7 +1,8 @@
 """Numeric sparse Cholesky and triangular solves over static index plans.
 
 Two layouts for P A Pᵀ = L Lᵀ. With a narrow band (RCM on a mesh) the matrix is block
-tridiagonal and dense block kernels do the work. Otherwise every loop is a
+tridiagonal and dense block kernels do the work; a few dense rows at the end (fixed
+effects) are kept beside the band as a border. Otherwise every loop is a
 ``lax.scan`` over the columns of L whose per-step work is a fixed-size
 window, gathered from the flat CSC arrays at the column pointers and masked
 past the column's end; columns are bucketed by length so each bucket pads to
@@ -21,7 +22,7 @@ import jax.numpy as jnp
 import numpy as np
 from jaxtyping import Array, Float
 
-from gaussx_linalg._einx import rearrange
+from gaussx_linalg._einx import einsum, rearrange
 from gaussx_linalg._operators._block_tridiag import BlockTriDiag, LowerBlockTriDiag
 from gaussx_linalg._sparse._symbolic import SymbolicCholesky
 
@@ -475,15 +476,16 @@ def lower_values(sym: SymbolicCholesky, values: Float[Array, " nnz"]) -> Array:
     )
 
 
-# --- banded layout: P A Pᵀ and L are block tridiagonal in ``block_size`` blocks ---
+# --- banded layout: P A Pᵀ and L are block tridiagonal in ``block_size`` blocks,
+# with the last ``border`` rows dense beside them ---
 
 
 def to_blocks(
     sym: SymbolicCholesky, x: Float[Array, " nnz_L"]
-) -> tuple[Float[Array, "N d d"], Float[Array, "Nm1 d d"]]:
-    """Lower-triangle values on L's pattern as diagonal and sub-diagonal blocks.
+) -> tuple[Float[Array, "N d d"], Float[Array, "Nm1 d d"], Float[Array, "k M"]]:
+    """Lower-triangle values on L's pattern as blocks and border rows.
 
-    The rows past N that pad the last block get a unit diagonal, which leaves
+    The rows that pad the last block get a unit diagonal, which leaves
     log-determinants, solves and the selected inverse unchanged.
 
     Args:
@@ -491,7 +493,8 @@ def to_blocks(
         x: Values on L's CSC pattern.
 
     Returns:
-        Tuple ``(diagonal, sub)`` of the block stacks.
+        Tuple ``(diagonal, sub, border)``: the block stacks, and the K dense rows
+        over the padded band and then the K border columns.
 
     Examples:
         A diagonal matrix has bandwidth 0, so its blocks are 1 × 1:
@@ -503,9 +506,9 @@ def to_blocks(
         ...     np.arange(2), np.arange(2), (2, 2), symmetric=True
         ... )
         >>> symbolic = gaussx_linalg.symbolic_cholesky(pattern)
-        >>> diagonal, sub = to_blocks(symbolic, jnp.array([2.0, 2.0]))
-        >>> diagonal.shape, sub.shape
-        ((2, 1, 1), (1, 1, 1))
+        >>> diagonal, sub, border = to_blocks(symbolic, jnp.array([2.0, 2.0]))
+        >>> diagonal.shape, sub.shape, border.shape
+        ((2, 1, 1), (1, 1, 1), (0, 2))
 
         One block leaves an empty sub-diagonal stack:
 
@@ -513,31 +516,37 @@ def to_blocks(
         ...     np.array([0]), np.array([0]), (1, 1), symmetric=True
         ... )
         >>> symbolic = gaussx_linalg.symbolic_cholesky(pattern)
-        >>> diagonal, sub = to_blocks(symbolic, jnp.array([2.0]))
+        >>> diagonal, sub, _ = to_blocks(symbolic, jnp.array([2.0]))
         >>> diagonal.shape, sub.shape
         ((1, 1, 1), (0, 1, 1))
     """
     size, blocks = sym.block_size, sym.num_blocks
     area = size * size
-    empty = jnp.zeros((2 * blocks - 1) * area, x.dtype)
+    width = blocks * size + sym.border
+    border_start = (2 * blocks - 1) * area
+    empty = jnp.zeros(border_start + sym.border * width, x.dtype)
     scattered = empty.at[jnp.asarray(sym.block_pos)].set(x)
     flat = scattered.at[jnp.asarray(sym.pad_pos)].set(1)
     diagonal_flat = flat[: blocks * area]
     diagonal = rearrange(
         diagonal_flat, "(block row col) -> block row col", row=size, col=size
     )
-    # jnp, not einx: einx raises AxisSizeError on the zero-length sub-diagonal.
+    # jnp, not einx: einx raises AxisSizeError on a zero-length axis.
+    border = jnp.zeros((0, width), x.dtype)
+    if sym.border:
+        border = rearrange(flat[border_start:], "(row col) -> row col", col=width)
     if blocks == 1:
-        return diagonal, jnp.zeros((0, size, size), x.dtype)
-    sub_flat = flat[blocks * area :]
+        return diagonal, jnp.zeros((0, size, size), x.dtype), border
+    sub_flat = flat[blocks * area : border_start]
     sub = rearrange(sub_flat, "(block row col) -> block row col", row=size, col=size)
-    return diagonal, sub
+    return diagonal, sub, border
 
 
 def from_blocks(
     sym: SymbolicCholesky,
     diagonal: Float[Array, "N d d"],
     sub: Float[Array, "Nm1 d d"],
+    border: Float[Array, "k M"],
 ) -> Float[Array, " nnz_L"]:
     """Inverse of `to_blocks`: gather the entries on L's pattern.
 
@@ -545,6 +554,7 @@ def from_blocks(
         sym: The symbolic analysis.
         diagonal: The diagonal blocks.
         sub: The sub-diagonal blocks.
+        border: The border rows.
 
     Returns:
         The values on L's CSC pattern.
@@ -569,15 +579,53 @@ def from_blocks(
     if sub.shape[0]:
         sub_flat = rearrange(sub, "block row col -> (block row col)")
         flat = jnp.concatenate([flat, sub_flat])
+    if sym.border:
+        flat = jnp.concatenate([flat, rearrange(border, "row col -> (row col)")])
     return flat[jnp.asarray(sym.block_pos)]
+
+
+def _symmetric_from_lower(block: Float[Array, "*batch d d"]) -> Array:
+    """B + Bᵀ without its diagonal twice, for a block B with an empty upper triangle.
+
+    Args:
+        block: The lower triangle of each block, zero above the diagonal.
+
+    Returns:
+        The symmetric blocks.
+    """
+    size = block.shape[-1]
+    # 1 − I
+    strict = 1 - jnp.eye(size, dtype=block.dtype)
+    transpose = rearrange(block, "... row col -> ... col row")
+    # Strictly upper triangle of each block.
+    upper = einx.multiply("... row col, row col -> ... row col", transpose, strict)
+    return block + upper
+
+
+def _split_border(sym: SymbolicCholesky, border: Array) -> tuple[Array, Array]:
+    """The border rows over the band, and their K × K corner.
+
+    Args:
+        sym: The symbolic analysis.
+        border: The border rows of `to_blocks`.
+
+    Returns:
+        Tuple ``(rows, corner)``.
+    """
+    padded = sym.num_blocks * sym.block_size
+    return border[:, :padded], border[:, padded:]
 
 
 def _numeric_banded(
     sym: SymbolicCholesky, a: Float[Array, " nnz_L"]
 ) -> Float[Array, " nnz_L"]:
-    """Block-tridiagonal Cholesky (O(N b²), dense b × b blocks).
+    """Block-tridiagonal Cholesky (O(N b²), dense b × b blocks), plus the border.
 
-        P A Pᵀ = L Lᵀ
+        P A Pᵀ = [T Bᵀ; B D],   L = [L_T 0; Wᵀ L_S]
+        T = L_T L_Tᵀ,   W = L_T⁻¹ Bᵀ,   L_S L_Sᵀ = D − Wᵀ W
+
+    with T the block-tridiagonal band and B, D the K dense rows; without any,
+    L = L_T.
 
     Args:
         sym: The symbolic analysis.
@@ -586,21 +634,30 @@ def _numeric_banded(
     Returns:
         The values of L on its CSC pattern.
     """
+    # lazy import, cycle: _linalg._linalg -> _primitives._cholesky ->
+    #   _sparse._factor -> _sparse._numeric
+    from gaussx_linalg._linalg._linalg import solve_rows
+
     # lazy import, cycle: _primitives._cholesky -> _sparse._factor -> _sparse._numeric
     from gaussx_linalg._primitives._cholesky import _cholesky_block_tridiag
 
-    diagonal, sub = to_blocks(sym, a)
+    diagonal, sub, border = to_blocks(sym, a)
     # Only the lower triangle of each diagonal block was scattered.
-    # 1 − I
-    strict = 1 - jnp.eye(sym.block_size, dtype=a.dtype)
-    diagonal_transpose = rearrange(diagonal, "block row col -> block col row")
-    # Strictly upper triangle of each diagonal block.
-    upper = einx.multiply(
-        "block row col, row col -> block row col", diagonal_transpose, strict
-    )
-    full_diagonal = diagonal + upper
-    factor = _cholesky_block_tridiag(BlockTriDiag(full_diagonal, sub))
-    return from_blocks(sym, factor.diagonal, factor.sub_diagonal)
+    band = BlockTriDiag(_symmetric_from_lower(diagonal), sub)
+    # T = L_T L_Tᵀ
+    factor = _cholesky_block_tridiag(band)
+    if sym.border:
+        rows, corner = _split_border(sym, border)
+        # Wᵀ, one row per border row
+        solved = solve_rows(factor, rows)
+        # Wᵀ W
+        update = einsum(solved, solved, "row state, col state -> row col")
+        # D − Wᵀ W
+        schur = _symmetric_from_lower(corner) - update
+        # L_S L_Sᵀ = D − Wᵀ W
+        corner_factor = jnp.linalg.cholesky(schur)
+        border = jnp.hstack([solved, corner_factor])
+    return from_blocks(sym, factor.diagonal, factor.sub_diagonal, border)
 
 
 def _solve_banded(
@@ -611,6 +668,11 @@ def _solve_banded(
     upper: bool,
 ) -> Float[Array, " n"]:
     """Triangular solve L y = b or Lᵀ x = b on the block-tridiagonal layout.
+
+        y_1 = L_T⁻¹ b_1,   y_2 = L_S⁻¹ (b_2 − Wᵀ y_1)
+        x_2 = L_S⁻ᵀ b_2,   x_1 = L_T⁻ᵀ (b_1 − W x_2)
+
+    with 1 the band and 2 the border of `_numeric_banded`.
 
     Args:
         sym: The symbolic analysis.
@@ -623,18 +685,29 @@ def _solve_banded(
     """
     # lazy import, cycle: _primitives._solve -> _primitives._cholesky ->
     #   _sparse._factor -> _sparse._numeric
-    from gaussx_linalg._primitives._solve import (
-        _solve_lower_block_tridiag,
-        _solve_upper_block_tridiag,
-    )
+    from gaussx_linalg._primitives._solve import solve
 
-    diagonal, sub = to_blocks(sym, L)
+    diagonal, sub, border = to_blocks(sym, L)
     factor = LowerBlockTriDiag(diagonal, sub)
+    band = factor.transpose() if upper else factor
     dtype = jnp.result_type(L, b)
-    pad = sym.num_blocks * sym.block_size - sym.n
-    rhs = jnp.concatenate([b.astype(dtype), jnp.zeros(pad, dtype)])
+    num_core = sym.n - sym.border
+    pad = sym.num_blocks * sym.block_size - num_core
+    core = jnp.concatenate([b[:num_core].astype(dtype), jnp.zeros(pad, dtype)])
+    if not sym.border:
+        return solve(band, core)[:num_core]
+    rows, corner = _split_border(sym, border)
+    tail = b[num_core:].astype(dtype)
+    solve_corner = jax.scipy.linalg.solve_triangular
     if upper:
-        solution = _solve_upper_block_tridiag(factor.transpose(), rhs)
+        # x_2 = L_S⁻ᵀ b_2
+        last = solve_corner(corner, tail, trans="T", lower=True)
+        # x_1 = L_T⁻ᵀ (b_1 − W x_2)
+        core = core - einsum(rows, last, "row state, row -> state")
+        first = solve(band, core)
     else:
-        solution = _solve_lower_block_tridiag(factor, rhs)
-    return solution[: sym.n]
+        # y_1 = L_T⁻¹ b_1
+        first = solve(band, core)
+        # y_2 = L_S⁻¹ (b_2 − Wᵀ y_1)
+        last = solve_corner(corner, tail - rows @ first, lower=True)
+    return jnp.concatenate([first[:num_core], last])

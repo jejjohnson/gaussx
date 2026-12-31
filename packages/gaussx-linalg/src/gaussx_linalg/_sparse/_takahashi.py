@@ -13,6 +13,7 @@ from gaussx_linalg._einx import einsum, rearrange, repeat
 from gaussx_linalg._operators._block_tridiag import LowerBlockTriDiag
 from gaussx_linalg._sparse._numeric import (
     _column,
+    _split_border,
     _window,
     from_blocks,
     plans,
@@ -28,7 +29,7 @@ def takahashi(
     """Entries of Z = (P A Pᵀ)⁻¹ on the pattern of L (lower triangle of L + Lᵀ).
 
     The banded layout runs the block recursion of `gaussx_linalg.selected_inverse`
-    on the factor's blocks; otherwise `_takahashi_windows`.
+    on the factor's blocks (`_takahashi_banded`); otherwise `_takahashi_windows`.
 
     Args:
         sym: The symbolic analysis.
@@ -52,15 +53,70 @@ def takahashi(
         True
     """
     if sym.banded:
-        # lazy import, cycle: _linalg._selected_inverse -> _primitives._cholesky ->
-        #   _sparse._factor -> _sparse._takahashi
-        from gaussx_linalg._linalg._selected_inverse import _block_takahashi
-
-        diagonal, sub = to_blocks(sym, L)
-        factor = LowerBlockTriDiag(diagonal, sub)
-        band = _block_takahashi(factor)
-        return from_blocks(sym, band.diagonal, band.sub_diagonal)
+        return _takahashi_banded(sym, L)
     return _takahashi_windows(sym, L)
+
+
+def _takahashi_banded(
+    sym: SymbolicCholesky, L: Float[Array, " nnz_L"]
+) -> Float[Array, " nnz_L"]:
+    """Entries of Z = (P A Pᵀ)⁻¹ on the pattern of L, by dense blocks.
+
+        Z_22 = L_S⁻ᵀ L_S⁻¹,   Z_21 = −Z_22 Gᵀ,   Z_11 = T⁻¹ + G Z_22 Gᵀ
+        G = L_T⁻ᵀ W
+
+    with 1 the band T = L_T L_Tᵀ, whose T⁻¹ the block recursion gives on the
+    band, and 2 the K border rows [Wᵀ L_S] of L; without a border, Z = T⁻¹.
+
+    Args:
+        sym: The symbolic analysis.
+        L: The factor's values on its CSC pattern.
+
+    Returns:
+        Z on L's CSC pattern.
+    """
+    # lazy import, cycle: _linalg._linalg -> _primitives._cholesky ->
+    #   _sparse._factor -> _sparse._takahashi
+    from gaussx_linalg._linalg._linalg import solve_rows
+
+    # lazy import, cycle: _linalg._selected_inverse -> _primitives._cholesky ->
+    #   _sparse._factor -> _sparse._takahashi
+    from gaussx_linalg._linalg._selected_inverse import _block_takahashi
+
+    diagonal, sub, border = to_blocks(sym, L)
+    factor = LowerBlockTriDiag(diagonal, sub)
+    # T⁻¹ on the band
+    band = _block_takahashi(factor)
+    if not sym.border:
+        return from_blocks(sym, band.diagonal, band.sub_diagonal, border)
+    rows, corner = _split_border(sym, border)
+    identity = jnp.eye(sym.border, dtype=L.dtype)
+    # L_S⁻¹
+    corner_inverse = jax.scipy.linalg.solve_triangular(corner, identity, lower=True)
+    # Gᵀ
+    gain = solve_rows(factor.transpose(), rows)
+    # L_S⁻¹ Gᵀ
+    half = einsum(corner_inverse, gain, "row mid, mid state -> row state")
+    # Z_21 = −L_S⁻ᵀ L_S⁻¹ Gᵀ
+    cross = -einsum(corner_inverse, half, "mid row, mid state -> row state")
+    # Z_22 = L_S⁻ᵀ L_S⁻¹
+    corner_block = einsum(corner_inverse, corner_inverse, "mid row, mid col -> row col")
+    # G Z_22 Gᵀ on the band, from L_S⁻¹ Gᵀ cut into blocks
+    parts = rearrange(
+        half, "mid (block state) -> block mid state", state=sym.block_size
+    )
+    diagonal_update = einsum(
+        parts, parts, "block mid row, block mid col -> block row col"
+    )
+    inverse_diagonal = band.diagonal + diagonal_update
+    inverse_sub = band.sub_diagonal
+    # einx cannot resolve the empty sub-diagonal of a single block.
+    if sym.num_blocks > 1:
+        inverse_sub = inverse_sub + einsum(
+            parts[1:], parts[:-1], "block mid row, block mid col -> block row col"
+        )
+    inverse_border = jnp.hstack([cross, corner_block])
+    return from_blocks(sym, inverse_diagonal, inverse_sub, inverse_border)
 
 
 def _takahashi_windows(

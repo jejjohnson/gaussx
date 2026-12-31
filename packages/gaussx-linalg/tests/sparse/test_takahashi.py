@@ -11,20 +11,23 @@ from gaussx_linalg._sparse._takahashi import takahashi
 
 
 @pytest.mark.parametrize(
-    ("ordering", "banded", "fixed_effect"),
+    ("ordering", "banded", "fixed_effect", "border"),
     [
-        ("natural", True, False),
-        ("natural", False, False),
-        ("rcm", True, False),
-        ("rcm", False, False),
-        ("rcm", False, True),
+        ("natural", True, False, 0),
+        ("natural", False, False, 0),
+        ("rcm", True, False, 0),
+        ("rcm", False, False, 0),
+        ("rcm", False, True, 0),
+        ("natural", True, True, 1),
+        ("natural", True, True, 3),
+        ("natural", True, True, 20),  # a band of one block, a single node
     ],
 )
 def test_equals_dense_inverse_on_pattern_of_l(
-    grid, symbolic_for, ordering, banded, fixed_effect
+    grid, symbolic_for, ordering, banded, fixed_effect, border
 ):
     op = grid(4, 5, fixed_effect=fixed_effect)
-    sym = symbolic_for(op, ordering, banded=banded)
+    sym = symbolic_for(op, ordering, banded=banded, border=border)
     factor = gaussx_linalg.sparse_cholesky(op, sym)
     Z = takahashi(sym, factor.values)
     inverse = np.linalg.inv(np.asarray(op.as_matrix())[np.ix_(sym.perm, sym.perm)])

@@ -108,12 +108,14 @@ runs once on the host (NumPy / SciPy) and is cached per `SparsityPattern`.
 values and is differentiable.
 
 - **Ordering.** `"rcm"` (reverse Cuthill–McKee, the default) minimises the
-  bandwidth; `"natural"` keeps the given order; `"amd"` (approximate minimum
-  degree, through CHOLMOD) minimises fill.
+  bandwidth, with the nodes joined to more than $10 \sqrt{N}$ others (the fixed
+  effects of a Laplace Hessian) kept last; `"natural"` keeps the given order;
+  `"amd"` (approximate minimum degree, through CHOLMOD) minimises fill.
 - **Numeric phase.** After RCM on a mesh the factor fills a narrow band, so
   $\mathbf{L}$ is block tridiagonal in bandwidth-sized blocks and dense block kernels
-  do the work. Otherwise a left-looking `lax.scan` over columns gathers
-  fixed-size windows from the CSC arrays (columns bucketed by length, so a
+  do the work. The dense rows of the nodes kept last stay beside the band as a
+  border, through a small Schur complement. Otherwise a left-looking `lax.scan`
+  over columns gathers fixed-size windows from the CSC arrays (columns bucketed by length, so a
   few long separator columns do not pad all the short ones). Either way
   `SparseCholeskyFactor.values` holds $\mathbf{L}$ on its exact CSC pattern.
 - **Takahashi.** The backward recursion
