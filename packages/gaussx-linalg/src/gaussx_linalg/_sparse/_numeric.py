@@ -637,6 +637,8 @@ def _numeric_banded(
     # lazy import, cycle: _linalg._linalg -> _primitives._cholesky ->
     #   _sparse._factor -> _sparse._numeric
     from gaussx_linalg._linalg._linalg import solve_rows
+
+    # lazy import, cycle: _primitives._cholesky -> _sparse._factor -> _sparse._numeric
     from gaussx_linalg._primitives._cholesky import _cholesky_block_tridiag
 
     diagonal, sub, border = to_blocks(sym, a)
@@ -654,7 +656,7 @@ def _numeric_banded(
         schur = _symmetric_from_lower(corner) - update
         # L_S L_Sᵀ = D − Wᵀ W
         corner_factor = jnp.linalg.cholesky(schur)
-        border = jnp.concatenate([solved, corner_factor], axis=1)
+        border = jnp.hstack([solved, corner_factor])
     return from_blocks(sym, factor.diagonal, factor.sub_diagonal, border)
 
 

@@ -75,9 +75,12 @@ def _takahashi_banded(
     Returns:
         Z on L's CSC pattern.
     """
-    # lazy import, cycle: _linalg._selected_inverse -> _primitives._cholesky ->
+    # lazy import, cycle: _linalg._linalg -> _primitives._cholesky ->
     #   _sparse._factor -> _sparse._takahashi
     from gaussx_linalg._linalg._linalg import solve_rows
+
+    # lazy import, cycle: _linalg._selected_inverse -> _primitives._cholesky ->
+    #   _sparse._factor -> _sparse._takahashi
     from gaussx_linalg._linalg._selected_inverse import _block_takahashi
 
     diagonal, sub, border = to_blocks(sym, L)
@@ -112,7 +115,7 @@ def _takahashi_banded(
         inverse_sub = inverse_sub + einsum(
             parts[1:], parts[:-1], "block mid row, block mid col -> block row col"
         )
-    inverse_border = jnp.concatenate([cross, corner_block], axis=1)
+    inverse_border = jnp.hstack([cross, corner_block])
     return from_blocks(sym, inverse_diagonal, inverse_sub, inverse_border)
 
 
