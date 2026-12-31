@@ -95,10 +95,15 @@ class TestStructure:
         assert sym.block_size == alone.block_size
         assert sym.nnz == alone.nnz + 151
 
-    def test_dense_pattern_has_no_hubs(self):
-        rows, cols = np.tril_indices(150)
-        pattern = SparsityPattern(rows, cols, (150, 150), symmetric=True)
-        assert gaussx_linalg.symbolic_cholesky(pattern).border == 0
+    @pytest.mark.parametrize("bandwidth", [110, 399])
+    def test_wide_band_has_no_hubs(self, bandwidth):
+        # Most nodes of these are joined to more than 10 √400 = 200 others, but
+        # taking them out of the band would only add fill.
+        rows, cols = np.tril_indices(400)
+        near = rows - cols <= bandwidth
+        pattern = SparsityPattern(rows[near], cols[near], (400, 400), symmetric=True)
+        sym = gaussx_linalg.symbolic_cholesky(pattern)
+        assert (sym.border, sym.nnz) == (0, pattern.nnz)
 
     def test_general_storage_is_symmetrised(self, grid):
         lower = gaussx_linalg.symbolic_cholesky(grid(3, 4).pattern)

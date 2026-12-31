@@ -355,24 +355,25 @@ def _symmetric_graph(pattern: SparsityPattern) -> Any:
 
 
 def _hubs(pattern: SparsityPattern) -> np.ndarray:
-    """The nodes joined to so many others that their rows count as dense.
+    """The few nodes joined to so many others that their rows count as dense.
 
         degree(j) > 10 √N
 
     is the rule AMD uses for its dense rows (Amestoy, Davis and Duff, 2004). A
     fixed effect in a Laplace Hessian is one: every observation reads it, so it is
-    joined to every node.
+    joined to every node. With more than √N such nodes the matrix is dense or has a
+    wide band, which taking them out would not narrow, so none counts.
 
     Args:
         pattern: Square sparsity pattern.
 
     Returns:
-        The hubs, sorted; none when every node is one.
+        The hubs, sorted.
     """
     n = pattern.shape[0]
     degree = np.diff(_symmetric_graph(pattern).indptr)
     hubs = np.flatnonzero(degree > 10 * np.sqrt(n))
-    return hubs if hubs.size < n else hubs[:0]
+    return hubs if hubs.size <= np.sqrt(n) else hubs[:0]
 
 
 def _trailing_hubs(pattern: SparsityPattern, perm: np.ndarray) -> int:

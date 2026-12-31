@@ -634,7 +634,9 @@ def _numeric_banded(
     Returns:
         The values of L on its CSC pattern.
     """
-    # lazy import, cycle: _primitives._cholesky -> _sparse._factor -> _sparse._numeric
+    # lazy import, cycle: _linalg._linalg -> _primitives._cholesky ->
+    #   _sparse._factor -> _sparse._numeric
+    from gaussx_linalg._linalg._linalg import solve_rows
     from gaussx_linalg._primitives._cholesky import _cholesky_block_tridiag
 
     diagonal, sub, border = to_blocks(sym, a)
@@ -645,7 +647,7 @@ def _numeric_banded(
     if sym.border:
         rows, corner = _split_border(sym, border)
         # Wᵀ, one row per border row
-        solved = jax.vmap(lambda row: _solve_blocks(factor, row, upper=False))(rows)
+        solved = solve_rows(factor, rows)
         # Wᵀ W
         update = einsum(solved, solved, "row state, col state -> row col")
         # D − Wᵀ W
@@ -654,31 +656,6 @@ def _numeric_banded(
         corner_factor = jnp.linalg.cholesky(schur)
         border = jnp.concatenate([solved, corner_factor], axis=1)
     return from_blocks(sym, factor.diagonal, factor.sub_diagonal, border)
-
-
-def _solve_blocks(
-    factor: LowerBlockTriDiag, b: Float[Array, " M"], *, upper: bool
-) -> Float[Array, " M"]:
-    """L_T⁻¹ b or L_T⁻ᵀ b.
-
-    Args:
-        factor: The block-bidiagonal factor L_T.
-        b: The right-hand side, over the padded band.
-        upper: Solve with L_Tᵀ rather than L_T.
-
-    Returns:
-        The solution.
-    """
-    # lazy import, cycle: _primitives._solve -> _primitives._cholesky ->
-    #   _sparse._factor -> _sparse._numeric
-    from gaussx_linalg._primitives._solve import (
-        _solve_lower_block_tridiag,
-        _solve_upper_block_tridiag,
-    )
-
-    if upper:
-        return _solve_upper_block_tridiag(factor.transpose(), b)
-    return _solve_lower_block_tridiag(factor, b)
 
 
 def _solve_banded(
@@ -704,14 +681,19 @@ def _solve_banded(
     Returns:
         The solution, in the permuted order.
     """
+    # lazy import, cycle: _primitives._solve -> _primitives._cholesky ->
+    #   _sparse._factor -> _sparse._numeric
+    from gaussx_linalg._primitives._solve import solve
+
     diagonal, sub, border = to_blocks(sym, L)
     factor = LowerBlockTriDiag(diagonal, sub)
+    band = factor.transpose() if upper else factor
     dtype = jnp.result_type(L, b)
     num_core = sym.n - sym.border
     pad = sym.num_blocks * sym.block_size - num_core
     core = jnp.concatenate([b[:num_core].astype(dtype), jnp.zeros(pad, dtype)])
     if not sym.border:
-        return _solve_blocks(factor, core, upper=upper)[:num_core]
+        return solve(band, core)[:num_core]
     rows, corner = _split_border(sym, border)
     tail = b[num_core:].astype(dtype)
     solve_corner = jax.scipy.linalg.solve_triangular
@@ -720,10 +702,10 @@ def _solve_banded(
         last = solve_corner(corner, tail, trans="T", lower=True)
         # x_1 = L_T⁻ᵀ (b_1 − W x_2)
         core = core - einsum(rows, last, "row state, row -> state")
-        first = _solve_blocks(factor, core, upper=True)
+        first = solve(band, core)
     else:
         # y_1 = L_T⁻¹ b_1
-        first = _solve_blocks(factor, core, upper=False)
+        first = solve(band, core)
         # y_2 = L_S⁻¹ (b_2 − Wᵀ y_1)
         last = solve_corner(corner, tail - rows @ first, lower=True)
     return jnp.concatenate([first[:num_core], last])

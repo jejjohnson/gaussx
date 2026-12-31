@@ -13,7 +13,6 @@ from gaussx_linalg._einx import einsum, rearrange, repeat
 from gaussx_linalg._operators._block_tridiag import LowerBlockTriDiag
 from gaussx_linalg._sparse._numeric import (
     _column,
-    _solve_blocks,
     _split_border,
     _window,
     from_blocks,
@@ -78,6 +77,7 @@ def _takahashi_banded(
     """
     # lazy import, cycle: _linalg._selected_inverse -> _primitives._cholesky ->
     #   _sparse._factor -> _sparse._takahashi
+    from gaussx_linalg._linalg._linalg import solve_rows
     from gaussx_linalg._linalg._selected_inverse import _block_takahashi
 
     diagonal, sub, border = to_blocks(sym, L)
@@ -91,7 +91,7 @@ def _takahashi_banded(
     # L_S⁻¹
     corner_inverse = jax.scipy.linalg.solve_triangular(corner, identity, lower=True)
     # Gᵀ
-    gain = jax.vmap(lambda row: _solve_blocks(factor, row, upper=True))(rows)
+    gain = solve_rows(factor.transpose(), rows)
     # L_S⁻¹ Gᵀ
     half = einsum(corner_inverse, gain, "row mid, mid state -> row state")
     # Z_21 = −L_S⁻ᵀ L_S⁻¹ Gᵀ
