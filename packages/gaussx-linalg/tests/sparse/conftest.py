@@ -54,7 +54,11 @@ def grid_precision(
 
 
 def make_symbolic(
-    op: SparseOperator, ordering: str = "rcm", *, banded: bool | None = None
+    op: SparseOperator,
+    ordering: str = "rcm",
+    *,
+    banded: bool | None = None,
+    border: int | None = None,
 ) -> SymbolicCholesky:
     """A symbolic analysis with the layout forced (bypasses the cache)."""
     perm = _ordering(op.pattern, ordering)  # ty: ignore[invalid-argument-type]
@@ -64,6 +68,7 @@ def make_symbolic(
         "jax",
         perm,
         banded=banded,
+        border=border,
     )
 
 

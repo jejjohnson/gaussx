@@ -75,10 +75,30 @@ class TestStructure:
         assert rcm.fill_ratio < 6.0
         assert rcm.banded  # the band is the cheap layout here
 
-    def test_arrow_pattern_uses_windows(self, grid):
-        # A node joined to everything puts a dense row in L: no narrow band.
+    def test_small_arrow_pattern_uses_windows(self, grid):
+        # A node joined to everything puts a dense row in L: no narrow band. It
+        # only counts as a hub from about 100 nodes on.
         sym = gaussx_linalg.symbolic_cholesky(grid(6, 6, fixed_effect=True).pattern)
         assert not sym.banded
+
+    def test_hub_stays_out_of_the_band(self, grid):
+        # Node 0 is joined to every node of a 10 x 15 grid. Left in the ordering
+        # it made the band as wide as the matrix; last, it adds one full row to
+        # the factor of the grid alone.
+        plain = grid(10, 15).pattern
+        rows = np.r_[plain.rows + 1, np.arange(151)]
+        cols = np.r_[plain.cols + 1, np.zeros(151, int)]
+        pattern = SparsityPattern(rows, cols, (151, 151), symmetric=True)
+        sym = gaussx_linalg.symbolic_cholesky(pattern)
+        alone = gaussx_linalg.symbolic_cholesky(plain)
+        assert (sym.border, sym.perm[-1], sym.banded) == (1, 0, True)
+        assert sym.block_size == alone.block_size
+        assert sym.nnz == alone.nnz + 151
+
+    def test_dense_pattern_has_no_hubs(self):
+        rows, cols = np.tril_indices(150)
+        pattern = SparsityPattern(rows, cols, (150, 150), symmetric=True)
+        assert gaussx_linalg.symbolic_cholesky(pattern).border == 0
 
     def test_general_storage_is_symmetrised(self, grid):
         lower = gaussx_linalg.symbolic_cholesky(grid(3, 4).pattern)

@@ -34,10 +34,13 @@ def test_factor_equals_dense_cholesky_of_permuted(
     )
 
 
-@pytest.mark.parametrize("banded", [True, False])
-def test_arrow_pattern(grid, symbolic_for, to_dense_factor, banded):
+@pytest.mark.parametrize(
+    ("ordering", "banded", "border"),
+    [("rcm", True, 0), ("rcm", False, 0), ("natural", True, 1), ("natural", True, 3)],
+)
+def test_arrow_pattern(grid, symbolic_for, to_dense_factor, ordering, banded, border):
     op = grid(3, 4, fixed_effect=True)
-    sym = symbolic_for(op, "rcm", banded=banded)
+    sym = symbolic_for(op, ordering, banded=banded, border=border)
     factor = gaussx_linalg.sparse_cholesky(op, sym)
     dense = np.asarray(op.as_matrix())
     np.testing.assert_allclose(
@@ -46,6 +49,8 @@ def test_arrow_pattern(grid, symbolic_for, to_dense_factor, banded):
         atol=1e-12,
     )
     np.testing.assert_allclose(factor.logdet(), np.linalg.slogdet(dense)[1])
+    b = np.arange(1.0, 14.0)
+    np.testing.assert_allclose(factor.solve(jnp.asarray(b)), np.linalg.solve(dense, b))
 
 
 @pytest.mark.parametrize(("ordering", "banded"), LAYOUTS)

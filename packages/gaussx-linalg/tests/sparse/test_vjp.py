@@ -97,11 +97,14 @@ def test_solve_gradient_wrt_rhs(grid):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("banded", [True, False])
-def test_autodiff_through_factorisation(grid, symbolic_for, banded):
+@pytest.mark.parametrize(
+    ("ordering", "banded", "border"),
+    [("rcm", True, 0), ("rcm", False, 0), ("natural", True, 1)],
+)
+def test_autodiff_through_factorisation(grid, symbolic_for, ordering, banded, border):
     # diag_inv and sampling are differentiated by JAX through the factor.
     op = grid(3, 3, fixed_effect=True)
-    sym = symbolic_for(op, "rcm", banded=banded)
+    sym = symbolic_for(op, ordering, banded=banded, border=border)
     z = jr.normal(jr.key(2), (op.in_size(),))
 
     def variances(values):
@@ -145,12 +148,16 @@ def test_vmap_of_grad(grid):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("banded", [True, False])
-def test_reverse_over_reverse_hessian_matches_dense(grid, symbolic_for, banded):
+@pytest.mark.parametrize(
+    ("banded", "fixed_effect"), [(True, False), (False, False), (True, True)]
+)
+def test_reverse_over_reverse_hessian_matches_dense(
+    grid, symbolic_for, banded, fixed_effect
+):
     # A θ Hessian (INLA's θ-design) differentiates the custom backward passes.
     # It was silently wrong while L carried stop_gradient.
-    op = grid(3, 3)
-    sym = symbolic_for(op, "rcm", banded=banded)
+    op = grid(3, 3, fixed_effect=fixed_effect)
+    sym = symbolic_for(op, "natural", banded=banded, border=int(fixed_effect))
     on_diagonal = jnp.asarray(op.pattern.rows == op.pattern.cols, op.values.dtype)
     b = jr.normal(jr.key(3), (op.in_size(),))
 

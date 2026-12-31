@@ -38,8 +38,8 @@ class SymbolicCholesky:
     and the Takahashi recursion gather through.
 
     Build it with `gaussx_linalg.symbolic_cholesky` (cached), not directly. It is
-    hashable and compared by ``(pattern, ordering, backend, banded)``, so it sits in
-    a static field and causes no retrace for equal inputs.
+    hashable and compared by ``(pattern, ordering, backend, banded, border)``, so it
+    sits in a static field and causes no retrace for equal inputs.
 
     Args:
         pattern: Square sparsity pattern of A to analyse.
@@ -48,6 +48,8 @@ class SymbolicCholesky:
         perm: Fill-reducing permutation P, as P A Pᵀ = ``A[perm][:, perm]``.
         banded: Force the banded (``True``) or windowed (``False``) layout;
             ``None`` picks by storage cost.
+        border: How many of the last nodes of the ordering stay out of the band;
+            ``None`` takes those joined to most of the others (`_hubs`).
 
     Attributes:
         pattern: The pattern it was computed for.
@@ -73,9 +75,13 @@ class SymbolicCholesky:
             ``block_size × block_size`` blocks of a block-tridiagonal layout
             (chosen when the blocks cost at most four times the storage of
             L, as after RCM on a mesh) rather than on gathered windows.
-        block_size: The bandwidth of L (at least 1).
-        num_blocks: Number of diagonal blocks of the block-tridiagonal layout.
-        block_pos: Position of each entry of L in the flat blocks.
+        border: Number K of trailing rows that the banded layout keeps dense
+            instead of in the band.
+        block_size: The bandwidth of L without its last K rows (at least 1).
+        num_blocks: Number of diagonal blocks of the block-tridiagonal layout,
+            which holds the first N − K nodes.
+        block_pos: Position of each entry of L in the flat blocks, followed by
+            the K border rows.
         pad_pos: Position in the flat blocks of the unit diagonal that pads the
             last block.
 
@@ -104,6 +110,7 @@ class SymbolicCholesky:
         perm: np.ndarray,
         *,
         banded: bool | None = None,
+        border: int | None = None,
     ) -> None:
         n = pattern.shape[0]
         perm = np.asarray(perm, dtype=np.int64)
@@ -184,20 +191,35 @@ class SymbolicCholesky:
         # With bandwidth b, P A Pᵀ and L are block tridiagonal in b × b blocks,
         # and dense block kernels (BLAS) replace the gathers. RCM keeps a mesh's
         # fill inside a band, so the blocks cost a small multiple of the storage
-        # of L; an arrow-shaped pattern (a dense row) does not.
-        bandwidth = int((self.rowidx - self.colidx).max(initial=0))
+        # of L. The K nodes joined to most of the others come last (`_ordering`):
+        # their rows are dense, so they stay out of the band as K full rows.
+        if border is None:
+            border = _trailing_hubs(pattern, perm)
+        num_core = n - border
+        in_core = rowidx < num_core
+        bandwidth = int((rowidx - colidx)[in_core].max(initial=0))
         size = max(bandwidth, 1)
-        blocks = -(-n // size) if n else 0
+        blocks = -(-num_core // size)
+        width = blocks * size + border
         if banded is None:
-            banded = 2 * blocks * size * size <= 4 * max(nnz, 1)
+            storage = 2 * blocks * size * size + border * width
+            banded = storage <= 4 * max(nnz, 1)
         self.banded = bool(banded)
+        self.border = border
         self.block_size = size
         self.num_blocks = blocks
-        block_rows, block_cols = self.rowidx // size, self.colidx // size
-        local = (self.rowidx % size) * size + self.colidx % size
+        block_rows, block_cols = rowidx // size, colidx // size
+        local = (rowidx % size) * size + colidx % size
         offset = np.where(block_rows == block_cols, 0, blocks * size * size)
-        self.block_pos = (offset + block_cols * size * size + local).astype(np.int64)
-        pad = np.arange(n, blocks * size)
+        core_pos = offset + block_cols * size * size + local
+        # Border columns come after the padded core.
+        border_cols = np.where(
+            colidx < num_core, colidx, colidx - num_core + blocks * size
+        )
+        border_start = (2 * blocks - 1) * size * size
+        border_pos = border_start + (rowidx - num_core) * width + border_cols
+        self.block_pos = np.where(in_core, core_pos, border_pos).astype(np.int64)
+        pad = np.arange(num_core, blocks * size)
         self.pad_pos = ((pad // size) * size * size + (pad % size) * (size + 1)).astype(
             np.int64
         )
@@ -205,9 +227,9 @@ class SymbolicCholesky:
     # --- identity ---
 
     @property
-    def _key(self) -> tuple[SparsityPattern, str, str, bool]:
+    def _key(self) -> tuple[SparsityPattern, str, str, bool, int]:
         """What identifies the analysis: pattern, ordering, backend and layout."""
-        return (self.pattern, self.ordering, self.backend, self.banded)
+        return (self.pattern, self.ordering, self.backend, self.banded, self.border)
 
     def __hash__(self) -> int:
         return hash(self._key)
@@ -332,6 +354,41 @@ def _symmetric_graph(pattern: SparsityPattern) -> Any:
     return graph
 
 
+def _hubs(pattern: SparsityPattern) -> np.ndarray:
+    """The nodes joined to so many others that their rows count as dense.
+
+        degree(j) > 10 √N
+
+    is the rule AMD uses for its dense rows (Amestoy, Davis and Duff, 2004). A
+    fixed effect in a Laplace Hessian is one: every observation reads it, so it is
+    joined to every node.
+
+    Args:
+        pattern: Square sparsity pattern.
+
+    Returns:
+        The hubs, sorted; none when every node is one.
+    """
+    n = pattern.shape[0]
+    degree = np.diff(_symmetric_graph(pattern).indptr)
+    hubs = np.flatnonzero(degree > 10 * np.sqrt(n))
+    return hubs if hubs.size < n else hubs[:0]
+
+
+def _trailing_hubs(pattern: SparsityPattern, perm: np.ndarray) -> int:
+    """How many hubs of the pattern end the permutation without a gap.
+
+    Args:
+        pattern: Square sparsity pattern.
+        perm: The permutation.
+
+    Returns:
+        The number of hubs after the last node that is not one.
+    """
+    is_hub = np.isin(perm, _hubs(pattern))
+    return int(np.argmin(is_hub[::-1]))
+
+
 def _ordering(pattern: SparsityPattern, ordering: Ordering) -> np.ndarray:
     """The fill-reducing permutation of a pattern.
 
@@ -352,9 +409,12 @@ def _ordering(pattern: SparsityPattern, ordering: Ordering) -> np.ndarray:
     if ordering == "rcm":
         from scipy.sparse.csgraph import reverse_cuthill_mckee
 
-        return np.asarray(
-            reverse_cuthill_mckee(_symmetric_graph(pattern), symmetric_mode=True)
-        )
+        # A node joined to all others makes every ordering's band as wide as the
+        # matrix, so order the rest without the hubs and put them last.
+        hubs = _hubs(pattern)
+        rest = np.setdiff1d(np.arange(n), hubs)
+        graph = _symmetric_graph(pattern)[rest][:, rest]
+        return np.r_[rest[reverse_cuthill_mckee(graph, symmetric_mode=True)], hubs]
     # lazy import, cycle: _sparse._cholmod -> _sparse._symbolic
     from gaussx_linalg._sparse._cholmod import cholmod_amd_ordering
 
@@ -391,7 +451,8 @@ def symbolic_cholesky(
     Args:
         pattern: Square sparsity pattern of the matrix A to factor.
         ordering: ``"rcm"`` (reverse Cuthill-McKee from
-            ``scipy.sparse.csgraph``; minimises bandwidth), ``"natural"`` (no
+            ``scipy.sparse.csgraph``; minimises bandwidth, with the nodes joined
+            to most of the others kept last), ``"natural"`` (no
             permutation) or ``"amd"`` (approximate minimum degree, from
             CHOLMOD; needs ``scikit-sparse``). RCM fill grows like the
             bandwidth times N; AMD and nested dissection are much sparser
